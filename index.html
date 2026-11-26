@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" data-style="swiss">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>avanger</title>
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1015" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="avanger">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="writing.css?v=26112603">
+<link rel="stylesheet" href="style.css?v=26112603">
+<script>try{var r=document.documentElement.dataset,_s=localStorage.getItem('next.style'),_f=localStorage.getItem('next.font'),_z=localStorage.getItem('next.size');if(_s)r.style=_s;if(_f)r.font=_f;if(_z)r.size=_z;}catch(e){}</script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/auto-render.min.js"></script>
+<script defer src="files.js?v=26112603"></script>
+<script defer src="app.js?v=26112603"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#/">avanger</a>
+  <nav class="nav" id="nav">
+    <a href="#/" data-r="home">练习</a>
+    <a href="#/bank" data-r="bank">题库</a>
+    <a href="#/me" data-r="me">账本</a>
+  </nav>
+</header>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+/*! 返回键统一显隐控制 —— 顶部常显、下滑隐藏、上滑即显 */
+(function () {
+  'use strict';
+  var DEFAULTS = { topEps: 24, minY: 140, hideAfter: 96, showDelta: 4, lockMs: 400, flickPx: 18, flickMs: 260 };
+  function Machine(cfg) {
+    this.cfg = cfg || DEFAULTS; this.state = 'shown'; this.changedAt = -Infinity; this.down = 0; this.up = 0;
+  }
+  Machine.prototype.reset = function (now) { this.state = 'shown'; this.changedAt = now || 0; this.down = 0; this.up = 0; return this.state; };
+  Machine.prototype.show = function (now) { if (this.state !== 'shown') { this.state = 'shown'; this.changedAt = now || 0; } this.down = 0; this.up = 0; return this.state; };
+  Machine.prototype.feed = function (delta, y, now, gesture) {
+    var c = this.cfg; now = now || 0;
+    if (y <= c.topEps || gesture === 'up') return this.show(now);
+    if (delta < 0) { this.down = 0; this.up += -delta; if (this.state === 'hidden' || this.up >= c.showDelta) return this.show(now); return this.state; }
+    if (delta > 0) { this.up = 0; if (now - this.changedAt < c.lockMs) return this.state; this.down += delta; if (this.state === 'shown' && y >= c.minY && this.down >= c.hideAfter) { this.state = 'hidden'; this.changedAt = now; this.down = 0; } }
+    return this.state;
+  };
+  if (typeof document === 'undefined') return;
+  var SEL = '.back, [data-back], .wr-back, .aiback, .vb-back, .wback';
+  var m = new Machine(), scroller = window, lastY = 0;
+  function getY(el) { return (!el || el === window || el === document || el === document.body || el === document.documentElement) ? (window.scrollY || window.pageYOffset || 0) : (el.scrollTop || 0); }
+  function apply() {
+    var hide = m.state === 'hidden';
+    document.documentElement.classList.toggle('back-hidden', hide);
+    var list = document.querySelectorAll(SEL);
+    for (var i = 0; i < list.length; i++) list[i].classList.toggle('is-back-hidden', hide);
+  }
+  function reset() { scroller = window; lastY = getY(window); m.reset(performance.now()); apply(); }
+  window.addEventListener('scroll', function (e) {
+    var t = e.target, el = (t && t !== document && t !== document.documentElement && t !== document.body) ? t : window, y = getY(el);
+    if (el !== scroller) { scroller = el; lastY = y; }
+    var dy = y - lastY; lastY = y;
+    if (Math.abs(dy) < 0.5) return;
+    m.feed(dy, y, performance.now()); apply();
+  }, { passive: true, capture: true });
+  var ty0 = 0, tt0 = 0, tyLast = 0;
+  window.addEventListener('touchstart', function (e) { if (e.touches.length !== 1) return; ty0 = tyLast = e.touches[0].clientY; tt0 = performance.now(); }, { passive: true });
+  window.addEventListener('touchmove', function (e) { if (e.touches.length !== 1) return; var y = e.touches[0].clientY, d = y - tyLast; tyLast = y; if (d > 3 && m.state === 'hidden') { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(); } }, { passive: true });
+  window.addEventListener('touchend', function (e) { if (!e.changedTouches.length) return; var d = e.changedTouches[0].clientY - ty0, dt = performance.now() - tt0; if (d >= DEFAULTS.flickPx && dt <= DEFAULTS.flickMs) { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(); } }, { passive: true });
+  window.addEventListener('hashchange', reset);
+  window.addEventListener('popstate', reset);
+  if (window.MutationObserver) new MutationObserver(apply).observe(document.documentElement, { childList: true, subtree: true });
+  reset();
+})();
+</script>
+</body>
+</html>
