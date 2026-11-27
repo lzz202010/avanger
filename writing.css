@@ -80,6 +80,10 @@
 .wr-doc .chip.hot{background:var(--accent);color:#fff}
 .wr-doc ol.steps,.wr-doc ul{padding-left:1.3em}.wr-doc li{margin:.3em 0}
 .wr-doc figure.pg{margin:14px 0;text-align:center}.wr-doc figure.pg img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}.wr-doc figcaption{color:var(--muted);font-size:.82em}
+@media (max-width:700px){.wr-draft,.wr-note{font-size:16px}}
 @media (max-width:560px){.wr-go{grid-template-columns:1fr}.wr-row{grid-template-columns:3.6em 1fr 1fr;gap:6px}.wr-pill{padding:6px 2px;font-size:12.5px}.wr-art{padding-top:22px}
   .wr-doc .tw table{min-width:560px}}
+@media (max-width:420px){.wr-bar{margin:0 -14px;padding:8px 14px;padding-top:max(8px,env(safe-area-inset-top));gap:5px}
+  .wr-bar button{min-width:32px;height:32px;padding:0 9px;font-size:13px}
+  .wr-bar .wr-timer{font-size:12px;padding:0 8px}}
 @media print{.wr-bar,.wr-foot,.wr-pg,#side{display:none!important}.wr-doc{max-width:none}}

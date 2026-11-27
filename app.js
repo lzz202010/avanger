@@ -4194,7 +4194,7 @@ function viewE2(sub) {
   const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
   const ds = document.documentElement.dataset;
   const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const src = base + '?v=26112713&embed=1&theme=' + (dark ? 'dark' : 'light');
+  const src = base + '?v=26112714&embed=1&theme=' + (dark ? 'dark' : 'light');
   html(`<div class="e2-shell">
     <div class="e2-bar">
       <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>

@@ -97,7 +97,7 @@ html[data-theme="light"][data-style="ink"] {
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; max-width: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; max-width: 100%; }
 html, body { overscroll-behavior-y: none; }
 a, button, .opt, select, summary { touch-action: manipulation; }
 button, .opt, .nav a, .seg button, .links a, .dots, .mode-pills a, .kind-pill, .roi-box, .tier-go, .case-acts a, .sub-card .sc-acts a, .ds-btn, .ds-join, .pace-goal, .theme-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -418,27 +418,39 @@ body.layered { overflow: hidden; }
 .go:active, .ghost:active, .kind-pill:active, .roi-box:active, .tier-go:active, .case-acts a:active, .sub-card .sc-acts a:active, .sum-qdot:active { transform: scale(.97); }
 .lr:active, .links a:active, .mode-pills a:active, .paper .acts a:active { opacity: .65; }
 
-/* 手机端(iPhone 375/440w):3 栏底部毛玻璃导航、拇指区、防横向溢出 */
+/* 手机端(iPhone 375/440w):自适应底栏导航、6科对齐、防横向溢出与自动放大 */
 @media (max-width: 700px) {
   .top { position: fixed; top: 0; left: 0; right: 0; z-index: 25; justify-content: space-between; gap: 10px; -webkit-backdrop-filter: none; backdrop-filter: none;
     background: var(--bg); border-bottom: 1px solid var(--line); padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
   .logo { font-size: 19px; }
   html[data-style="ink"] .logo { font-size: 22px; }
   .theme-btn { padding: 4px 9.5px; font-size: 12px; }
-  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; gap: 0; display: grid; grid-template-columns: repeat(3, 1fr);
-    background: var(--glass); background: color-mix(in srgb, var(--bg) 84%, transparent);
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; gap: 0; display: flex; align-items: stretch;
+    background: var(--glass); background: color-mix(in srgb, var(--bg) 86%, transparent);
     -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
     border-top: 1px solid var(--line); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  .nav a { text-align: center; padding: 13px 0 11px; font-size: 13.5px; border-radius: 0; position: relative; }
+  .nav a { flex: 1; min-width: 0; text-align: center; padding: 11px 4px 9px; font-size: 13px; line-height: 1.35; border-radius: 0; position: relative; white-space: nowrap; }
   .nav a.on { color: var(--ink); font-weight: 600; }
   .nav a.on::after { content: ""; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 20px; height: 2px; border-radius: 0 0 2px 2px; background: var(--acc); }
-  main { padding: calc(62px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom)); }
+  main { padding: calc(54px + env(safe-area-inset-top)) 16px calc(76px + env(safe-area-inset-bottom)); }
   body.playing main, body.reading main { padding-top: 0; }
-  .home { min-height: calc(100vh - 200px); min-height: calc(100dvh - 200px); }
-  .home .go { min-width: 220px; padding: 16px 44px; }
-  #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  #app > .back { top: calc(46px + env(safe-area-inset-top)); margin: 0 -16px 8px; padding: 9px 16px; font-size: 14px; }
+  .or-row { margin: 0 -16px; padding: 2px 16px 6px; }
+  .home { min-height: calc(100vh - 150px); min-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 0; gap: 2px; padding: 4px 0 8px; }
+  .home .seg { display: grid; grid-template-columns: repeat(6, 1fr); width: 100%; overflow-x: visible; margin-bottom: 18px; }
+  .home .seg button { padding: 7px 2px; font-size: 13px; text-align: center; min-width: 0; }
+  .home .big { gap: 5px; }
+  .home .num { font-size: clamp(50px, 13.5vw, 62px); line-height: 1; }
+  .home .of { font-size: 15px; }
+  .home .cap { font-size: 13px; margin: 4px 0 6px; }
+  .home-track { width: min(224px, 70vw); margin: 8px auto 18px; }
+  .home .go { min-width: min(236px, 78%); padding: 14px 36px; font-size: 16.5px; margin: 0 0 14px; }
+  .mode-pills { gap: 7px; max-width: 100%; }
+  .mode-pills a { padding: 6px 12px; font-size: 13px; }
+  #toast { bottom: calc(64px + env(safe-area-inset-bottom)); }
   body.playing #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .seg button { padding: 7px 14px; font-size: 14px; }
+  .meta { gap: 5px 8px; font-size: 12.5px; margin-bottom: 12px; }
   .qhead { padding: 10px 0; padding-top: calc(10px + env(safe-area-inset-top)); }
   .x { padding: 8px 10px 8px 0; }
   .dots i { height: 4px; }
@@ -451,12 +463,16 @@ body.layered { overflow: hidden; }
   .qfoot .go.sm { padding: 12px 30px; font-size: 16px; }
   .qfoot #prev { min-width: 48px; height: 46px; }
   .lr { grid-template-columns: minmax(0, 1fr) 56px 52px; gap: 10px; }
+  .pv-bar select, .or-acts select { font-size: 16px; }
 }
 
 @media (max-width: 420px) {
   .top { padding-left: 14px; padding-right: 14px; }
   main { padding-left: 14px; padding-right: 14px; }
+  #app > .back { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+  .or-row { margin: 0 -14px; padding: 2px 14px 6px; }
   .seg button { padding: 6px 11px; font-size: 13.5px; }
+  .home .seg button { padding: 6.5px 1px; font-size: 12.5px; }
   .seg.bk-seg button { padding: 6px 2px; font-size: 12.5px; }
   .qhead { gap: 8px; }
   .bank-h { gap: 8px; }
@@ -518,6 +534,8 @@ body.layered { overflow: hidden; }
 .gk-t { border-collapse: collapse; margin: 10px 0; font-size: 13.5px; max-width: 100%; display: block; overflow-x: auto; }
 .gk-t td, .gk-t th { border: 1px solid var(--line); padding: 4px 8px; text-align: center; }
 .katex { position: relative; }
+.katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 2px 0; }
+.stem, .conds, .opt, .sol, .q { min-width: 0; max-width: 100%; }
 .scroll, .tw { position: relative; }
 .lr, .qlist li, .paper { content-visibility: auto; contain-intrinsic-size: auto 48px; }
 
@@ -967,17 +985,18 @@ html[data-extreme="1"] .home .cap a.hot { color: var(--acc); font-weight: 700; }
 body.e2mode { overflow: hidden; }
 body.e2mode .top, body.e2mode .nav { display: none; }
 body.e2mode main { max-width: none; padding: 0; margin: 0; }
-.e2-shell { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; background: var(--bg); }
+.e2-shell { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 12; display: flex; flex-direction: column; background: var(--bg); }
 .e2-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--line); background: var(--bg); min-width: 0; }
 .e2-back, .e2-open { flex: none; font-size: 13.5px; line-height: 1.4; color: var(--soft); padding: 6px 8px; white-space: nowrap; }
 .e2-tabs { flex: 0 1 auto; min-width: 0; margin: 0 auto; display: inline-flex; gap: 2px; padding: 2.5px; border-radius: 9px; background: var(--bg2); overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04); }
 .e2-tabs::-webkit-scrollbar { display: none; }
 .e2-tabs a { flex: none; padding: 5px 14px; border-radius: 7px; text-align: center; font-size: 13px; line-height: 1.4; color: var(--soft); white-space: nowrap; }
 .e2-tabs a.on { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.11), 0 0 0 .5px rgba(0, 0, 0, 0.05), var(--hi); }
-.e2-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); padding-bottom: env(safe-area-inset-bottom); }
+.e2-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
 @media (max-width: 420px) {
-  .e2-bar { gap: 6px; padding-left: 8px; padding-right: 8px; }
-  .e2-tabs a { padding: 5px 10px; }
+  .e2-bar { gap: 5px; padding-left: 8px; padding-right: 8px; }
+  .e2-back, .e2-open { font-size: 13px; padding: 5px 6px; }
+  .e2-tabs a { padding: 5px 9px; font-size: 12.5px; }
 }
 
 /* ───── 创新模块 8: 做题页「换一题」 ───── */
@@ -1558,4 +1577,14 @@ html[data-size="lg"] { --qfs: 18px; }
 @media (max-width: 520px) {
   .ex-steps { grid-template-columns: repeat(2, 1fr); gap: 6px; }
   .ex-guess-bar { flex-direction: column; align-items: stretch; }
+}
+@media (max-width: 700px) {
+  .score-gauge { width: 224px; height: 124px; margin: 0 auto; padding-bottom: 8px; }
+  .day-bar { width: min(224px, 70vw); margin: 4px auto 14px; }
+  .home-hint { margin-top: 10px; font-size: 13px; }
+  .sub-badge { font-size: 11.5px; padding: 1px 7px; }
+}
+@media (max-width: 420px) {
+  .ex-head h1 { font-size: 20px; }
+  .ex-focus { padding: 14px 14px 13px; }
 }
