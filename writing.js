@@ -15,7 +15,7 @@
     pattern: ['近六年规律与预测', () => WR.overview],
     cheat: ['考前一页纸', () => WR.cheat],
   };
-  let homeY = 0, revealed = null, scrollFn = null;
+  let homeY = 0, revealed = null, scrollFn = null, wrTick = null;
 
   const label = it => it.kind === '模拟' ? '模拟 ' + '一二三'[it.n - 1] : it.y + ' ' + it.kind;
   const title = it => it.title || (it.part === 'lz' ? '论证有效性分析' : '论说文');
@@ -23,7 +23,11 @@
   const go = h => { location.hash = h; };
 
   function setPg(w) { let p = document.querySelector('.wr-pg'); if (!p) { p = el('div', 'wr-pg'); document.body.append(p); } p.style.width = w + '%'; }
-  function dropPg() { const p = document.querySelector('.wr-pg'); if (p) p.remove(); if (scrollFn) { window.removeEventListener('scroll', scrollFn); scrollFn = null; } }
+  function dropPg() {
+    clearInterval(wrTick); wrTick = null;
+    const p = document.querySelector('.wr-pg'); if (p) p.remove();
+    if (scrollFn) { window.removeEventListener('scroll', scrollFn); scrollFn = null; }
+  }
 
   window.renderWriting = function () {
     const parts = (location.hash || '').split('/');       // ['#','writing', 'read', id]
@@ -167,6 +171,31 @@
     const ask = wr.reveal !== 'all';
     if (revealed !== it.id && !ask) revealed = it.id;
     frame(label(it), 'wr-art', function (body) {
+      const bar = body.parentNode.querySelector('.wr-bar');
+      if (bar) {
+        let left = it.part === 'lz' ? 26 * 60 : 35 * 60, on = false;
+        const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+        const tb = el('button', 'wr-timer', '⏱ ' + mmss(left));
+        tb.title = '考场限时倒计时（点击开始/暂停）';
+        const drawT = () => {
+          tb.textContent = (on ? '⏸ ' : left === 0 ? '⌛ ' : '⏱ ') + mmss(left);
+          tb.className = 'wr-timer' + (left === 0 ? ' over' : on ? ' on' : '');
+        };
+        tb.onclick = () => {
+          if (left === 0) { left = it.part === 'lz' ? 26 * 60 : 35 * 60; on = true; }
+          else on = !on;
+          clearInterval(wrTick); wrTick = null;
+          if (on) {
+            wrTick = setInterval(() => {
+              if (left > 0) left--;
+              if (left === 0) { on = false; clearInterval(wrTick); wrTick = null; }
+              drawT();
+            }, 1000);
+          }
+          drawT();
+        };
+        bar.insertBefore(tb, bar.children[2] || null);
+      }
       body.append(el('div', 'wr-eye', esc(label(it) + ' · ' + PART[it.part])));
       body.append(el('h1', '', esc(title(it))));
       const chipsEl = el('div', 'wr-chips', (it.chips || []).map(c => '<span class="chip">' + esc(c) + '</span>').join(''));
@@ -203,13 +232,29 @@
       if (revealed === it.id) { fill(); body.append(rest, note()); }
       else {
         const g = el('div', 'wr-gate', '<b>先自己想一想</b>' + (it.part === 'lz'
-          ? '拿一张草稿纸,圈出结论,逐段找漏洞,写下你找到的几点和类型。<br>想完再看,记得最牢。'
-          : '先判断:核心概念是什么?关系类型?标题怎么拟?提纲怎么搭?<br>写完提纲再看解析。'));
+          ? '开上方 26 分钟计时器，先找出 4 个漏洞并写下类型，再核对解析。'
+          : '开上方 35 分钟计时器，按审题四步拟出核心概念、标题与提纲，再核对解析。'));
+        const draft = el('textarea', 'wr-draft');
+        draft.placeholder = it.part === 'lz'
+          ? '先在这里敲下你找到的 4 个漏洞（漏洞名 + 对应原文句）…'
+          : '先在这里敲下 4 步审题：1.核心概念与关系 2.维度 3.标题 4.分论点提纲…';
+        draft.value = wr.notes[it.id] || '';
+        let dt;
+        draft.oninput = () => {
+          clearTimeout(dt);
+          dt = setTimeout(() => { if (draft.value.trim()) wr.notes[it.id] = draft.value; else delete wr.notes[it.id]; save(); }, 300);
+        };
         const b = el('button', 'btn', '我想好了,看解析与范文');
-        b.onclick = function () { revealed = it.id; g.remove(); fill(); body.append(rest, note()); if (!wr.read[it.id]) { wr.read[it.id] = Date.now(); save(); } window.scrollTo({ top: rest.offsetTop - 80, behavior: 'smooth' }); };
+        b.onclick = function () {
+          clearTimeout(dt);
+          if (draft.value.trim()) wr.notes[it.id] = draft.value;
+          revealed = it.id; g.remove(); fill(); body.append(rest, note());
+          if (!wr.read[it.id]) { wr.read[it.id] = Date.now(); save(); }
+          window.scrollTo({ top: rest.offsetTop - 80, behavior: 'smooth' });
+        };
         const a = el('a', '', '以后直接显示');
         a.onclick = function () { wr.reveal = 'all'; save(); b.onclick(); };
-        g.append(b, a);
+        g.append(draft, b, a);
         body.append(g);
       }
     }, (function () {

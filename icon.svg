@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#14192d"/>
+      <stop offset="55%" stop-color="#0a0c14"/>
+      <stop offset="100%" stop-color="#07090f"/>
+    </radialGradient>
+    <radialGradient id="core" cx="50%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="35%" stop-color="#fde68a" stop-opacity=".95"/>
+      <stop offset="72%" stop-color="#60a5fa" stop-opacity=".85"/>
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity=".95"/>
+    </radialGradient>
+    <linearGradient id="topL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="topR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e9d5ff"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="sideL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="60%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="sideR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="botL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="60%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="botR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="60%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity=".28"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <ellipse cx="256" cy="256" rx="135" ry="185" fill="url(#aura)"/>
+  <!-- 单颗立面延长切割水晶宝石 -->
+  <polygon points="256,86 194,154 222,184 256,144" fill="url(#topL)"/>
+  <polygon points="256,86 318,154 290,184 256,144" fill="url(#topR)"/>
+  <polygon points="194,154 222,184 222,328 194,358" fill="url(#sideL)"/>
+  <polygon points="318,154 290,184 290,328 318,358" fill="url(#sideR)"/>
+  <polygon points="256,144 290,184 290,328 256,368 222,328 222,184" fill="url(#core)"/>
+  <polygon points="194,358 222,328 256,368 256,426" fill="url(#botL)"/>
+  <polygon points="318,358 290,328 256,368 256,426" fill="url(#botR)"/>
+  <!-- 极细星芒高光 -->
+  <g transform="translate(203 145)">
+    <polygon points="0,-20 2,-2 20,0 2,2 0,20 -2,2 -20,0 -2,-2" fill="#ffffff"/>
+    <circle r="4" fill="#ffffff"/>
+  </g>
+</svg>

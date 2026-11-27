@@ -34,7 +34,8 @@ function fresh() {
   return {
     subj: 'math', cards: {}, tp: {}, days: {}, goal: 20,
     target: { math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt },
-    papers: {}, hist: [], cur: null, fav: {}, sprint: true, dsErr: []
+    papers: {}, hist: [], cur: null, fav: {}, sprint: true, dsErr: [],
+    recentShown: {}, exDone: {}, extreme: false
   };
 }
 let S;
@@ -43,6 +44,10 @@ if (S.sprint === undefined) S.sprint = true;
 S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
 S.fav = S.fav || {};
 S.dsErr = Array.isArray(S.dsErr) ? S.dsErr : [];
+S.recentShown = S.recentShown || {};
+S.exDone = S.exDone || {};
+S.extreme = !!S.extreme;
+if (S.extreme) S.sprint = true;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 隐私模式 */ } }
 
 const META = window.UMETA;
@@ -607,12 +612,19 @@ function flowTarget(cur) {
   for (let i = rs.length - 1; i >= 0 && !rs[i]; i--) lose++;
   return lose >= 2 ? 0.85 : win >= 3 ? 0.62 : 0.72;
 }
+function markShown(subj, ids) {
+  if (!S || !ids || !ids.length) return;
+  S.recentShown = S.recentShown || {};
+  S.recentShown[subj] = (S.recentShown[subj] || []).filter(x => ids.indexOf(x) < 0).concat(ids).slice(-60);
+}
 /* 在某考点(或指定二级母型 opt.sub)里挑最匹配的题:
-   默认真题母题优先(opt.mockOnly 时专门调模拟例题),考频高的二级母型优先 */
+   加入短期曝光降权(-4.5)、组内母型去重(-1.6)、Top-6 Softmax 温度采样，彻底解决换一组仍推同题的问题 */
 function bestIn(d, subj, tid, target, used, opt) {
   opt = opt || {};
-  let best = null, bs = -1e9;
+  const cands = [];
   const now = Date.now();
+  const shown = (S && S.recentShown && S.recentShown[subj]) || [];
+  const subSet = opt.usedSubs ? (opt.usedSubs instanceof Set ? opt.usedSubs : new Set(opt.usedSubs)) : null;
   const scan = fresh => d.qs.forEach(function (q) {
     if (q.t !== tid || q.skip || used.has(q.id)) return;
     if (opt.sub && q.sub && q.sub !== opt.sub) return;
@@ -624,20 +636,35 @@ function bestIn(d, subj, tid, target, used, opt) {
     const sp = !S || S.sprint !== false;
     const sk = q.t + '|' + (q.sub || '');
     const subFreq = (d.subLaws && d.subLaws[sk]) ? Math.min(1.2, d.subLaws[sk].realN * 0.08) : 0;
+    const shownPen = shown.indexOf(q.id) >= 0 ? 4.5 : 0;
+    const subPen = (subSet && q.sub && subSet.has(q.sub)) ? 1.6 : 0;
     const sc = -Math.abs(pWin(subj, q) - target) * 5
       + (opt.mockOnly ? (!q.real ? 2.0 : 0) : (q.real ? (sp ? 1.8 : 0.8) : 0))
       + subFreq
       + ((q.y || 2014) - 2010) / (sp ? 20 : 40)
-      + Math.random() * 0.22
+      - shownPen - subPen
       - (fresh ? 0 : 1 + (now - c.last < (sp ? 3 : 7) * DAY ? 1 : 0));
-    if (sc > bs) { bs = sc; best = q; }
+    cands.push({ q: q, sc: sc });
   });
   scan(true);
-  if (!best && !opt.noReuse) scan(false);
-  if (!best && opt.sub) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { sub: null }));
-  if (!best && opt.mockOnly) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { mockOnly: false }));
-  if (!best && opt.real) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { real: false }));
-  return best;
+  if (!cands.length && !opt.noReuse) scan(false);
+  if (cands.length) {
+    cands.sort((a, b) => b.sc - a.sc);
+    const top = cands.slice(0, 6);
+    const maxSc = top[0].sc;
+    let sum = 0;
+    const ws = top.map(x => { const w = Math.exp((x.sc - maxSc) / 0.65); sum += w; return w; });
+    let r = Math.random() * sum;
+    for (let i = 0; i < top.length; i++) {
+      r -= ws[i];
+      if (r <= 0) return top[i].q;
+    }
+    return top[0].q;
+  }
+  if (opt.sub) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { sub: null }));
+  if (opt.mockOnly) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { mockOnly: false }));
+  if (opt.real) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { real: false }));
+  return null;
 }
 function biasOf(subj, tid) { const b = (S.bias || {})[subj + '|' + tid]; return b && b.until > Date.now() ? b.f : 1; }
 function priority(subj, t) {
@@ -654,7 +681,14 @@ function focusTopics(subj) {
 function chooseNext(cur, d) {
   const subj = cur.subj, used = new Set(cur.ids), k = cur.ids.length, tgt = flowTarget(cur);
   if (!d._indexed) indexBank(d, subj);
-  const pick = (q, tag) => { if (q && tag) (cur.tags = cur.tags || {})[q.id] = tag; return q; };
+  const usedSubs = new Set(cur.ids.map(id => d.byId[id] && d.byId[id].sub).filter(Boolean));
+  const pick = (q, tag) => {
+    if (q) {
+      if (tag) (cur.tags = cur.tags || {})[q.id] = tag;
+      markShown(subj, [q.id]);
+    }
+    return q;
+  };
 
   // 0. 用户手动点击「插入下一题练」的同源模拟例题或真题
   if (cur.injectId && !used.has(cur.injectId) && d.byId[cur.injectId]) {
@@ -675,30 +709,33 @@ function chooseNext(cur, d) {
         return pick(mockHit, '同型例题 · ' + (q0.sub || '变式'));
       }
     }
-    const v = bestIn(d, subj, t, 0.84, used, { sub: q0 && q0.sub, mockOnly: true, noReuse: true })
-      || bestIn(d, subj, t, 0.84, used, { noReuse: true });
+    const v = bestIn(d, subj, t, 0.84, used, { sub: q0 && q0.sub, mockOnly: true, noReuse: true, usedSubs: usedSubs })
+      || bestIn(d, subj, t, 0.84, used, { noReuse: true, usedSubs: usedSubs });
     if (v) { cur.n++; return pick(v, '同型例题'); }
   }
   // 1b. 做完同型模拟例题隔 1 题后:用一道同母型真题验收闭环
   if (cur.verifySub && k >= cur.verifySub.after) {
     const vs = cur.verifySub; cur.verifySub = null;
-    const vq = bestIn(d, subj, vs.t, 0.72, used, { sub: vs.sub, real: true, noReuse: true });
+    const vq = bestIn(d, subj, vs.t, 0.72, used, { sub: vs.sub, real: true, noReuse: true, usedSubs: usedSubs });
     if (vq) return pick(vq, '母题验收 · ' + vs.sub);
   }
   // 2. 考点/母型专练模式
   if (cur.tid) {
     if (k === cur.n - 1) {
-      const b = bestIn(d, subj, cur.tid, 0.48, used, { sub: cur.sub, minLv: 3, real: true, noReuse: true });
+      const b = bestIn(d, subj, cur.tid, 0.48, used, { sub: cur.sub, minLv: 3, real: true, noReuse: true, usedSubs: usedSubs });
       if (b) { cur.boss = b.id; return pick(b, '压轴母题'); }
     }
     // 专练节奏:先上真题母题,每第 3 题穿插一道同母型模拟例题巩固
     const wantMock = cur.sub && k % 3 === 2;
-    return pick(bestIn(d, subj, cur.tid, tgt, used, { sub: cur.sub, mockOnly: wantMock }), wantMock ? '配套例题' : (cur.sub || '专练'));
+    return pick(bestIn(d, subj, cur.tid, tgt, used, { sub: cur.sub, mockOnly: wantMock, usedSubs: usedSubs }), wantMock ? '配套例题' : (cur.sub || '专练'));
   }
-  // 3. 摸底:按考频从高到低,用典型真题母题快速定位
+  // 3. 摸底:按考频从高到低前 4 个未测考点轮换抽题,避免每次摸底都锁死同一道
   const scout = topicsOf(subj).filter(t => !tpList(subj, t.id).length && !cur.ids.some(id => d.byId[id].t === t.id))
     .sort((a, b) => b.w - a.w);
-  if (scout.length) return pick(bestIn(d, subj, scout[0].id, 0.6, used, { real: true }), '真题摸底');
+  if (scout.length) {
+    const pickScout = scout[Math.floor(Math.random() * Math.min(4, scout.length))];
+    return pick(bestIn(d, subj, pickScout.id, 0.6, used, { real: true, usedSubs: usedSubs }), '真题摸底');
+  }
   // 4. 到期错题回炉(每 3 题插 1 道)
   if (k % 3 === 1 && (cur.rev || 0) < 3) {
     const due = dueCards(subj).filter(id => !used.has(id) && d.byId[id]);
@@ -711,7 +748,7 @@ function chooseNext(cur, d) {
     const warm = topicsOf(subj).filter(t => tpList(subj, t.id).length && focus.indexOf(t.id) < 0)
       .sort((a, b) => mastery(subj, b.id) - mastery(subj, a.id)).slice(0, 3);
     if (warm.length) {
-      const q = bestIn(d, subj, warm[Math.floor(Math.random() * warm.length)].id, 0.85, used, { real: true });
+      const q = bestIn(d, subj, warm[Math.floor(Math.random() * warm.length)].id, 0.85, used, { real: true, usedSubs: usedSubs });
       if (q) return pick(q, '手感保温');
     }
   }
@@ -726,7 +763,7 @@ function chooseNext(cur, d) {
     const bossTgt = sp ? 0.60 : 0.45;
     let b = null, bd = 1e9;
     topicsOf(subj).filter(t => tpList(subj, t.id).length).forEach(function (t) {
-      const q = bestIn(d, subj, t.id, bossTgt, used, { minLv: sp ? 2 : 3, real: true, noReuse: true });
+      const q = bestIn(d, subj, t.id, bossTgt, used, { minLv: sp ? 2 : 3, real: true, noReuse: true, usedSubs: usedSubs });
       if (q && Math.abs(pWin(subj, q) - bossTgt) < bd) { bd = Math.abs(pWin(subj, q) - bossTgt); b = q; }
     });
     if (b) { cur.boss = b.id; return pick(b, '压轴真题'); }
@@ -734,8 +771,8 @@ function chooseNext(cur, d) {
   // 7. 主攻高 ROI 考点的真题母题
   const order = focus.length ? focus : topicsOf(subj).map(t => t.id);
   const t = order[k % 3 === 2 && order[1] ? 1 : 0];
-  const mq = bestIn(d, subj, t, tgt, used, { real: true }) || bestIn(d, subj, t, tgt, used) ||
-    topicsOf(subj).map(x => bestIn(d, subj, x.id, tgt, used)).filter(Boolean)[0] || null;
+  const mq = bestIn(d, subj, t, tgt, used, { real: true, usedSubs: usedSubs }) || bestIn(d, subj, t, tgt, used, { usedSubs: usedSubs }) ||
+    topicsOf(subj).map(x => bestIn(d, subj, x.id, tgt, used, { usedSubs: usedSubs })).filter(Boolean)[0] || null;
   return pick(mq, mq && mq.real ? '高频母题' : '强化例题');
 }
 
@@ -764,6 +801,10 @@ function record(subj, q, pick, secs) {
   };
   if (subj === 'math' && q.kind === 'cond' && !ok && pick) {
     S.dsErr = Array.isArray(S.dsErr) ? S.dsErr : [];
+  S.recentShown = S.recentShown || {};
+  S.exDone = S.exDone || {};
+  S.extreme = !!S.extreme;
+  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
     S.dsErr.push({ p: pick, a: q.ans, at: now });
     if (S.dsErr.length > 30) S.dsErr = S.dsErr.slice(-30);
   }
@@ -880,6 +921,13 @@ function mountStyleBtn() {
   top.append(btn);
 }
 applyStyle(curStyleId());
+function setExtreme(on) {
+  S.extreme = !!on;
+  if (S.extreme) S.sprint = true;
+  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
+  save();
+}
+if (S.extreme && typeof document !== 'undefined') document.documentElement.dataset.extreme = '1';
 const FONTS = [['sans', '清晰黑体'], ['serif', '试卷宋体']];
 const SIZES = [['sm', '紧凑'], ['md', '标准'], ['lg', '大字']];
 function curPref(key, list, def) {
@@ -918,6 +966,23 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else mountStyleBtn();
 function subjectTabs() { const a = el('a', 'back wr-back', '‹ 练习'); a.href = '#/'; a.onclick = () => { S.homeTab = 'wr'; save(); }; return a; }
 function render() { route(); }
+function animateNum(el) {
+  if (!el) return;
+  const raw = el.textContent.trim();
+  const target = parseFloat(raw);
+  if (!Number.isFinite(target) || target === 0) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dec = (raw.split('.')[1] || '').length;
+  const t0 = performance.now(), dur = 280;
+  const step = now => {
+    const p = Math.min(1, (now - t0) / dur);
+    const v = target * (1 - Math.pow(1 - p, 3));
+    el.textContent = dec ? v.toFixed(dec) : String(Math.round(v));
+    if (p < 1) requestAnimationFrame(step);
+    else el.textContent = raw;
+  };
+  requestAnimationFrame(step);
+}
 function loadOR(cb) {
   if (window.renderOR) { cb(); return; }
   const v = window.UFILES.v ? '?v=' + window.UFILES.v : '';
@@ -1118,9 +1183,20 @@ function fmt(n, d) { return n.toFixed(d === undefined ? 1 : d); }
 function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function subjSwitch(route, withExtra) {
   const tab = withExtra && route === 'home' ? S.homeTab : '';
+  const active = route === 'extreme' ? (S.exSubj || S.subj) : S.subj;
+  if (route === 'home') {
+    const items = [
+      ['math', '数学'], ['logic', '逻辑'], ['wr', '写作'],
+      ['e2', '英语二'], ['gk', '公考'], ['or', '运筹']
+    ];
+    return '<div class="seg">' + items.map(([k, lbl]) => {
+      const on = (k === 'wr' || k === 'e2' || k === 'or') ? tab === k : (!tab && active === k);
+      return `<button class="${on ? 'on' : ''}" data-subj="${k}" data-route="home">${lbl}</button>`;
+    }).join('') + '</div>';
+  }
   return '<div class="seg">' + Object.keys(SUBJ).map(k =>
-    `<button class="${!tab && S.subj === k ? 'on' : ''}" data-subj="${k}" data-route="${route}">${SUBJ[k].name}</button>`).join('')
-    + (route === 'home' ? `<button class="${tab === 'wr' ? 'on' : ''}" data-subj="wr" data-route="home">写作</button><button class="${tab === 'or' ? 'on' : ''}" data-subj="or" data-route="home">运筹学</button>` : '') + '</div>';
+    `<button class="${active === k ? 'on' : ''}" data-subj="${k}" data-route="${route}">${SUBJ[k].name}</button>`).join('')
+    + (route === 'extreme' ? `<button class="${active === 'wr' ? 'on' : ''}" data-subj="wr" data-route="extreme">写作</button>` : '') + '</div>';
 }
 function bar(m, k) { return `<span class="bar k${k}"><i style="width:${k ? Math.round(m * 100) : 0}%"></i></span>`; }
 
@@ -1162,21 +1238,45 @@ function viewHomeWR() {
     ${subjSwitch('home', true)}
     <div class="big"><span class="num">${n}</span><span class="of">/ 30 篇</span></div>
     <div class="cap">管综写作 · 已精读</div>
-    <button class="go" id="go">${wr.last ? '继续读' : '开始'}</button>
-    <div class="mode-pills"><a href="#/writing">全部范文与套路</a></div>
+    <button class="go" id="go">${wr.last ? '继续精读' : '进入写作真题'}</button>
+    <div class="mode-pills"><a href="#/writing/doc/guide-lz">论效方法</a><a href="#/writing/doc/guide-ls">论说方法</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
+}
+function viewHomeE2() {
+  html(`<section class="home">
+    ${subjSwitch('home', true)}
+    <div class="big"><span class="num">16</span><span class="of">/ 套真题</span></div>
+    <div class="cap">2010–2025 考研英语二 · A4 打印 · 作文 · 生词本</div>
+    <button class="go" id="go">进入英语二真题站</button>
+    <div class="mode-pills"><a href="#/e2/writing">英语二作文</a><a href="#/e2/vocab">生词本</a><a href="e2/index.html" target="_blank" rel="noopener">新窗口全屏打开</a></div>
+  </section>`);
+  $('#go').onclick = () => { location.hash = '#/e2'; };
+}
+function calcStreak() {
+  let streak = 0;
+  const now = Date.now();
+  const hasToday = (S.days[dayKey(now)] || 0) > 0;
+  for (let k = hasToday ? 0 : 1; k < 365; k++) {
+    if ((S.days[dayKey(now - k * DAY)] || 0) > 0) streak++;
+    else break;
+  }
+  return streak;
 }
 function coachWhisper(subj) {
   const h = new Date().getHours();
   const today = S.days[dayKey()] || 0;
+  const streak = calcStreak();
   const topROI = shortestPath(subj);
   const lastAt = S.hist && S.hist[0] && S.hist[0].at ? S.hist[0].at : 0;
   const idleDays = lastAt ? Math.floor((Date.now() - lastAt) / DAY) : 0;
   const slowN = slowIds(subj).length;
-  if (h >= 22 || h < 5) return '夜深了 · 趁清醒刷完这组 10 题就休息，效率比硬熬高';
+  if (S.extreme) return '极限模式已开启 · 不刷舒适区，只抢能快速变现的高频母题';
+  if (today > 0 && today < 10 && 10 - today <= 3) return `今天只差 ${10 - today} 题就达成每日 10 题，顺手 3 分钟收工`;
+  if (today === 0 && streak >= 2) return `已连续打卡 ${streak} 天 · 来 3 题热身把连胜续上`;
+  if (h >= 22 || h < 5) return '夜深了 · 趁清醒刷完这组就休息，效率比硬熬高';
   if (today >= 20 && topROI[0]) return `今天已拿下 ${today} 题 · 手感很热，再啃下「${topROI[0].name.split(' · ')[0]}」就稳了`;
-  if (idleDays >= 2) return `隔了 ${idleDays} 天回来 · 先用几道核心母题把节奏找回来`;
+  if (idleDays >= 2) return `隔了 ${idleDays} 天回来 · 先用 3 题热身把节奏找回来`;
   if (slowN >= 3) return `有 ${slowN} 道「会做但超时」的隐形失血题，抽 5 分钟提速最划算`;
   if (subj === 'math' && dsDiagnosis()) return '数学条充近期易犯老毛病 · 今天遇到(1)(2)记得先单独验真';
   return '从高频真题母题出发 · 错题自动调用同型模拟例题拆解';
@@ -1184,46 +1284,82 @@ function coachWhisper(subj) {
 function viewHome() {
   if (S.homeTab === 'or') return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
+  if (S.homeTab === 'e2') return viewHomeE2();
   const subj = S.subj, cf = SUBJ[subj], maxPts = cf.per * cf.pts;
   const ts = topicsOf(subj), tested = ts.filter(t => stage(subj, t.id).k).length, all = ts.length;
-  const resume = S.cur && S.cur.subj === subj, today = S.days[dayKey()] || 0;
+  const resume = S.cur && S.cur.subj === subj, today = S.days[dayKey()] || 0, streak = calcStreak();
   const wrongQ = wrongIds(subj, []);
   const topROI = shortestPath(subj);
-  const curEst = est(subj), tgt = S.target[subj] || cf.tgt, gap = Math.max(0, tgt - curEst);
+  const curEst = est(subj), tgt = S.target[subj] || cf.tgt;
   const num = tested < all
     ? `<span class="num">${tested}</span><span class="of">/ ${all}</span>`
     : `<span class="num">${fmt(curEst)}</span><span class="of">/ ${maxPts}</span>`;
-  const trackHtml = tested < all ? '' : `<div class="home-track" title="当前预估 ${fmt(curEst)} 分 / 目标 ${tgt} 分"><i style="width:${clamp(Math.round(curEst / maxPts * 100), 2, 100)}%"></i><b style="left:${clamp(Math.round(tgt / maxPts * 100), 5, 98)}%"></b></div>`;
-  const roiPotential = topROI.reduce((s, t) => s + leak(subj, t), 0);
-  const roiHtml = `<div class="roi-box" id="goROI" title="点击按最短提分路径开始刷母题 + 模拟例题">
-    <div class="roi-h"><span>🎯 最短时间提分处方${gap > 0.2 ? '（距目标 ' + tgt + ' 分差 ' + fmt(gap) + ' 分）' : '（已达目标 · 冲刺拔高）'}</span><b>可快提 +${fmt(roiPotential)} 分 ›</b></div>
-    <div class="roi-list">${topROI.map((t, i) => `<span>${i + 1}. ${esc(t.name.split(' · ')[0])} <em>+${fmt(leak(subj, t))}分</em></span>`).join('')}</div>
-  </div>`;
+
+  const gaugePct = tested < all ? tested / Math.max(1, all) : clamp(curEst / maxPts, 0, 1);
+  const arcLen = 322.54;
+  const dashOff = +(arcLen * (1 - gaugePct)).toFixed(1);
+  const ticksSvg = Array.from({ length: 11 }, (_, k) => {
+    const rad = (-200 + k * 22) * Math.PI / 180;
+    const r1 = 84, r2 = k % 5 === 0 ? 77 : 80;
+    return `<line class="score-tick" x1="${(120 + r1 * Math.cos(rad)).toFixed(1)}" y1="${(102 + r1 * Math.sin(rad)).toFixed(1)}" x2="${(120 + r2 * Math.cos(rad)).toFixed(1)}" y2="${(102 + r2 * Math.sin(rad)).toFixed(1)}"/>`;
+  }).join('');
+  const tgtRad = (-200 + clamp(tgt / maxPts, 0.05, 0.98) * 220) * Math.PI / 180;
+  const tgtSvg = tested < all ? '' : `<line class="score-tgt" x1="${(120 + 78 * Math.cos(tgtRad)).toFixed(1)}" y1="${(102 + 78 * Math.sin(tgtRad)).toFixed(1)}" x2="${(120 + 89 * Math.cos(tgtRad)).toFixed(1)}" y2="${(102 + 89 * Math.sin(tgtRad)).toFixed(1)}"/>`;
+  const gaugeSvg = `<svg viewBox="0 0 240 136" aria-hidden="true"><path class="score-track" d="M 41.1 130.7 A 84 84 0 1 1 198.9 130.7"/>${ticksSvg}<path class="score-arc" d="M 41.1 130.7 A 84 84 0 1 1 198.9 130.7" stroke-dasharray="${arcLen}" stroke-dashoffset="${dashOff}"/>${tgtSvg}</svg>`;
+
+  const dayMeta = `今日 ${today}/10${streak >= 2 ? ' · 连打' + streak + '天' : ''}`;
+  const roiHint = topROI[0]
+    ? `<a href="#" class="home-hint" id="goROI">优先提分：<b>${esc(topROI[0].name.split(' · ')[0])}</b> <em>+${fmt(leak(subj, topROI[0]))}分 ›</em></a>`
+    : '';
 
   html(`<section class="home">
     ${subjSwitch('home', true)}
-    <div class="big">${num}</div>
-    <div class="cap">${tested < all ? '真题母题摸底' : '预估分 · 目标 ' + tgt}${today ? ' · 今日 ' + today + ' 题' : ''} · <a href="#" id="spTog" class="${S.sprint ? 'hot' : 'dim'}">${S.sprint ? '10天冲刺' : '常规节奏'}</a></div>
-    ${trackHtml}
-    <div class="whisper">${esc(coachWhisper(subj))}</div>
-    <button class="go" id="go">${resume ? '继续本组' : '开始刷母题'}</button>
-    ${roiHtml}
+    <div class="score-gauge">${gaugeSvg}<div class="big">${num}</div></div>
+    <div class="cap">${tested < all ? '真题摸底' : '预估 · 目标 ' + tgt} · ${dayMeta} · <a href="#" id="spTog" class="${S.extreme ? 'hot' : 'dim'}">${S.extreme ? '极限 ⇄' : '常规 ⇄'}</a></div>
+    <button class="go" id="go">${resume ? '继续本组' : S.extreme ? '⚡ 极限刷母题' : '开始刷母题'}</button>
+    ${roiHint}
     <div class="mode-pills">
-      ${resume ? '<a href="#" id="newg">换新一组</a>' : ''}
-      <a href="#" id="goHotReal">高频真题母题</a>
-      ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题+例题攻坚 (${wrongQ.length})</a>` : ''}
-      <a href="#/bank" id="goRadar">出题规律雷达</a>
+      <a href="#" id="goWarm3">3题热身</a>
+      ${resume ? '<a href="#" id="newg">换新一组</a>' : '<a href="#" id="goHotReal">高频真题</a>'}
+      ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题 (${wrongQ.length})</a>` : ''}
     </div>
   </section>`);
 
+  animateNum($('.home .num'));
   idle(() => loadData(subj));
   $('#go').onclick = () => { if (resume) { S.cur.from = '#/'; S.cur.pushed = true; save(); location.hash = '#/s'; } else startTrain(subj); };
   const ng = $('#newg');
-  if (ng) ng.onclick = ev => { ev.preventDefault(); S.cur = null; save(); startTrain(subj); };
-  $('#spTog').onclick = ev => { ev.preventDefault(); S.sprint = !S.sprint; save(); viewHome(); toast(S.sprint ? '10 天冲刺：高频母题优先 · 错题次日回炉' : '已切回常规复习节奏'); };
+  if (ng) ng.onclick = ev => {
+    ev.preventDefault();
+    if (S.cur && S.cur.ids && S.cur.ids.length) markShown(subj, S.cur.ids);
+    if (S.cur && S.cur.focus) {
+      S.recentFocus = S.recentFocus || {};
+      S.recentFocus[subj] = [S.cur.focus].concat(S.recentFocus[subj] || []).slice(0, 2);
+    }
+    S.cur = null; save(); startTrain(subj);
+  };
+  $('#spTog').onclick = ev => {
+    ev.preventDefault();
+    setExtreme(!S.extreme);
+    viewHome();
+    toast(S.extreme ? '极限模式已开启 · 只刷高频母题，错题次日回炉' : '已回到常规模式');
+  };
+  $('#goWarm3').onclick = ev => {
+    ev.preventDefault();
+    loadData(subj).then(function (d) {
+      const pool = topROI.concat(topicsOf(subj).filter(t => topROI.indexOf(t) < 0));
+      const used = new Set(), ids = [], tags = {};
+      for (let i = 0; i < pool.length && ids.length < 3; i++) {
+        const q = bestIn(d, subj, pool[i].id, 0.82, used, { real: true });
+        if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '90秒热身'; }
+      }
+      startSession({ mode: 'warm3', subj: subj, ids: ids.slice(0, 3), tags: tags, title: '3题热身 · 找手感' });
+    });
+  };
 
   // 最短提分路径:从 ROI Top3 考点挑选高频真题母题 + 配套模拟例题
-  $('#goROI').onclick = ev => {
+  const gr = $('#goROI');
+  if (gr) gr.onclick = ev => {
     ev.preventDefault();
     loadData(subj).then(function (d) {
       const tids = topROI.map(t => t.id), used = new Set(), ids = [], tags = {};
@@ -1240,7 +1376,8 @@ function viewHome() {
   };
 
   // 高频真题母题:按二级母型在近 10 年真题的出现频次从高到低抽题
-  $('#goHotReal').onclick = ev => {
+  const gh = $('#goHotReal');
+  if (gh) gh.onclick = ev => {
     ev.preventDefault();
     loadData(subj).then(function (d) {
       const pool = d.qs.filter(q => !q.skip && q.real && (q.y || 0) >= 2018);
@@ -1405,6 +1542,8 @@ function startSession(o, sure) {
     ask('「' + c.title + '」还没做完,开始新的会放弃未答部分(已答记录保留)。', { ok: '开始新的' }).then(y => { if (y) startSession(o, true); });
     return;
   }
+  if (c && c.ids && c.ids.length) markShown(c.subj, c.ids);
+  markShown(o.subj, o.ids);
   const here = location.hash || '#/', fromSum = here === '#/sum' && o.mode !== 'review';
   S.cur = Object.assign({
     i: 0, ans: {}, est0: est(o.subj), lv0: snapshot(o.subj), m0: masterySnap(o.subj),
@@ -1462,45 +1601,46 @@ function renderCasePanel(d, subj, q) {
   lk.reals.slice(0, 2).forEach(r => cases.push({ q: r, kind: '同源真题', cls: 'real' }));
   if (!cases.length) return '';
 
-  return `<div class="case-panel">
-    <div class="law-bar">
-      <div><b>命题规律 · ${esc(tName)} › ${esc(q.sub || '核心母型')}</b>：${q.real ? '本题为历年真题母题，掌握套路后可直接通解下方同构模拟例题。' : '本题为精选模拟例题，源自下方历年真题母题的同构变形。'}</div>
-      ${tip ? `<div style="margin-top:4px"><b>【破题铁律】</b><span class="hot">${esc(tip)}</span></div>` : ''}
-      ${tags.length ? `<div class="law-tags">${tags.join('')}</div>` : ''}
-    </div>
-    <div class="case-sec">
-      <div class="case-sec-h">
-        <span>同源模拟例题与真题调用（对比解析 / 插题实操）</span>
-        <a href="#" class="hot" data-pack5="${q.id}">⚡ 一键连刷本母型 5 题（真题+例题）</a>
+  return `<details class="case-fold">
+    <summary><span>同源母题与例题（真题×${SL.realN || lk.reals.length}${SL.mockN ? ' · 例题×' + SL.mockN : ''}）</span><a href="#" class="case-pack-btn" data-pack5="${q.id}">⚡ 连刷5题</a></summary>
+    <div class="case-panel">
+      <div class="law-bar">
+        <div><b>命题规律 · ${esc(tName)} › ${esc(q.sub || '核心母型')}</b>：${q.real ? '本题为历年真题母题，掌握套路后可直接通解下方同构模拟例题。' : '本题为精选模拟例题，源自下方历年真题母题的同构变形。'}</div>
+        ${tags.length ? `<div class="law-tags">${tags.join('')}</div>` : ''}
       </div>
-      <div class="case-list">
-        ${cases.map(item => {
-          const cq = item.q, stemPreview = plainText(cq.stem).slice(0, 72);
-          const opts = cq.kind === 'cond' ? COND_OPTS : (cq.opts || []);
-          const dlv = (cq.lv || 2) - (q.lv || 2);
-          const lvLabel = dlv < 0 ? '基础铺垫' : dlv > 0 ? '拔高变式' : '同级母题';
-          return `<div class="case-item" data-cid="${cq.id}">
-            <div class="case-top">
-              <span class="case-kind ${item.cls}">${item.kind}</span>
-              <span class="case-kind">${lvLabel}</span>
-              <span class="case-src">${esc(cq.src)}</span>
-              <span class="case-acts">
-                <a href="#" data-peek="${cq.id}">对比解析</a>
-                <a href="#" class="inject" data-inj="${cq.id}">+ 插到下一题练</a>
-              </span>
-            </div>
-            <div class="case-preview">${esc(stemPreview)}</div>
-            <div class="case-full" id="cf-${cq.id}" style="display:none">
-              <div>${cq.stem}</div>
-              ${cq.fig ? `<img class="fig" src="${cq.fig}" alt="">` : ''}
-              ${cq.kind === 'cond' ? `<div class="conds"><p>(1) ${cq.c1}</p><p>(2) ${cq.c2}</p></div>` : `<div class="cf-opts">${opts.map((o, i) => `<div><b>${LET[i]}.</b> ${o}</div>`).join('')}</div>`}
-              <div class="cf-sol"><b>答案 ${cq.ans}</b> · ${cq.sol || ''}</div>
-            </div>
-          </div>`;
-        }).join('')}
+      <div class="case-sec">
+        <div class="case-sec-h">
+          <span>同源模拟例题与真题调用（对比解析 / 插题实操）</span>
+        </div>
+        <div class="case-list">
+          ${cases.map(item => {
+            const cq = item.q, stemPreview = plainText(cq.stem).slice(0, 72);
+            const opts = cq.kind === 'cond' ? COND_OPTS : (cq.opts || []);
+            const dlv = (cq.lv || 2) - (q.lv || 2);
+            const lvLabel = dlv < 0 ? '基础铺垫' : dlv > 0 ? '拔高变式' : '同级母题';
+            return `<div class="case-item" data-cid="${cq.id}">
+              <div class="case-top">
+                <span class="case-kind ${item.cls}">${item.kind}</span>
+                <span class="case-kind">${lvLabel}</span>
+                <span class="case-src">${esc(cq.src)}</span>
+                <span class="case-acts">
+                  <a href="#" data-peek="${cq.id}">对比解析</a>
+                  <a href="#" class="inject" data-inj="${cq.id}">+ 插到下一题练</a>
+                </span>
+              </div>
+              <div class="case-preview">${esc(stemPreview)}</div>
+              <div class="case-full" id="cf-${cq.id}" style="display:none">
+                <div>${cq.stem}</div>
+                ${cq.fig ? `<img class="fig" src="${cq.fig}" alt="">` : ''}
+                ${cq.kind === 'cond' ? `<div class="conds"><p>(1) ${cq.c1}</p><p>(2) ${cq.c2}</p></div>` : `<div class="cf-opts">${opts.map((o, i) => `<div><b>${LET[i]}.</b> ${o}</div>`).join('')}</div>`}
+                <div class="cf-sol"><b>答案 ${cq.ans}</b> · ${cq.sol || ''}</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
       </div>
     </div>
-  </div>`;
+  </details>`;
 }
 
 function cleanWrongSnippet(raw, maxLen) {
@@ -1573,6 +1713,855 @@ function extractWrongOptNote(sol, pick) {
   return fallback ? cleanWrongSnippet(fallback, 180) : '';
 }
 
+/* ───────────── 管综数学/逻辑解析深度结构化 (考生第一视角) ───────────── */
+function splitSafeSentences(html) {
+  const rawLines = String(html || '').split(/<br\s*\/?>|\r?\n/i).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  rawLines.forEach(line => {
+    if (plainText(line).length <= 28 || /<(?:table|img|pre|ol|ul|div)\b/i.test(line)) {
+      out.push(line);
+      return;
+    }
+    let inInline = false, inDisplay = false, inTag = false, buf = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '\\' && line[i + 1] === '$' && !inTag) {
+        buf += '\\$'; i++; continue;
+      }
+      if (!inTag && ch === '$') {
+        if (line[i + 1] === '$') {
+          inDisplay = !inDisplay;
+          buf += '$$'; i++; continue;
+        }
+        inInline = !inInline;
+        buf += ch;
+        continue;
+      }
+      if (!inInline && !inDisplay) {
+        if (ch === '<') inTag = true;
+        else if (ch === '>') inTag = false;
+      }
+      buf += ch;
+      if (!inInline && !inDisplay && !inTag && (ch === '。' || ch === '；' || (ch === ';' && !/&[a-zA-Z#0-9]{1,8};$/.test(buf)))) {
+        const t = buf.trim();
+        if (t) out.push(t);
+        buf = '';
+      }
+    }
+    const rest = buf.trim();
+    if (rest) out.push(rest);
+  });
+  return out;
+}
+
+function cleanMathTex(s) {
+  let t = String(s || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&le;/g, '<=').replace(/&ge;/g, '>=').replace(/&nbsp;/g, ' ')
+    .replace(/\\(?:left|right|big|Big|,|:|;|!|\s)/g, '')
+    .replace(/\\dfrac/g, '\\frac')
+    .replace(/\\le\b/g, '<=').replace(/\\ge\b/g, '>=').replace(/\\lt\b/g, '<').replace(/\\gt\b/g, '>')
+    .replace(/\\infty\b/g, '∞');
+  t = t.replace(/\\sqrt\{(-?\d+(?:\.\d+)?)\}/g, (_, n) => {
+    const v = parseFloat(n);
+    return v >= 0 ? String(+Math.sqrt(v).toFixed(4)) : _;
+  }).replace(/\\sqrt(\d)/g, (_, d) => String(+Math.sqrt(+d).toFixed(4)));
+  for (let pass = 0; pass < 3; pass++) {
+    t = t.replace(/\\frac\{(-?\d+(?:\.\d+)?)\}\{(-?\d+(?:\.\d+)?)\}/g, (_, a, b) => {
+      const den = parseFloat(b);
+      return den ? String(+(parseFloat(a) / den).toFixed(4)) : _;
+    });
+  }
+  t = t.replace(/\\frac(\d)(\d)/g, (_, a, b) => (+b ? String(+(+a / +b).toFixed(4)) : _));
+  return t.replace(/\$+/g, '').replace(/\s+/g, '');
+}
+
+function parseMathNum(tok) {
+  if (tok == null) return NaN;
+  const s = String(tok).trim();
+  if (!s) return NaN;
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) return parseFloat(s);
+  const mf = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+  if (mf) { const d = parseFloat(mf[2]); return d ? parseFloat(mf[1]) / d : NaN; }
+  return NaN;
+}
+
+function renderMathViz(q) {
+  if (!q || q.fig) return '';
+  try {
+    const srcStem = cleanMathTex((q.stem || '') + ' ' + (q.c1 || '') + ' ' + (q.c2 || ''));
+    const srcSol = cleanMathTex(q.sol || '');
+    const allTex = srcStem + ' ' + srcSol;
+
+    const okNum = v => typeof v === 'number' && Number.isFinite(v);
+    const fmtC = v => {
+      const r = Math.abs(v) < 1e-3 ? 0 : +v.toFixed(2);
+      return Number.isInteger(r) ? String(r) : String(r);
+    };
+    const wrapViz = (svg, cap) => {
+      if (!svg || /NaN|Infinity|undefined/.test(svg)) return '';
+      return `<div class="sol-viz">${svg}${cap ? `<div class="sol-viz-cap">${esc(cap)}</div>` : ''}</div>`;
+    };
+
+    // 1. 2D 坐标系图（圆 / 直线 / 抛物线 / 点）
+    const circles = [], lines = [], parabolas = [], pts = [];
+    const addCircle = (cx, cy, r) => {
+      if (!okNum(cx) || !okNum(cy) || !okNum(r) || r <= 0.05 || r > 500) return;
+      if (!circles.some(c => Math.hypot(c.cx - cx, c.cy - cy) < 1e-3 && Math.abs(c.r - r) < 1e-3)) {
+        circles.push({ cx, cy, r });
+      }
+    };
+    const addLine = (A, B, C) => {
+      if (!okNum(A) || !okNum(B) || !okNum(C)) return;
+      const len = Math.hypot(A, B);
+      if (len < 1e-6) return;
+      let a = A / len, b = B / len, c = C / len;
+      if (a < -1e-6 || (Math.abs(a) < 1e-6 && b < 0)) { a = -a; b = -b; c = -c; }
+      if (!lines.some(l => Math.abs(l.a - a) < 1e-3 && Math.abs(l.b - b) < 1e-3 && Math.abs(l.c - c) < 1e-3)) {
+        lines.push({ a, b, c, A, B, C });
+      }
+    };
+    const addPt = (lbl, x, y) => {
+      if (!okNum(x) || !okNum(y) || Math.abs(x) > 500 || Math.abs(y) > 500) return;
+      if (!pts.some(p => Math.hypot(p.x - x, p.y - y) < 1e-3)) pts.push({ lbl: lbl || '', x, y });
+    };
+
+    const NR = '([+-]?\\d+(?:\\.\\d+)?)';
+    const parseShift = s => {
+      if (!s) return 0;
+      const m = s.match(/^([+-]\d+(?:\.\d+)?)$/);
+      return m ? -parseFloat(m[1]) : 0;
+    };
+    // 标准圆: (x±a)^2+(y±b)^2=R / x^2+(y±b)^2=R / (x±a)^2+y^2=R / x^2+y^2=R
+    const reStdC = /(?:(\(x([+-]\d+(?:\.\d+)?)\)\^2)|x\^2)\+(?:(\(y([+-]\d+(?:\.\d+)?)\)\^2)|y\^2)=(\d+(?:\.\d+)?)/g;
+    let m;
+    while ((m = reStdC.exec(allTex)) !== null) {
+      const cx = m[1] ? parseShift(m[2]) : 0;
+      const cy = m[3] ? parseShift(m[4]) : 0;
+      const R = parseFloat(m[5]);
+      if (R > 0) addCircle(cx, cy, Math.sqrt(R));
+    }
+    // 一般圆: x^2+y^2+Dx+Ey+F=0 或 x^2+Dx+y^2+Ey+F=0
+    const reGen1 = /x\^2\+y\^2((?:[+-](?:\d+(?:\.\d+)?)?[xy]|[+-]\d+(?:\.\d+)?)+)=0/g;
+    const reGen2 = /x\^2([+-](?:\d+(?:\.\d+)?)?x)\+y\^2((?:[+-](?:\d+(?:\.\d+)?)?y|[+-]\d+(?:\.\d+)?)*)=0/g;
+    const parseCircleBody = body => {
+      const mx = body.match(/([+-](?:\d+(?:\.\d+)?)?)x(?![\^a-z])/);
+      const my = body.match(/([+-](?:\d+(?:\.\d+)?)?)y(?![\^a-z])/);
+      const rest = body.replace(/[+-](?:\d+(?:\.\d+)?)?[xy]/g, '');
+      const mf = rest.match(/([+-]\d+(?:\.\d+)?)$/);
+      const D = mx ? (mx[1] === '+' ? 1 : mx[1] === '-' ? -1 : parseFloat(mx[1])) : 0;
+      const E = my ? (my[1] === '+' ? 1 : my[1] === '-' ? -1 : parseFloat(my[1])) : 0;
+      const F = mf ? parseFloat(mf[1]) : 0;
+      const cx = -D / 2, cy = -E / 2, r2 = cx * cx + cy * cy - F;
+      if (r2 > 0.01) addCircle(cx, cy, Math.sqrt(r2));
+    };
+    while ((m = reGen1.exec(allTex)) !== null) parseCircleBody(m[1]);
+    while ((m = reGen2.exec(allTex)) !== null) parseCircleBody(m[1] + m[2]);
+
+    // 直线一般式: Ax + By + C = 0 或 Ax + By = C（仅纯数字系数）
+    const reLineGen = /(?:^|[^a-zA-Z0-9_^])([+-]?(?:\d+(?:\.\d+)?)?)x([+-](?:\d+(?:\.\d+)?)?)y([+-]\d+(?:\.\d+)?)?=([+-]?\d+(?:\.\d+)?)(?=[^a-zA-Z0-9_^]|$)/g;
+    while ((m = reLineGen.exec(allTex)) !== null) {
+      const A = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+      const B = m[2] === '+' ? 1 : m[2] === '-' ? -1 : parseFloat(m[2]);
+      const cL = m[3] ? parseFloat(m[3]) : 0, cR = parseFloat(m[4]);
+      addLine(A, B, cL - cR);
+    }
+    // 斜截式: y = kx + b（纯数字）
+    const reLineSlope = /(?:^|[^a-zA-Z0-9_^])y=([+-]?(?:\d+(?:\.\d+)?)?)x([+-]\d+(?:\.\d+)?)?(?=[^a-zA-Z0-9_^\+]|$)/g;
+    while ((m = reLineSlope.exec(allTex)) !== null) {
+      const k = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+      const b = m[2] ? parseFloat(m[2]) : 0;
+      addLine(k, -1, b);
+    }
+    // 抛物线: y = ax^2 + bx + c
+    const rePara = /(?:y|f\(x\))=([+-]?(?:\d+(?:\.\d+)?)?)x\^2([+-](?:\d+(?:\.\d+)?)?x)?([+-]\d+(?:\.\d+)?)?(?=[^a-zA-Z0-9_]|$)/g;
+    while ((m = rePara.exec(allTex)) !== null) {
+      const a = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+      let b = 0;
+      if (m[2]) {
+        const s = m[2].slice(0, -1);
+        b = s === '+' ? 1 : s === '-' ? -1 : parseFloat(s);
+      }
+      const c = m[3] ? parseFloat(m[3]) : 0;
+      if (okNum(a) && Math.abs(a) > 1e-4) parabolas.push({ a, b, c });
+    }
+    // 显式关键点
+    const rePt = /(?:圆心|定点|交点|切点|顶点|过|点)?([A-Z])?\((-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\)/g;
+    while ((m = rePt.exec(allTex)) !== null && pts.length < 4) {
+      addPt(m[1] || '', parseFloat(m[2]), parseFloat(m[3]));
+    }
+    if (/原点/.test(allTex) && (circles.length || lines.length)) addPt('O', 0, 0);
+
+    if (circles.length || parabolas.length || lines.length >= 2 || (lines.length === 1 && pts.length >= 1)) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      const expand = (x, y) => {
+        if (!okNum(x) || !okNum(y)) return;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      };
+      circles.forEach(c => { expand(c.cx - c.r, c.cy - c.r); expand(c.cx + c.r, c.cy + c.r); });
+      pts.forEach(p => expand(p.x, p.y));
+      parabolas.forEach(p => {
+        const vx = -p.b / (2 * p.a), vy = p.a * vx * vx + p.b * vx + p.c;
+        const span = Math.max(2, Math.sqrt(4 / Math.abs(p.a)));
+        expand(vx - span, vy); expand(vx + span, p.a * (vx + span) * (vx + span) + p.b * (vx + span) + p.c);
+      });
+      if (!okNum(minX)) {
+        lines.forEach(l => {
+          if (Math.abs(l.a) > 1e-4) expand(-l.c / l.a, 0);
+          if (Math.abs(l.b) > 1e-4) expand(0, -l.c / l.b);
+        });
+      }
+      if (!okNum(minX)) { minX = -4; maxX = 4; minY = -4; maxY = 4; }
+      if (minX > -0.5 && maxX > 0 && minX < 6) minX = Math.min(minX, -0.8);
+      if (maxX < 0.5 && minX < 0 && maxX > -6) maxX = Math.max(maxX, 0.8);
+      if (minY > -0.5 && maxY > 0 && minY < 6) minY = Math.min(minY, -0.8);
+      if (maxY < 0.5 && minY < 0 && maxY > -6) maxY = Math.max(maxY, 0.8);
+
+      const cxW = (minX + maxX) / 2, cyW = (minY + maxY) / 2;
+      const pw = 272, ph = 168, x0 = 24, y0 = 16;
+      const spanX = Math.max(2.4, (maxX - minX) * 1.28);
+      const spanY = Math.max(2.4, (maxY - minY) * 1.28);
+      const scale = Math.min(pw / spanX, ph / spanY);
+      const sx = x => +(x0 + pw / 2 + (x - cxW) * scale).toFixed(1);
+      const sy = y => +(y0 + ph / 2 - (y - cyW) * scale).toFixed(1);
+      const wMinX = cxW - pw / (2 * scale), wMaxX = cxW + pw / (2 * scale);
+      const wMinY = cyW - ph / (2 * scale), wMaxY = cyW + ph / (2 * scale);
+
+      const els = [];
+      if (wMinX <= 0 && wMaxX >= 0) {
+        const ax = sx(0);
+        els.push(`<line class="mv-axis" x1="${ax}" y1="${y0}" x2="${ax}" y2="${y0 + ph}"/><text class="mv-lbl" x="${ax + 4}" y="${y0 + 10}">y</text>`);
+      }
+      if (wMinY <= 0 && wMaxY >= 0) {
+        const ay = sy(0);
+        els.push(`<line class="mv-axis" x1="${x0}" y1="${ay}" x2="${x0 + pw}" y2="${ay}"/><text class="mv-lbl" x="${x0 + pw - 8}" y="${ay - 5}">x</text>`);
+      }
+      if (wMinX <= 0 && wMaxX >= 0 && wMinY <= 0 && wMaxY >= 0) {
+        els.push(`<text class="mv-lbl" x="${sx(0) - 10}" y="${sy(0) + 12}">O</text>`);
+      }
+      circles.slice(0, 3).forEach((c, idx) => {
+        const rx = sx(c.cx), ry = sy(c.cy), rr = +(c.r * scale).toFixed(1);
+        els.push(`<circle class="${idx === 0 ? 'mv-fill' : 'mv-sub'}" cx="${rx}" cy="${ry}" r="${rr}"/>`);
+        els.push(`<line class="mv-aux" x1="${rx}" y1="${ry}" x2="${+(rx + rr).toFixed(1)}" y2="${ry}"/>`);
+        els.push(`<circle class="mv-pt" cx="${rx}" cy="${ry}" r="2.6"/><text class="mv-pt-lbl" x="${rx + 5}" y="${ry - 5}">(${fmtC(c.cx)},${fmtC(c.cy)}) r=${fmtC(c.r)}</text>`);
+      });
+      parabolas.slice(0, 2).forEach(p => {
+        const dPts = [];
+        for (let k = 0; k <= 32; k++) {
+          const xv = wMinX + (wMaxX - wMinX) * (k / 32);
+          const yv = p.a * xv * xv + p.b * xv + p.c;
+          if (yv >= wMinY - 1 && yv <= wMaxY + 1) dPts.push(`${sx(xv)},${sy(yv)}`);
+        }
+        if (dPts.length >= 2) els.push(`<polyline class="mv-main" points="${dPts.join(' ')}"/>`);
+        const vx = -p.b / (2 * p.a), vy = p.a * vx * vx + p.b * vx + p.c;
+        if (vx >= wMinX && vx <= wMaxX && vy >= wMinY && vy <= wMaxY) {
+          els.push(`<circle class="mv-pt" cx="${sx(vx)}" cy="${sy(vy)}" r="3"/><text class="mv-pt-lbl" x="${sx(vx) + 5}" y="${sy(vy) + 12}">顶点(${fmtC(vx)},${fmtC(vy)})</text>`);
+        }
+      });
+      lines.slice(0, 3).forEach(l => {
+        const seg = [];
+        if (Math.abs(l.b) > 1e-4) {
+          [wMinX, wMaxX].forEach(xv => {
+            const yv = -(l.a * xv + l.c) / l.b;
+            if (yv >= wMinY - 0.5 && yv <= wMaxY + 0.5) seg.push([xv, yv]);
+          });
+        }
+        if (Math.abs(l.a) > 1e-4 && seg.length < 2) {
+          [wMinY, wMaxY].forEach(yv => {
+            const xv = -(l.b * yv + l.c) / l.a;
+            if (xv >= wMinX - 0.5 && xv <= wMaxX + 0.5) seg.push([xv, yv]);
+          });
+        }
+        if (seg.length >= 2) {
+          els.push(`<line class="mv-sub" x1="${sx(seg[0][0])}" y1="${sy(seg[0][1])}" x2="${sx(seg[1][0])}" y2="${sy(seg[1][1])}"/>`);
+        }
+      });
+      pts.slice(0, 4).forEach(p => {
+        if (p.lbl === 'O' && Math.abs(p.x) < 1e-3 && Math.abs(p.y) < 1e-3) {
+          els.push(`<circle class="mv-pt" cx="${sx(0)}" cy="${sy(0)}" r="2.6"/>`);
+          return;
+        }
+        els.push(`<circle class="mv-pt" cx="${sx(p.x)}" cy="${sy(p.y)}" r="3"/><text class="mv-pt-lbl" x="${sx(p.x) + 5}" y="${sy(p.y) - 5}">${esc(p.lbl)}(${fmtC(p.x)},${fmtC(p.y)})</text>`);
+      });
+      let cap = '几何图解（坐标比例 1:1）';
+      if (circles.length >= 1 && lines.length >= 1) {
+        const c0 = circles[0], l0 = lines[0];
+        const sVal = l0.a * c0.cx + l0.b * c0.cy + l0.c;
+        const fx = c0.cx - sVal * l0.a, fy = c0.cy - sVal * l0.b;
+        const dLine = Math.abs(sVal);
+        els.push(`<line class="mv-aux" x1="${sx(c0.cx)}" y1="${sy(c0.cy)}" x2="${sx(fx)}" y2="${sy(fy)}"/>`);
+        const rel = Math.abs(dLine - c0.r) < 0.03 ? 'd = r（相切）' : dLine < c0.r ? 'd < r（相交）' : 'd > r（相离）';
+        cap = `圆心到直线距离 d ≈ ${fmtC(dLine)}，半径 r = ${fmtC(c0.r)} → ${rel}`;
+      }
+      return wrapViz(`<svg viewBox="0 0 320 200" aria-hidden="true">${els.join('')}</svg>`, cap);
+    }
+
+    // 1b. 两圆位置关系示意图（已知两圆心距与两半径）
+    if (q.t === 'm-ana' && /两圆/.test(allTex)) {
+      const md = allTex.match(/圆心距(?:是|为)?(\d+(?:\.\d+)?)/);
+      const mr = srcSol.match(/半径(?:分别)?(?:是|为)(\d+(?:\.\d+)?)[与和、,]+(\d+(?:\.\d+)?)/);
+      if (md && mr) {
+        const dist = parseFloat(md[1]), r1 = parseFloat(mr[1]), r2 = parseFloat(mr[2]);
+        if (dist > 0 && r1 > 0 && r2 > 0) {
+          const minX = -r1, maxX = dist + r2, maxR = Math.max(r1, r2);
+          const sc = Math.min(250 / (maxX - minX), 110 / (2 * maxR));
+          const x1 = +(35 + r1 * sc).toFixed(1), x2 = +(x1 + dist * sc).toFixed(1), cy = 80;
+          const R1 = +(r1 * sc).toFixed(1), R2 = +(r2 * sc).toFixed(1);
+          const rel = dist > r1 + r2 ? '外离（4条公切线）' : Math.abs(dist - (r1 + r2)) < 0.02 ? '外切（3条公切线）'
+            : dist > Math.abs(r1 - r2) ? '相交（2条公切线）' : Math.abs(dist - Math.abs(r1 - r2)) < 0.02 ? '内切（1条公切线）' : '内含（0条公切线）';
+          return wrapViz(`<svg viewBox="0 0 320 156" aria-hidden="true">
+            <line class="mv-axis" x1="16" y1="${cy}" x2="304" y2="${cy}"/>
+            <circle class="mv-fill" cx="${x1}" cy="${cy}" r="${R1}"/>
+            <circle class="mv-sub" cx="${x2}" cy="${cy}" r="${R2}"/>
+            <circle class="mv-pt" cx="${x1}" cy="${cy}" r="2.6"/><circle class="mv-pt" cx="${x2}" cy="${cy}" r="2.6"/>
+            <line class="mv-aux" x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}"/>
+            <text class="mv-pt-lbl" x="${((+x1 + +x2) / 2 - 14).toFixed(1)}" y="${cy - 6}">d=${fmtC(dist)}</text>
+            <text class="mv-lbl" x="${x1 - 12}" y="${cy + 14}">r₁=${fmtC(r1)}</text>
+            <text class="mv-lbl" x="${x2 - 12}" y="${cy + 14}">r₂=${fmtC(r2)}</text>
+          </svg>`, `|r₁ - r₂| = ${fmtC(Math.abs(r1 - r2))}, d = ${fmtC(dist)}, r₁ + r₂ = ${fmtC(r1 + r2)} → ${rel}`);
+        }
+      }
+    }
+
+    // 2. 绝对值分段折线图 |x - a| ± |x - b|
+    const mAbs = srcStem.match(/\|x([+-]\d+(?:\.\d+)?)\|([+-])\|x([+-]\d+(?:\.\d+)?)\|/);
+    if ((q.t === 'm-real' || q.t === 'm-ineq') && mAbs) {
+      const a = -parseFloat(mAbs[1]), op = mAbs[2], b = -parseFloat(mAbs[3]);
+      if (okNum(a) && okNum(b) && Math.abs(a - b) > 0.05) {
+        const lo = Math.min(a, b), hi = Math.max(a, b), pad = Math.max(1.5, (hi - lo) * 0.65);
+        const xMin = lo - pad, xMax = hi + pad;
+        const fn = x => Math.abs(x - a) + (op === '+' ? 1 : -1) * Math.abs(x - b);
+        const xs = [xMin, lo, hi, xMax], ys = xs.map(fn);
+        const yMin = Math.min(0, ...ys) - 0.8, yMax = Math.max(...ys) + 1.2;
+        const sx = x => +(28 + (x - xMin) / (xMax - xMin) * 264).toFixed(1);
+        const sy = y => +(130 - (y - yMin) / (yMax - yMin) * 108).toFixed(1);
+        const ptsAttr = xs.map((x, i) => `${sx(x)},${sy(ys[i])}`).join(' ');
+        const ay0 = sy(0);
+        const axSvg = (yMin <= 0 && yMax >= 0) ? `<line class="mv-axis" x1="20" y1="${ay0}" x2="300" y2="${ay0}"/>` : '';
+        const cap = op === '+'
+          ? `平底锅折线：x ∈ [${fmtC(lo)}, ${fmtC(hi)}] 时取最小值 ${fmtC(hi - lo)}`
+          : `Z字折线：x = ${fmtC(a)} 取值 ${fmtC(fn(a))}，x = ${fmtC(b)} 取值 ${fmtC(fn(b))}`;
+        return wrapViz(`<svg viewBox="0 0 320 150" aria-hidden="true">
+          ${axSvg}
+          <polyline class="mv-main" points="${ptsAttr}"/>
+          <circle class="mv-pt" cx="${sx(lo)}" cy="${sy(fn(lo))}" r="3"/><text class="mv-pt-lbl" x="${sx(lo) - 10}" y="${sy(fn(lo)) - 7}">(${fmtC(lo)},${fmtC(fn(lo))})</text>
+          <circle class="mv-pt" cx="${sx(hi)}" cy="${sy(fn(hi))}" r="3"/><text class="mv-pt-lbl" x="${sx(hi) - 10}" y="${sy(fn(hi)) - 7}">(${fmtC(hi)},${fmtC(fn(hi))})</text>
+        </svg>`, cap);
+      }
+    }
+
+    // 3. 数轴区间对照图（不等式/集合区间，含条充对比）
+    const extractSegs = txt => {
+      const segs = [];
+      let mm;
+      const rInt = /([(\[])(-?\d+(?:\.\d+)?|-\u221e),(-?\d+(?:\.\d+)?|\+?\u221e)([)\]])/g;
+      while ((mm = rInt.exec(txt)) !== null) {
+        const l = mm[2] === '-∞' ? -Infinity : parseFloat(mm[2]);
+        const r = (mm[3] === '∞' || mm[3] === '+∞') ? Infinity : parseFloat(mm[3]);
+        if (l < r) segs.push({ l, r, lc: mm[1] === '[', rc: mm[4] === ']' });
+      }
+      const rBnd = /(-?\d+(?:\.\d+)?)(<=|<)x(<=|<)(-?\d+(?:\.\d+)?)/g;
+      while ((mm = rBnd.exec(txt)) !== null) {
+        const l = parseFloat(mm[1]), r = parseFloat(mm[4]);
+        if (l < r) segs.push({ l, r, lc: mm[2] === '<=', rc: mm[3] === '<=' });
+      }
+      return segs;
+    };
+    if (q.t === 'm-ineq' || q.t === 'm-real') {
+      const rows = [];
+      const tSegs = extractSegs(srcSol).concat(extractSegs(cleanMathTex(q.stem || '')));
+      if (q.kind === 'cond') {
+        const c1Segs = extractSegs(cleanMathTex(q.c1 || ''));
+        const c2Segs = extractSegs(cleanMathTex(q.c2 || ''));
+        if (tSegs.length && (c1Segs.length || c2Segs.length)) {
+          rows.push({ lbl: '目标', seg: tSegs[0], cls: 'mv-main' });
+          if (c1Segs.length) rows.push({ lbl: '(1)', seg: c1Segs[0], cls: 'mv-sub' });
+          if (c2Segs.length) rows.push({ lbl: '(2)', seg: c2Segs[0], cls: 'mv-aux' });
+        }
+      } else if (tSegs.length) {
+        rows.push({ lbl: '解集', seg: tSegs[0], cls: 'mv-main' });
+      }
+      const finiteNums = [];
+      rows.forEach(r => { if (okNum(r.seg.l)) finiteNums.push(r.seg.l); if (okNum(r.seg.r)) finiteNums.push(r.seg.r); });
+      if (finiteNums.length >= 2) {
+        const lo = Math.min(...finiteNums), hi = Math.max(...finiteNums), pad = Math.max(0.8, (hi - lo) * 0.25);
+        const xMin = lo - pad, xMax = hi + pad;
+        const sx = v => v === -Infinity ? 48 : v === Infinity ? 302 : +(56 + (v - xMin) / (xMax - xMin) * 238).toFixed(1);
+        const h = 36 + rows.length * 34;
+        const svgRows = rows.map((row, idx) => {
+          const y = 32 + idx * 34, x1 = sx(row.seg.l), x2 = sx(row.seg.r);
+          const ep = (x, inf, closed, v) => inf ? '' : `<circle cx="${x}" cy="${y}" r="3.6" fill="${closed ? 'var(--acc)' : 'var(--card)'}" stroke="var(--acc)" stroke-width="1.8"/><text class="mv-lbl" x="${+x - 6}" y="${y - 8}">${fmtC(v)}</text>`;
+          return `<text class="mv-lbl" x="10" y="${y + 4}">${esc(row.lbl)}</text>
+            <line class="mv-axis" x1="48" y1="${y}" x2="304" y2="${y}"/>
+            <line class="${row.cls}" stroke-width="3" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"/>
+            ${ep(x1, !okNum(row.seg.l), row.seg.lc, row.seg.l)}
+            ${ep(x2, !okNum(row.seg.r), row.seg.rc, row.seg.r)}`;
+        }).join('');
+        const cap = rows.length >= 2 ? '数轴直观对照：条件范围 ⊆ 目标范围 才充分' : '不等式解集数轴示意图';
+        return wrapViz(`<svg viewBox="0 0 320 ${h}" aria-hidden="true">${svgRows}</svg>`, cap);
+      }
+    }
+
+    // 4. 三集合/两集合容斥维恩图
+    if (q.t === 'm-avg') {
+      const plain = plainText((q.stem || '') + ' ' + (q.sol || ''));
+      if (/三证|三种|三个|三项|都/.test(plain)) {
+        return wrapViz(`<svg viewBox="0 0 320 144" aria-hidden="true">
+          <circle class="mv-fill" cx="136" cy="56" r="36"/>
+          <circle class="mv-fill" cx="184" cy="56" r="36"/>
+          <circle class="mv-fill" cx="160" cy="92" r="36"/>
+          <text class="mv-lbl" x="116" y="46">A</text><text class="mv-lbl" x="196" y="46">B</text><text class="mv-lbl" x="157" y="114">C</text>
+          <text class="mv-pt-lbl" x="151" y="72">三都</text>
+        </svg>`, '三集合容斥口诀：A+B+C = 只1 + 2×只2 + 3×都');
+      }
+      if (/两种|两个|既.*又|至少/.test(plain)) {
+        return wrapViz(`<svg viewBox="0 0 320 120" aria-hidden="true">
+          <rect class="mv-axis" fill="none" x="48" y="14" width="224" height="92" rx="8"/>
+          <circle class="mv-fill" cx="136" cy="60" r="34"/>
+          <circle class="mv-fill" cx="184" cy="60" r="34"/>
+          <text class="mv-lbl" x="114" y="64">A</text><text class="mv-pt-lbl" x="150" y="64">A∩B</text><text class="mv-lbl" x="200" y="64">B</text>
+        </svg>`, '两集合容斥：A + B - A∩B + 都不 = 总数');
+      }
+    }
+
+    // 5. 行程方向图（顺水逆水 / 相遇错车 / 追及）
+    if (q.t === 'm-move') {
+      const plain = plainText(q.stem || '');
+      if (/顺水|逆水|静水/.test(plain)) {
+        return wrapViz(`<svg viewBox="0 0 320 96" aria-hidden="true">
+          <line class="mv-main" x1="36" y1="30" x2="276" y2="30"/><polygon class="mv-pt" points="282,30 272,25 272,35"/>
+          <text class="mv-pt-lbl" x="108" y="22">顺水速 = v船 + v水</text>
+          <line class="mv-aux" x1="282" y1="66" x2="42" y2="66"/><polygon fill="var(--bad)" points="36,66 46,61 46,71"/>
+          <text class="mv-pt-lbl" x="108" y="58">逆水速 = v船 - v水</text>
+        </svg>`, '流水往返：t总 = S/(v+v水) + S/(v-v水)');
+      }
+      if (/相向|相遇|错车|面对面/.test(plain)) {
+        return wrapViz(`<svg viewBox="0 0 320 90" aria-hidden="true">
+          <line class="mv-axis" x1="28" y1="54" x2="292" y2="54"/>
+          <circle class="mv-pt" cx="40" cy="54" r="4"/><circle class="mv-pt" cx="280" cy="54" r="4"/>
+          <line class="mv-main" x1="48" y1="36" x2="142" y2="36"/><polygon class="mv-pt" points="148,36 138,31 138,41"/>
+          <line class="mv-sub" x1="272" y1="36" x2="178" y2="36"/><polygon fill="var(--ok)" points="172,36 182,31 182,41"/>
+          <text class="mv-pt-lbl" x="72" y="25">v₁ →</text><text class="mv-pt-lbl" x="216" y="25">← v₂</text>
+        </svg>`, '相向/错车：合路程 = (v₁ + v₂) × t');
+      }
+      if (/追及|追上|同向/.test(plain)) {
+        return wrapViz(`<svg viewBox="0 0 320 90" aria-hidden="true">
+          <line class="mv-axis" x1="28" y1="54" x2="292" y2="54"/>
+          <circle class="mv-pt" cx="44" cy="54" r="4"/><circle class="mv-pt" cx="152" cy="54" r="4"/>
+          <line class="mv-main" x1="50" y1="36" x2="130" y2="36"/><polygon class="mv-pt" points="136,36 126,31 126,41"/>
+          <line class="mv-sub" x1="158" y1="36" x2="232" y2="36"/><polygon fill="var(--ok)" points="238,36 228,31 228,41"/>
+          <text class="mv-pt-lbl" x="72" y="25">快 v₁ →</text><text class="mv-pt-lbl" x="176" y="25">慢 v₂ →</text>
+        </svg>`, '同向追及：追及距 ΔS = (v₁ - v₂) × t');
+      }
+    }
+  } catch (e) { /* 绘图容错 */ }
+  return '';
+}
+
+/* ───────────── 考场蒙猜与秒杀分析引擎（公考 + 管综 · 严格不泄露答案） ───────────── */
+function analyzeGuess(subj, q) {
+  if (!q) return null;
+  try {
+    const stem = plainText(q.stem || '');
+    const opts = Array.isArray(q.opts) ? q.opts.map(o => plainText(o)) : [];
+    const optNum = s => {
+      const t = String(s || '')
+        .replace(/\$/g, '')
+        .replace(/\\frac\{(-?\d+)\}\{(\d+)\}/g, (_, a, b) => (+b ? String(+a / +b) : _))
+        .replace(/\\frac(\d)(\d)/g, (_, a, b) => (+b ? String(+a / +b) : _))
+        .replace(/元|天|人|个|件|名|岁|km|千米|公里|小时|分钟|秒|米|%|％|倍/g, '')
+        .trim();
+      return /^-?\d+(?:\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+    };
+    const findNumericPair = () => {
+      if (opts.length < 4) return null;
+      const nums = opts.map(optNum);
+      if (!nums.every(Number.isFinite)) return null;
+      const pairIdx = new Set();
+      let kind = '';
+      for (let i = 0; i < nums.length; i++) {
+        for (let j = i + 1; j < nums.length; j++) {
+          if (nums[i] > 0 && nums[j] > 0 && (Math.abs(nums[i] * 2 - nums[j]) < 1e-6 || Math.abs(nums[j] * 2 - nums[i]) < 1e-6)) {
+            pairIdx.add(i); pairIdx.add(j); kind = kind || '2倍关系';
+          }
+          for (let k = 0; k < nums.length; k++) {
+            if (k !== i && k !== j && nums[i] > 0 && nums[j] > 0 && Math.abs(nums[i] + nums[j] - nums[k]) < 1e-6) {
+              pairIdx.add(k); kind = kind || '和差关系';
+            }
+          }
+        }
+      }
+      if (pairIdx.size < 1 || pairIdx.size > 2) return null;
+      const desc = Array.from(pairIdx).sort((a, b) => a - b).map(i => `${LET[i]}(${opts[i]})`).join('、');
+      return { desc, kind };
+    };
+    const absLetters = opts.map((o, i) => /必须|必然|一定|所有|全部|绝对|唯一|彻底消除|完全消除|一律|所有人都|根本解决/.test(o) ? LET[i] : '').filter(Boolean);
+
+    if (subj === 'math') {
+      if (q.kind === 'cond') {
+        const c1 = plainText(q.c1 || ''), c2 = plainText(q.c2 || '');
+        const s1 = c1.replace(/[0-9a-zA-Z]/g, ''), s2 = c2.replace(/[0-9a-zA-Z]/g, '');
+        if (c1.length > 3 && c2.length > 3 && Math.abs(c1.length - c2.length) <= 3 && s1 === s2) {
+          return { tag: '条充对称', clues: ['两条件结构高度对称，要么一起充分（D），要么一起不够（C 或 E）；挑更好算的那条代 0/1/-1 测真伪即可。'] };
+        }
+        const v1 = new Set(c1.match(/[a-z]/g) || []), v2 = new Set(c2.match(/[a-z]/g) || []);
+        if (v1.size === 1 && v2.size === 1 && [...v1][0] !== [...v2][0]) {
+          return { tag: '条充互补', clues: ['条件 (1)(2) 各卡不同未知量，单条信息大概率缺口明显，优先测联合（C / E）。'] };
+        }
+        if (/[<>≤≥∈]|\\le|\\ge|\\lt|\\gt|\\in/.test((q.c1 || '') + (q.c2 || '') + (q.stem || ''))) {
+          return { tag: '范围包含', clues: ['脑内画数轴：条件范围比题干范围更窄（子集）才充分；只要比题干宽一点直接判不充分。'] };
+        }
+        return { tag: '反例止损', clues: ['代数/文字条充别硬证，直接代 0、1、-1、1/2 或特殊相等值试探，找 1 个反例即不充分；卡壳超过 2 分钟优先蒙 C/D（共占 46%）。'] };
+      }
+      const pair = findNumericPair();
+      if (pair) {
+        return { tag: '选项成对', clues: [`选项 ${pair.desc} 存在${pair.kind}，出题人常把中间过程量与最终答案成对放进选项，计算前先重点盯这组。`] };
+      }
+      if (/比例|百分比|利润|浓度|效率|之比/.test(stem) && !/\d+\s*(元|米|千米|人|件|克)/.test(stem)) {
+        return { tag: '赋特值', clues: ['题干全给比例无具体总量，别设未知数！直接把原价/总量赋为 100（工程设最小公倍数），15 秒口算。'] };
+      }
+      if (/\d+\s*:\s*\d+|倍/.test(stem) && opts.every(o => Number.isFinite(optNum(o)))) {
+        return { tag: '倍数排除', clues: ['题干出现明确比例/倍数，所求数大概率满足对应比例或总份数的整除特性，先扫选项排除 2–3 项。'] };
+      }
+      if (/m-plane|m-ana|m-solid/.test(q.t)) {
+        return { tag: '几何特例', clues: ['一般图形按直角/等边/正方形特例估面积比例，动点取中点或端点；解析几何优先用点线距 d 与半径 r 比大小。'] };
+      }
+      if (/最大|最多|最小|至少|多少|几年|几人|几元/.test(stem)) {
+        return { tag: '代入排除', clues: ['硬列方程超过 40 秒直接放弃解法：问最大从第二大往回代、问最小从小到大把选项代回题干验证。'] };
+      }
+      return null;
+    }
+
+    if (subj === 'logic') {
+      if (q.t === 'l-order' || q.t === 'l-match' || q.t === 'l-num') {
+        if (opts.length && opts.filter(o => (o.match(/[、,，]/g) || []).length >= 2).length >= 3) {
+          return { tag: '代入砍项', clues: ['选项已给出完整排布，别自己从头画图推！拿题干最死的一条确定规则逐个划掉错误选项最快。'] };
+        }
+        if (q.grp) {
+          return { tag: '一拖五', clues: ['材料题先把确定信息推掉前 2 问；需要多分支穷举的一题若卡超 2 分钟立刻猜一排除项跳过。'] };
+        }
+        return { tag: '最大信息', clues: ['别按题干顺序硬读！找「出现次数最多」和「唯一确定」的元素起手画简格占位。'] };
+      }
+      if (q.t === 'l-assm') {
+        return { tag: '否定代入', clues: ['前提出现 A、结论跳到 B 时优先选「同时含 A 与 B」的搭桥项；二选一时把选项取反代入，原结论崩了就是正解。'] };
+      }
+      if (q.t === 'l-weak' || q.t === 'l-sup') {
+        return { tag: '锁论点', clues: ['先盯最后一句论点关键词，话题跑偏项一刀砍掉；选项见「因果倒置 / 拆桥 / 搭桥」优先级最高。'] };
+      }
+      const isNeg = /不能|错误|假|不成立|不可能|削弱/.test(stem);
+      if (!isNeg && absLetters.length >= 1 && absLetters.length <= 3) {
+        return { tag: '排绝对词', clues: [`选项 ${absLetters.join('、')} 出现绝对化限定词，在推论/真假题里极易过度推断，先排再看温和「可能/有的」选项。`] };
+      }
+      const mTr = stem.match(/只有[^，。；]+才|除非[^，。；]+否则|如果[^，。；]+就|只要[^，。；]+就/);
+      if (mTr) {
+        return { tag: '符号翻译', clues: [`题干含「${mTr[0].slice(0, 12)}」，立刻翻成 A → B，只找原命题或逆否 ¬B → ¬A，不带日常语感。`] };
+      }
+      if (q.t === 'l-expl') {
+        return { tag: '兼顾矛盾', clues: ['解释题不能否定题干任何一边事实，正解必须同时照顾「虽然 A」和「但是 B」两边反差。'] };
+      }
+      return null;
+    }
+
+    if (subj === 'gk') {
+      if (q.t === 'g-math') {
+        const pair = findNumericPair();
+        if (pair) {
+          return { tag: '成对秒蒙', clues: [`选项 ${pair.desc} 存在${pair.kind}（本库公考数量真题中 82% 正确答案落在成对关联项内），没思路直接二选一。`] };
+        }
+        if (/最多|最大|至少|最小/.test(stem)) {
+          return { tag: '极值代入', clues: ['问最大/至多先排除最大偏第二大，问最小/至少偏第二小；实在算不出选已涂分布最少的字母（B/C 优先）。'] };
+        }
+        return { tag: '数量止损', clues: ['先看能否 90 秒内用工程赋值/容斥/整除拿稳；不行就立刻跳，最后全部统一蒙你最缺的字母。'] };
+      }
+      if (q.t === 'g-data') {
+        if (/能够推出|可以推出|正确的是|说法正确|说法错误|不正确的是/.test(stem)) {
+          return { tag: '倒看C/D', clues: ['综合分析题本库真题 70% 落在 C/D：从 D → C → B 倒着验，优先挑无需大算的直接读数/大小比较项。'] };
+        }
+        if (/混合|合计|全年|总|整体/.test(stem)) {
+          return { tag: '混合居中', clues: ['混合增速/比重严格夹在各部分之间且偏向基数（分母）较大一方，先砍极端大小项，秒杀排除 2 个以上选项。'] };
+        }
+        return { tag: '截位速算', clues: ['看选项首位差距：＞10% 截前两位直除，只看前两位有效数字和量级，绝不精算到底。'] };
+      }
+      if (q.t === 'g-read' || q.t === 'g-fill') {
+        const mCue = stem.match(/但是|然而|其实|实际上|因此|所以|可见|必须|应当|需要/);
+        if (mCue) {
+          return { tag: '抓主旨词', clues: [`文段出现「${mCue[0]}」，主旨或感情核心就在其后半句；含绝对化解决词的先排除。`] };
+        }
+        if (q.t === 'g-fill') {
+          return { tag: '辨同排近', clues: ['两个词义高度雷同、根本分不出谁更好的选项往往都非正解；优先找与文段前后呼应的具体对应词。'] };
+        }
+      }
+      if (q.t === 'g-cs' || q.t === 'g-pol') {
+        const isNeg = /不正确|错误|不能|不属于|不符合|未|无/.test(stem);
+        const cues = [];
+        if (!isNeg && absLetters.length >= 1 && absLetters.length <= 2) {
+          cues.push(`选项 ${absLetters.join('、')} 含绝对化表述，在常识/政治正面题里大概率是错误干扰项，优先排除。`);
+        }
+        const polHit = opts.map((o, i) => /高质量发展|新质生产力|统筹|因地制宜|人民为中心|辩证|有利于|一般情况/.test(o) ? LET[i] : '').filter(Boolean);
+        if (!isNeg && polHit.length === 1) {
+          cues.push(`选项 ${polHit[0]} 符合标准大政表述/留余地措辞，实在拿不准优先选最严谨全面的一项。`);
+        }
+        if (cues.length) return { tag: '绝对词排除', clues: cues };
+        return { tag: '25秒止损', clues: ['常识/政治只看「表述更稳健留余地」还是「一刀切绝对化」，25 秒凭第一直觉定，绝不消耗资料判断时间。'] };
+      }
+      if (q.t === 'g-def') {
+        return { tag: '三同排异', clues: ['抓主体+方式+目的四要素；读晕时直接比 4 个选项画风——如果 3 个性质相近、1 个格格不入，异类命中率极高。'] };
+      }
+      if (q.t === 'g-fig') {
+        return { tag: '45秒止损', clues: ['依序快速扫：对称轴 → 封闭面数量 → 笔画（日/田/多端点）；超过 45 秒看不出规律立刻凭直觉选并跳过。'] };
+      }
+      if (q.t === 'g-log') {
+        return { tag: '锁论点', clues: ['削弱加强题砍掉与尾句论点关键词无关的选项，见「因果倒置 / 搭桥」优先；翻译题严格逆否。'] };
+      }
+      return null;
+    }
+  } catch (e) { /* 容错 */ }
+  return null;
+}
+
+function formatSol(subj, q, ax) {
+  const raw = String((q && q.sol) || '').trim();
+  if (!raw) return '';
+  try {
+    const vizHtml = subj === 'math' ? renderMathViz(q) : '';
+    const gInfo = ax ? analyzeGuess(subj, q) : null;
+    const guessRev = gInfo ? `<div class="sol-guess"><b>⚡ 考场蒙猜复盘 · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
+    if (subj === 'math') {
+      const COND_MEAN = {
+        A: '条件(1)单独就充分，(2)不够',
+        B: '条件(2)单独就充分，(1)不够',
+        C: '(1)(2)单独都不够，联手才充分',
+        D: '(1)和(2)各自单独就都充分',
+        E: '单独和联合都推不出'
+      };
+      if (q.kind === 'cond') {
+        const norm = raw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
+        const re = /(?:^|(?<=[\n。；;]))\s*(?=(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独(?:显然|都|均)?|联合(?:起来|考虑|后)?[：:,，\s]))|(?<=[\s，,:：>])(?=(?:<b>)?(?:条件\s*[（(][12][）)]|联合(?:起来|考虑|后)?[：:,，\s]))/g;
+        const parts = norm.split(re).map(x => x.trim()).filter(Boolean);
+        const stepRe = /^(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合)/;
+        const firstIdx = parts.findIndex(p => stepRe.test(p));
+        const preChunks = firstIdx > 0 ? parts.slice(0, firstIdx) : [];
+        const steps = parts.filter(p => stepRe.test(p));
+        if (steps.length >= 2) {
+          const diffHtml = (ax && !ax.ok && !ax.skip && COND_MEAN[ax.p] && COND_MEAN[q.ans])
+            ? `<div class="sol-cond-diff">你选了 <b>${esc(ax.p)}</b>（${COND_MEAN[ax.p]}），但正解是 <b>${esc(q.ans)}</b>（${COND_MEAN[q.ans]}）——对照下面每条条件，看哪一步判断反了。</div>`
+            : '';
+          const preHtml = preChunks.length
+            ? `<div class="sol-step is-goal"><span class="sol-tag">先看要证什么</span><div class="sol-body">${preChunks.join('<br>').replace(/\n/g, '<br>')}</div></div>`
+            : '';
+          const stepsHtml = steps.map((p, idx) => {
+            const pt = plainText(p);
+            const isJoin = /^联合/.test(pt);
+            const isSingle = /^单独/.test(pt);
+            const tag = isJoin ? '联合' : isSingle ? '单独' : /^(?:条件\s*)?[（(]1[）)]/.test(pt) ? '条件(1)' : '条件(2)';
+            let body = p
+              .replace(/^(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|联合(?:起来|考虑|后)?|单独)(?:<\/b>)?[：:,，\s]*/i, '')
+              .replace(/\n/g, '<br>');
+            if (isSingle) body = p.replace(/^<b>|<\/b>/g, '').replace(/\n/g, '<br>');
+            if (idx === steps.length - 1) {
+              body = body.replace(/(?:[。；;\s]|<br\s*\/?>)*(?:综上|故|因此|所以)?[^。；;\n<]{0,12}选\s*[A-E][。.！!]*\s*$/i, '').trim();
+            }
+            const no = /不充分|不成立|推不出|反例/.test(pt);
+            const ok = !no && /充分|恒成立/.test(pt);
+            const badge = isJoin
+              ? (no ? '<span class="sol-badge is-no">✗ 联合仍不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 联合充分</span>' : '')
+              : (no ? '<span class="sol-badge is-no">✗ 单独不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 单独充分</span>' : '');
+            return `<div class="sol-step"><span class="sol-tag">${tag}</span>${badge}<div class="sol-body">${body}</div></div>`;
+          }).join('');
+          const endHtml = COND_MEAN[q.ans]
+            ? `<div class="sol-end">结论：选 ${esc(q.ans)}（${COND_MEAN[q.ans]}）</div>`
+            : '';
+          return diffHtml + vizHtml + preHtml + stepsHtml + endHtml + guessRev;
+        }
+      }
+      const lines = splitSafeSentences(raw);
+      let thinkHtml = '';
+      if (lines.length && /^(?:<b>)?思路(?:<\/b>)?\s*[：:]/.test(lines[0])) {
+        const rest = lines.shift().replace(/^(?:<b>)?思路(?:<\/b>)?\s*[：:]\s*/, '');
+        if (rest) thinkHtml = `<div class="sol-think"><b>怎么想到这步</b>${rest}</div>`;
+      }
+      let endHtml = '';
+      if (lines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(lines[lines.length - 1]))) {
+        endHtml = `<div class="sol-end">${lines.pop()}</div>`;
+      }
+      const bodyHtml = lines.length >= 2
+        ? `<ol class="sol-steps">${lines.map(x => `<li>${x}</li>`).join('')}</ol>`
+        : (lines.length ? `<div class="sol-line">${lines.join('<br>')}</div>` : '');
+      return vizHtml + thinkHtml + bodyHtml + endHtml + guessRev;
+    }
+    if (subj === 'logic') {
+      const SYMS = [['→', '推'], ['¬', '非'], ['∨', '或'], ['∧', '且'], ['⇒', '得'], ['⇔', '等价'], ['□', '必'], ['◇', '可']];
+      const usedSyms = SYMS.filter(([sym]) => raw.indexOf(sym) >= 0);
+      const legendHtml = usedSyms.length
+        ? `<div class="sol-legend">${usedSyms.map(([sym, lbl]) => `<span><b>${sym}</b>${lbl}</span>`).join('')}</div>`
+        : '';
+      const HEAD_MAP = {
+        '第 1 步 识别命题形式': '形式识别',
+        '第 2 步 套用母题方法': '逻辑推演',
+        '解题关键': '破题关键',
+        '一步一步来': '推导链',
+        '巧妙办法': '考场秒杀',
+        '思路': '思路'
+      };
+      const TAG_RULES = [
+        [/因果倒置/, '因果倒置'],
+        [/他因/, '他因'],
+        [/拆桥|切断/, '拆桥'],
+        [/搭桥/, '搭桥'],
+        [/无因有果/, '无因有果'],
+        [/有因无果/, '有因无果'],
+        [/偷换概念/, '偷换概念'],
+        [/以偏概全/, '以偏概全'],
+        [/循环论证/, '循环论证'],
+        [/逆否/, '逆否等价'],
+        [/矛盾/, '矛盾'],
+        [/反例/, '反例'],
+        [/反向|方向相反|逆向/, '反向'],
+        [/无关/, '无关'],
+        [/绝对|强模态|无[“"]?必须|无[“"]?大多数/, '绝对化'],
+        [/推不出|不能确定|无法推出|不能推出/, '推不出'],
+        [/不能解释|无法解释|无助于说明/, '无法解释'],
+        [/结构一致|结构相同/, '结构一致'],
+        [/不能削弱|不能质疑/, '不削弱'],
+        [/削弱|质疑/, '削弱'],
+        [/加强|支持/, '加强'],
+        [/必然为真|一致/, '必然真']
+      ];
+      const logicTagOf = txt => {
+        for (let i = 0; i < TAG_RULES.length; i++) {
+          if (TAG_RULES[i][0].test(txt)) return TAG_RULES[i][1];
+        }
+        return '';
+      };
+      const hlLogic = segStr => String(segStr || '').split(/(<[^>]+>)/).map(seg => {
+        if (!seg || seg[0] === '<') return seg;
+        return seg
+          .replace(/(?:由此)?(?:可得|推得|推出)[：:,，]?/g, '<span class="sol-op">⇒</span> ')
+          .replace(/矛盾/g, '<span class="sol-contra">⊥ 矛盾</span>')
+          .replace(/([→¬∨∧⇒⇔□◇↔∈])/g, '<span class="sol-op">$1</span>')
+          .replace(/(逆否|搭桥|拆桥|因果倒置|反证)/g, '<span class="sol-kv">$1</span>');
+      }).join('');
+
+      let rawRows = [];
+      raw.split(/<br\s*\/?>|<\/div>|\r?\n/i).forEach(x => {
+        const cl = x.replace(/^<div[^>]*>/i, '').trim();
+        if (!cl) return;
+        const pcParts = cl.split(/[;；。]\s*(?=(?:<[^>]+>\s*)*(?:论据|论点|前提|结论|理由|专家的观点|观点)[：:])/);
+        pcParts.forEach(p => {
+          const optParts = p.split(/(?<=[。；;])\s*(?=(?:<[^>]+>\s*)*[（(]?[A-E](?:[、,，/][A-E])*\s*(?:项|[.、:：．]))/);
+          optParts.forEach(o => { const t = o.trim(); if (t) rawRows.push(t); });
+        });
+      });
+
+      let prem = '', conc = '';
+      const keptRows = [];
+      rawRows.forEach(r => {
+        const pt = plainText(r);
+        let mP, mC;
+        if (!prem && (mP = pt.match(/^(?:论据|前提|理由|证据)[：:]\s*(.+)$/))) {
+          prem = hlLogic(r.replace(/^(?:<[^>]+>\s*)*(?:论据|前提|理由|证据)[：:]\s*/, ''));
+          return;
+        }
+        if (!conc && (mC = pt.match(/^(?:论点|结论|专家的观点|观点)[：:]\s*(.+)$/))) {
+          conc = hlLogic(r.replace(/^(?:<[^>]+>\s*)*(?:论点|结论|专家的观点|观点)[：:]\s*/, ''));
+          return;
+        }
+        keptRows.push(r);
+      });
+
+      let chainHtml = '';
+      if (prem && conc) {
+        const arrTxt = q.t === 'l-weak' ? '⚡ 目标：切断 P → C'
+          : q.t === 'l-sup' ? '⚡ 目标：补强 P → C'
+          : q.t === 'l-assm' ? '⚡ 目标：补齐 P → C 缺口'
+          : '推理链 P → C';
+        chainHtml = `<div class="sol-chain">
+          <div class="sol-node"><span class="sol-node-tag">P 前提</span><span>${prem}</span></div>
+          <div class="sol-arrow">${arrTxt}</div>
+          <div class="sol-node is-c"><span class="sol-node-tag">C 结论</span><span>${conc}</span></div>
+        </div>`;
+      }
+
+      const blocks = [];
+      let exprBuf = [], optBuf = [], endLines = [];
+      const flushExpr = () => {
+        if (!exprBuf.length) return;
+        blocks.push(`<div class="sol-expr-box">${exprBuf.splice(0).map(x => `<div class="sol-expr-line">${x}</div>`).join('')}</div>`);
+      };
+      const flushOpts = () => {
+        if (!optBuf.length) return;
+        const list = optBuf.splice(0);
+        const keyRows = list.filter(o => o.isKey);
+        const otherRows = list.filter(o => !o.isKey);
+        keyRows.forEach(o => blocks.push(o.html));
+        if (otherRows.length >= 2) {
+          const sum = otherRows.map(o => o.code + (o.label ? ' ' + o.label : '')).join(' · ');
+          blocks.push(`<details class="sol-others"><summary>其余 ${otherRows.length} 项排除速览（${esc(sum)}）</summary><div class="sol-others-body">${otherRows.map(o => o.html).join('')}</div></details>`);
+        } else {
+          otherRows.forEach(o => blocks.push(o.html));
+        }
+      };
+
+      keptRows.forEach(rawRow => {
+        const r = hlLogic(rawRow);
+        const pt = plainText(r);
+        if (!pt) return;
+        if (pt.length <= 24 && HEAD_MAP[pt]) {
+          flushExpr(); flushOpts();
+          blocks.push(`<div class="sol-sec-h">${esc(HEAD_MAP[pt])}</div>`);
+          return;
+        }
+        if (/^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(pt) && pt.length <= 28) {
+          flushExpr(); flushOpts();
+          endLines.push(r);
+          return;
+        }
+        const mSingle = pt.match(/^(?:\d+[.、)）]\s*)?[（(]?([A-E])\s*(?:项|[.、:：．])/);
+        const mGrp = !mSingle ? pt.match(/^(?:\d+[.、)）]\s*)?([A-E](?:[、,，/][A-E])+)\s*项?[.、:：．]?/) : null;
+        if ((mSingle || mGrp) && !/^(?:故|因此|所以|综上)/.test(pt)) {
+          flushExpr();
+          const letters = mSingle ? [mSingle[1]] : mGrp[1].split(/[、,，/]/);
+          const isGrp = letters.length > 1;
+          const code = isGrp ? letters.join('/') : letters[0];
+          const isAns = letters.indexOf(q.ans) >= 0;
+          const isPick = !!(ax && !ax.ok && !ax.skip && letters.indexOf(ax.p) >= 0);
+          let body = r
+            .replace(/^(?:<[^>]+>\s*)*(?:\d+[.、)）]\s*)?[（(]?[A-E](?:[、,，/][A-E])*\s*(?:项|[.、:：．])?\s*[：:,，]?\s*/i, '')
+            .replace(/^(?:该项)?(?:能|不能|可以|无法)?(?:削弱|加强|支持|质疑|解释)[，,：:]\s*/, '');
+          const label = logicTagOf(pt);
+          const tagHtml = label ? `<span class="sol-opt-tag">${esc(label)}</span>` : '';
+          const rowHtml = `<div class="sol-opt-row${isGrp ? ' is-grp' : ''}${isAns ? ' is-ans' : ''}${isPick ? ' is-pick' : ''}"><b>${code}</b><span>${tagHtml}${body}</span></div>`;
+          optBuf.push({ code: code, label: label, isKey: isAns || isPick, html: rowHtml });
+          return;
+        }
+        flushOpts();
+        const isExpr = /[→¬∨∧⇒⇔□◇↔∈]/.test(plainText(rawRow)) || /^[①②③④⑤]/.test(pt) || /⇒|⊥ 矛盾/.test(pt);
+        if (isExpr) {
+          exprBuf.push(r);
+        } else {
+          flushExpr();
+          blocks.push(`<div class="sol-line">${r}</div>`);
+        }
+      });
+      flushExpr();
+      flushOpts();
+      if (endLines.length) blocks.push(`<div class="sol-end">${endLines.join(' ')}</div>`);
+      return legendHtml + chainHtml + blocks.join('') + guessRev;
+    }
+    if (subj === 'gk') {
+      const s = raw.replace(/【([^】]{2,10})】/g, '<span class="sol-kv">$1</span>');
+      const lines = s.split(/<br\s*\/?>|\r?\n/i).map(x => x.trim()).filter(Boolean);
+      let endHtml = '';
+      if (lines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(lines[lines.length - 1]))) {
+        endHtml = `<div class="sol-end">${lines.pop()}</div>`;
+      }
+      return lines.map(x => `<div class="sol-line">${x}</div>`).join('') + endHtml + guessRev;
+    }
+  } catch (e) { /* 解析容错:原样兜底 */ }
+  return raw;
+}
+
 let tick = null;
 function viewSession() {
   const cur = S.cur;
@@ -1598,13 +2587,14 @@ function viewSession() {
 
     const head = `<div class="qhead">
       <a class="x" href="#" id="quit" title="离开(进度保留)">✕</a>
-      <div class="dots">${cur.ids.map((x, k) => {
+      <div class="dots${(cur.combo || 0) >= 3 ? ' on-fire' : ''}">${cur.ids.map((x, k) => {
         const r = cur.ans[x];
         const c = !r ? '' : (cur.mode === 'paper' && !cur.done) ? 'a' : r.skip ? 'u' : r.ok ? 'y' : 'n';
         return `<i class="${c}${k >= ps && k <= pe ? ' cur' : ''}${cur.boss === x ? ' boss' : ''}" data-go="${k}"></i>`;
       }).join('')}${cur.dyn ? '<i></i>'.repeat(Math.max(0, cur.n - cur.ids.length)) : ''}</div>
       ${cur.mode !== 'paper' ? `<span class="qtag${/例题|验收|压轴|提速/.test(qTag) ? ' hot' : ''}">${esc(qTag)}</span>` : ''}
       ${cur.mode === 'paper' && !cur.done ? '<a href="#" class="subbtn" id="sub">交卷</a>' : `${paceGoalHtml}<span class="clock mono" id="clock"></span>`}
+      ${cur.mode !== 'paper' ? '<div class="pace-line"><i id="paceFill"></i></div>' : ''}
     </div>`;
 
     const tools = x => `<a href="#" class="fav${S.fav[x] ? ' on' : ''}" data-fav="${x}">${S.fav[x] ? '★ 已收藏' : '☆ 收藏'}</a>`;
@@ -1635,13 +2625,20 @@ function viewSession() {
       const stdSec = secOf(cur.subj, qx.t);
       let vSub = '';
       if (!ax.skip) {
-        if (ax.ok) {
-          if (ax.prevSlow && ax.t <= stdSec) vSub = `提速达标！比上次快了 ${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))} 秒，已移出超时账本`;
+        if (S.extreme) {
+          if (ax.ok) {
+            if (ax.t <= stdSec * 0.65) vSub = `✓ 够狠 · 比考场标准省下 ${Math.max(1, Math.round(stdSec - ax.t))} 秒`;
+            else if (ax.t > stdSec * 1.25) vSub = `超时即净亏下一题 · 实战请立刻止损`;
+            else if (ax.prevSlow && ax.t <= stdSec) vSub = `✓ 提速达标 · 快了 ${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))} 秒`;
+          } else {
+            vSub = `✗ 这分丢得冤 · 看下方铁律，下一题同型例题立刻补刀`;
+          }
+        } else if (ax.ok) {
+          if (ax.prevSlow && ax.t <= stdSec) vSub = `提速达标！比上次快了 ${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))} 秒，已移出超时列表`;
           else if (ax.prevW > 0) vSub = `拿下老错题（曾错 ${ax.prevW} 次），这道母型正在变稳`;
           else if (ax.t <= stdSec * 0.5) vSub = `秒杀节奏 · 比考场标准省下 ${Math.round(stdSec - ax.t)} 秒`;
           else if ((ax.combo || 0) >= 3) vSub = `${ax.combo} 连击 · 手感在线，引擎已悄悄调高一点含金量`;
           else if (ax.t > stdSec * 1.25) vSub = `思路全对，但超时 ${Math.round(ax.t - stdSec)} 秒 · 已记入「超时提速」，考场记得用特值/排除法`;
-          else vSub = '节奏稳健 · 掌握度上升';
         } else {
           if (ax.t < stdSec * 0.35) vSub = `选得太快了（${Math.round(ax.t)}s），很像看漏字手滑？点右上胶囊可秒切「手滑失误」`;
           else if (ax.t > stdSec * 1.5) vSub = `这道题磨了 ${mmss(ax.t)}，属于真卡点 —— 下一题已为你备好同型模拟例题拆解`;
@@ -1653,19 +2650,23 @@ function viewSession() {
         : '';
       return `<div class="verdict ${ax.ok ? 'ok' : ax.skip ? 'skip' : 'bad'}">
         <b>${ax.ok ? '✓ 正确' : ax.skip ? '未答 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
+        ${ax.ok && (ax.dEst || 0) >= 0.05 ? `<span class="score-up">+${fmt(ax.dEst, 2)} 分</span>` : ''}
         <span class="mono${ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>
         ${qx.skip ? '<em>考场可战略放弃</em>' : ''}
         ${ks ? `<span class="kind-pill ${ks.slip ? 'slip' : 'gap'}" data-kind="${x}" title="点击切换「手滑失误(3天复查)」与「知识漏洞(进错题本并推同型例题)」">${esc(ks.label)}</span>` : ''}
       </div>
       ${vSub ? `<div class="verdict-sub">${esc(vSub)}</div>` : ''}
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
-      <div class="sol">${qx.sol || ''}</div>
+      <div class="sol">${formatSol(cur.subj, qx, ax)}</div>
       ${renderCasePanel(d, cur.subj, qx)}`;
     };
 
     let bodyL, bodyR;
+    const canSwap = !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
+    const gPre = (!multi && !reveal) ? analyzeGuess(cur.subj, q) : null;
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${subBadge(q)}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图片</a>${tools(id)}</div>
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${subBadge(q)}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">⚡ 蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换一题</a>` : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图片</a>${tools(id)}</div>
+      ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>⚡ 考场蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}`;
@@ -1717,6 +2718,14 @@ function viewSession() {
       btn.className = 'kind-pill ' + (ks.slip ? 'slip' : 'gap');
       toast(nk === 'slip' ? '已标为「手滑失误」：不进错题本，3 天后快速复查' : '已标为「知识漏洞」：进错题本，下一题立即调用同型例题');
     });
+    const tgG = $('#togGuess'), gBox = $('#guessBox');
+    if (tgG && gBox) {
+      tgG.onclick = ev => {
+        ev.preventDefault();
+        gBox.hidden = !gBox.hidden;
+        tgG.textContent = gBox.hidden ? '⚡ 蒙猜' : '收起蒙猜';
+      };
+    }
     // 关联模拟例题展开对比 & 一键插入下一题
     app.querySelectorAll('[data-peek]').forEach(a => a.onclick = function (ev) {
       ev.preventDefault();
@@ -1745,6 +2754,7 @@ function viewSession() {
     // 一键连刷本母型 5 题（真题 + 模拟例题混编）
     app.querySelectorAll('[data-pack5]').forEach(a => a.onclick = function (ev) {
       ev.preventDefault();
+      ev.stopPropagation();
       const q0 = d.byId[a.dataset.pack5] || q;
       const lk = getLinkedCases(d, cur.subj, q0);
       const cands = [];
@@ -1847,6 +2857,23 @@ function viewSession() {
       });
     });
 
+    app.querySelectorAll('[data-swap]').forEach(a => a.onclick = function (ev) {
+      ev.preventDefault();
+      const oldId = a.dataset.swap;
+      markShown(cur.subj, [oldId]);
+      const used = new Set(cur.ids);
+      const usedSubs = new Set(cur.ids.map(x => d.byId[x] && d.byId[x].sub).filter(Boolean));
+      const nq = bestIn(d, cur.subj, q.t, flowTarget(cur), used, { real: true, usedSubs: usedSubs })
+        || bestIn(d, cur.subj, q.t, flowTarget(cur), used, { usedSubs: usedSubs });
+      if (!nq) { toast('当前考点暂无更多可替换新题'); return; }
+      markShown(cur.subj, [nq.id]);
+      cur.ids[ps] = nq.id;
+      delete cur.ans[oldId];
+      cur.qt = 0;
+      save();
+      viewSession();
+      toast('已换一道新题');
+    });
     app.querySelectorAll('[data-fav]').forEach(el => el.onclick = ev => { ev.preventDefault(); const x = el.dataset.fav; toggleFav(x, cur.subj); el.classList.toggle('on', !!S.fav[x]); el.textContent = S.fav[x] ? '★ 已收藏' : '☆ 收藏'; });
     app.querySelectorAll('[data-cpimg]').forEach(a => a.onclick = ev => { ev.preventDefault(); copyQImage(pids, a); });
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => { clearDsTimers(); answer(b.dataset.p, b.dataset.id); });
@@ -1870,10 +2897,16 @@ function viewSession() {
       }
       const el = $('#clock');
       if (!el) { clearInterval(tick); return; }
-      if (pageDone) { el.textContent = ''; return; }
+      const pf = $('#paceFill');
+      if (pageDone) { el.textContent = ''; if (pf) pf.style.width = '0%'; return; }
       const s = (Date.now() - cur.qt) / 1000;
+      const std = secOf(cur.subj, q.t);
       el.textContent = mmss(s);
-      el.className = 'clock mono' + (s > secOf(cur.subj, q.t) ? ' over' : '');
+      el.className = 'clock mono' + (s > std ? ' over' : '');
+      if (pf) {
+        pf.style.width = Math.min(100, Math.round(s / std * 100)) + '%';
+        pf.className = s > std ? 'over' : s > std * 0.75 ? 'warn' : '';
+      }
     };
     upd(); tick = setInterval(upd, 1000);
     if (reveal && !a.ok) { const v = $('.verdict'); if (v) setTimeout(() => v.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); }
@@ -1897,12 +2930,14 @@ function answer(p, id) {
   const prevW = prevCard ? (prevCard.w || 0) : 0;
   const prevSlow = prevCard ? (prevCard.slow || 0) : 0;
   const prevSec = prevCard ? (prevCard.lastSec || 0) : 0;
+  const estBefore = est(cur.subj);
   const r = record(cur.subj, q, p, secs);
+  const dEst = est(cur.subj) - estBefore;
   try { navigator.vibrate && navigator.vibrate(r.ok ? 10 : [16, 28, 16]); } catch (e) { /* ignore */ }
   if (prevSlow && r.ok && !r.slow) toast('提速达标！已移出超时列表');
   cur.combo = r.ok ? cur.combo + 1 : 0;
   cur.best = Math.max(cur.best, cur.combo);
-  cur.ans[id] = { p: p, ok: r.ok, t: secs, at: Date.now(), prevW: prevW, prevSlow: prevSlow, prevSec: prevSec, combo: cur.combo };
+  cur.ans[id] = { p: p, ok: r.ok, t: secs, at: Date.now(), prevW: prevW, prevSlow: prevSlow, prevSec: prevSec, combo: cur.combo, dEst: dEst };
   // 答错且不是纯手滑:下一题自动从模拟例题库调用同母型例题
   const ks = !r.ok ? kindState(cur.subj, id) : null;
   if (!r.ok && (!ks || !ks.slip) && cur.dyn && (cur.tags || {})[id] !== '真题摸底' && (cur.extra || 0) < 2) {
@@ -2067,7 +3102,7 @@ function viewSum() {
           return tip0 ? `<div class="sum-note">💡 <b>${esc(g0.gapSubs[0])}破题铁律</b>：${esc(tip0)}</div>` : '';
         })()}
       </div>
-      <button class="go" id="again">${s.mode === 'paper' ? '返回套卷' : '继续下一组'}</button>
+      <button class="go" id="again">${s.mode === 'paper' ? '返回套卷' : s.mode === 'warm3' ? '手感正热 · 顺手再来 5 题' : '继续下一组'}</button>
       <div class="mode-pills">
         <a href="#" id="rv">逐题回看</a>
         ${wrongs.length && followMocks.length ? `<a href="#" id="drillCases" class="hot">调用同型例题加练 (${followMocks.length})</a>` : ''}
@@ -2076,7 +3111,12 @@ function viewSum() {
       </div>
     </section>`);
 
-    $('#again').onclick = () => { if (s.mode === 'paper') location.replace('#/bank'); else startTrain(s.subj); };
+    animateNum($('.home .num'));
+    $('#again').onclick = () => {
+      if (s.mode === 'paper') location.replace('#/bank');
+      else if (s.mode === 'warm3') startDyn(s.subj, { mode: 'train', n: 5, title: '热身续练 · 5题' });
+      else startTrain(s.subj);
+    };
     $('#pr').onclick = ev => { ev.preventDefault(); printAsk(s.subj, s.ids, s.title, false); };
     const rw = $('#redoW');
     if (rw) rw.onclick = ev => { ev.preventDefault(); startSession({ mode: 'redo', subj: s.subj, ids: wrongs.slice(), title: '重做本组错题' }); };
@@ -2377,7 +3417,7 @@ function viewMe() {
     ${row('styleRow', '界面风格', styleName(), 'chev')}
     ${row('fontRow', '题面字体', prefLabel(FONTS, curPref('next.font', FONTS, 'sans')), 'chev')}
     ${row('sizeRow', '阅读字号', prefLabel(SIZES, curPref('next.size', SIZES, 'md')), 'chev')}
-    ${row('sprint', '10 天冲刺模式', S.sprint ? '已开启 · 真题母题优先/次日回炉' : '关闭', 'chev')}
+    ${row('sprint', '极限模式', S.extreme ? '已开启 · 高频母题强推/冷酷止损' : '关闭（常规模式）', 'chev')}
     <label class="row-i"><span>数学目标分</span><span class="v"><input type="number" inputmode="numeric" id="tm" min="20" max="75" value="${S.target.math}"> / 75</span></label>
     <label class="row-i"><span>逻辑目标分</span><span class="v"><input type="number" inputmode="numeric" id="tl" min="20" max="60" value="${S.target.logic}"> / 60</span></label>
     <label class="row-i"><span>公考目标分</span><span class="v"><input type="number" inputmode="numeric" id="tg" min="30" max="135" value="${S.target.gk}"> / 135</span></label>
@@ -2399,7 +3439,11 @@ function viewMe() {
   $('#styleRow').onclick = () => { cycleStyle(); viewMe(); };
   $('#fontRow').onclick = () => { cycleFont(); viewMe(); };
   $('#sizeRow').onclick = () => { cycleSize(); viewMe(); };
-  $('#sprint').onclick = () => { S.sprint = !S.sprint; save(); viewMe(); toast(S.sprint ? '已开启 10 天冲刺' : '已切回常规节奏'); };
+  $('#sprint').onclick = () => {
+    setExtreme(!S.extreme);
+    viewMe();
+    toast(S.extreme ? '极限模式已开启' : '已切回常规模式');
+  };
 
   const ad = $('#actDrill'), ap = $('#actPrint');
   if (ad) ad.onclick = ev => {
@@ -2558,6 +3602,10 @@ function restoreS(data) {
   S = Object.assign(fresh(), data);
   S.fav = S.fav || {};
   S.dsErr = Array.isArray(S.dsErr) ? S.dsErr : [];
+  S.recentShown = S.recentShown || {};
+  S.exDone = S.exDone || {};
+  S.extreme = !!S.extreme;
+  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
   S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
   if (!data.elo) { S.elo = null; migrateElo(); }
   save(); route();
@@ -2733,21 +3781,484 @@ document.addEventListener('visibilitychange', function () {
   save();
 });
 
+/* ───────────── 极限模式 · 4 小时冷酷破局 (math / logic / gk) ───────────── */
+const EXTREME_TRUTH = {
+  math: '80% 的分数来自约 18 个核心母题。你不是不会算，是在不该算的地方浪费生命。列方程硬算是下策，特值、代入、画图、边界验伪才是考场。',
+  logic: '管综逻辑不是语文阅读，是符号翻译与排坑游戏。读题别代入日常常识，把条件翻成箭头，把选项按漏洞模板逐个判死刑。',
+  gk: '135 题 120 分钟，想全做完必挂。锁死资料分析、判断推理、言语三块高产粮仓，数量关系只捡 3 道送分母题，其余果断跳过。',
+  wr: '12 套真题 68 个论效得分点里，56 个集中在「误用条件 / 偷换概念 / 以偏概全 / 强加因果 / 绝对化」5 类漏洞；12 道论说文标题全是「核心概念 + 价值/做法」。论效 26 分钟、论说 35 分钟，靠的是讲义原版结构，不是临场憋文采。'
+};
+const EXTREME4 = {
+  math: [
+    {
+      title: '应用题抢分术',
+      pts: '约 24 分 · 占比最高',
+      rule: '应用题绝不设过多未知数硬列，能设 100 就别设 x。',
+      moves: [
+        '<b>利润浓度</b>：无绝对量时直接设成本/溶液为 100；浓度混合用十字交叉法 10 秒出比。',
+        '<b>工程合作</b>：设总量为各单独时间的最小公倍数，效率全部变整数。',
+        '<b>行程相遇</b>：画线段图标出折返点，环形跑道看路程和差为圈长整数倍。',
+        '<b>不定方程</b>：先看奇偶性、尾数与整除因子，直接代选项比硬解快 3 倍。'
+      ],
+      tids: ['m-ratio', 'm-work', 'm-move', 'm-avg', 'm-eqapp']
+    },
+    {
+      title: '代数与数列稳拿术',
+      pts: '约 18 分 · 稳拿底盘',
+      rule: '代数变形考的不是展开计算，是结构对称、特值与数列性质。',
+      moves: [
+        '<b>绝对值</b>：去绝对值先判正负号；|x-a|+|x-b| 最小值直接取两零点距离。',
+        '<b>韦达与根</b>：两根分布画二次函数开口与对称轴，结合 Δ≥0 与端点函数值。',
+        '<b>均值不等式</b>：一正二定三相等，积定求和最小、和定求积最大，警惕等号能否取到。',
+        '<b>等差等比</b>：等差前 n 项和最值看正负分界项；等比公比必先验证 q=1 的陷阱。'
+      ],
+      tids: ['m-real', 'm-alg', 'm-ineq', 'm-seq']
+    },
+    {
+      title: '几何与排列概率秒杀术',
+      pts: '约 21 分 · 拉分关键',
+      rule: '平面几何靠割补相似，解析几何靠点线距，排列组合靠「先选后排」。',
+      moves: [
+        '<b>平面阴影</b>：不规则阴影一律割补成扇形减三角形，高相同三角形面积比等于底边比。',
+        '<b>直线与圆</b>：相切与弦长一律用圆心到直线距离 d 与半径 r 比大小，忌联立硬算 Δ。',
+        '<b>排列组合</b>：相邻捆绑、不相邻插空、相同元素分堆用隔板法，不同元素均分记得消序。',
+        '<b>概率题</b>：至多/至少优先算对立面 1 - P(反)；独立事件比赛注意是否提前结束。'
+      ],
+      tids: ['m-plane', 'm-ana', 'm-solid', 'm-comb', 'm-prob', 'm-stat']
+    },
+    {
+      title: '条件充分性绝杀与止损',
+      pts: '30 分命门 · 10 题决胜',
+      rule: '条充题错 1 题就是 3 分。不单独验真、不找反例，必死在 C 与 E。',
+      moves: [
+        '<b>独立验真</b>：死守先验 (1)、再验 (2)，都充分选 D，都不充分才看联合。',
+        '<b>反例四件套</b>：代数式验伪强制代 0、负数、分数、相等值，一个反例即判不充分。',
+        '<b>等价改写</b>：先化简题干结论再验证，条件比结论范围更小（子集）才充分。',
+        '<b>考场止损</b>：单题超过 150 秒无思路立即标记猜 C/D 并跳过，保住后面大题。'
+      ],
+      tids: ['m-ratio', 'm-real', 'm-ineq', 'm-plane', 'm-ana', 'm-comb'],
+      condOnly: true
+    }
+  ],
+  logic: [
+    {
+      title: '形式逻辑 100% 拿分公式',
+      pts: '约 14 分 · 零失误底线',
+      rule: '一字不差翻成符号，不带任何主观语感，形式逻辑必须全对。',
+      moves: [
+        '<b>箭头翻译</b>：「如果A就B」= A→B；「只有A才B」「除非A否则不B」= B→A。',
+        '<b>等价与矛盾</b>：A→B 的逆否 ¬B→¬A 永远同真；矛盾唯一是 A∧¬B。',
+        '<b>德摩根律</b>：¬(A∧B)=¬A∨¬B；¬(A∨B)=¬A∧¬B；「有的」与「所有」互换变否定。',
+        '<b>真假话</b>：先找矛盾（必一真一假），再看其余全真全假，秒杀真假话。'
+      ],
+      tids: ['l-cond', 'l-truth']
+    },
+    {
+      title: '分析推理秒解术',
+      pts: '约 20 分 · 提速核心',
+      rule: '读完规则先找「出现次数最多」与「确定唯一」的元素切入，别从头盲试。',
+      moves: [
+        '<b>选项代入</b>：选项给出完整排布时，直接拿确定条件逐条排除选项最快。',
+        '<b>最大信息</b>：优先把重复出现 2 次以上的条件串成链，画出简单占位格。',
+        '<b>二选一分支</b>：遇到「要么A要么B」分两支推，推出矛盾的分支立刻剪枝。',
+        '<b>一拖五止损</b>：材料题前 2 问必拿，最后一问若要穷举超 2 分钟直接战略放弃。'
+      ],
+      tids: ['l-order', 'l-match', 'l-num']
+    },
+    {
+      title: '论证削弱与加强铁律',
+      pts: '约 18 分 · 高频主战场',
+      rule: '先划出最后一句话「论点」与「论据」，无关话题选项直接一刀砍掉。',
+      moves: [
+        '<b>强削弱排序</b>：因果倒置 ＞ 拆桥（有A无B） ＞ 另有他因 ＞ 举反例。',
+        '<b>强加强排序</b>：搭桥（建立论据与论点概念联系） ＞ 排除他因 ＞ 对照补强。',
+        '<b>实验样本坑</b>：看清对比基数（分子/分母），只有比例没有基数不能推数量。',
+        '<b>排干扰项</b>：偷换概念、诉诸权威、主观应当（「应该…」）一律非最佳。'
+      ],
+      tids: ['l-weak', 'l-sup']
+    },
+    {
+      title: '假设、解释与评价收口',
+      pts: '约 8 分 · 精准补全',
+      rule: '假设题用「否定代入法」，解释题必须同时说通矛盾双方。',
+      moves: [
+        '<b>否定代入</b>：把选项取反代入题干，若原结论直接崩溃，就是必要前提。',
+        '<b>搭桥速判</b>：前提出现 A、结论跳到 B，正确假设必同时包含 A 与 B。',
+        '<b>解释矛盾</b>：不能只否定题干任何一方事实，必须引入第三因素桥接反差。',
+        '<b>结构相似</b>：剥离具体名词，只比对推理形式与量词（「所有/有的/可能」）。'
+      ],
+      tids: ['l-assm', 'l-expl', 'l-struct', 'l-infer']
+    }
+  ],
+  gk: [
+    {
+      title: '资料分析速算绝技',
+      pts: '20 题 · 正确率要冲 90%',
+      rule: '先看问题与年份，再回材料定位；截位直除留三位，绝不精算到底。',
+      moves: [
+        '<b>截位直除</b>：选项差距＞10% 截两位，＜10% 截三位，先看量级再算首位。',
+        '<b>增长率比较</b>：比较现期/基期大小，或用「分子增长快于分母则比重上升」。',
+        '<b>百化分速算</b>：熟记 1/6≈16.7%、1/7≈14.3%、1/8=12.5%、1/9≈11.1% 秒算增长量。',
+        '<b>综合分析</b>：从 D/C 选项倒着验证，优先看无需复杂计算的直接读数项。'
+      ],
+      tids: ['g-data']
+    },
+    {
+      title: '判断推理四模块扫雷',
+      pts: '40 题 · 稳拿节奏',
+      rule: '图形 45 秒看不出规律直接跳，类比看二级逻辑关系，逻辑严守翻译。',
+      moves: [
+        '<b>图形推理</b>：元素相同看位置，相似看叠加，杂乱看「点线面角素」与对称轴数量方向。',
+        '<b>定义判断</b>：圈出「主体、客体、条件、方式、目的」，一处不符即排除。',
+        '<b>类比推理</b>：先判并列/包含/交叉/对应，再看词性、感情色彩与主动被动。',
+        '<b>逻辑判断</b>：翻译推理严格逆否；论证削弱加强先锁论点，砍掉无关项。'
+      ],
+      tids: ['g-fig', 'g-def', 'g-ana', 'g-log']
+    },
+    {
+      title: '言语理解主旨与填空',
+      pts: '40 题 · 语境优先',
+      rule: '片段阅读找转折后、因果后与对策句；逻辑填空看搭配与感情倾向。',
+      moves: [
+        '<b>主旨概括</b>：关注「但是/然而/因此/所以/必须」后的核心句，并列结构需全面概括。',
+        '<b>意图判断</b>：提问题选合理对策，纯客观陈述不脑补过度引申。',
+        '<b>逻辑填空</b>：先看对应提示词（反义/近义/解释），再排固定搭配与词义轻重。',
+        '<b>语句排序</b>：先定首句（背景/下定义，非指代词）再捆绑关联词与话题衔接。'
+      ],
+      tids: ['g-fill', 'g-read', 'g-sent']
+    },
+    {
+      title: '数量止损与常识政治',
+      pts: '35 题 · 舍得才有高分',
+      rule: '常识政治 25 秒一题不纠结；数量只拿代入/工程/容斥送分题，其余统一蒙高概率项。',
+      moves: [
+        '<b>数量三必拿</b>：工程赋值、容斥公式、和差倍比/代入排除，8 分钟拿稳 3–4 题。',
+        '<b>考场止损线</b>：几何复杂/多步排列超过 90 秒无眉目立即跳过，留时间给资料分析。',
+        '<b>政治理论</b>：紧扣重要会议高频新提法与关键词，排除绝对化、反常识表述。',
+        '<b>常识判断</b>：第一直觉选定即走，绝不浪费宝贵时间反复推敲。'
+      ],
+      tids: ['g-math', 'g-cs', 'g-pol']
+    }
+  ],
+  wr: [
+    {
+      title: '论证有效性分析 · 5 大高频漏洞与否定式质疑',
+      pts: '30 分 · 26 分钟（8 分找点 + 18 分成文）',
+      rule: '12 套真题 68 个得分点，5 类漏洞占 56 个。找 4 个最硬的漏洞，用否定式质疑模板一段一段打穿。',
+      moves: [
+        '<b>5 大高频漏洞（56/68）</b>：误用条件关系（17 点·10/12 套）、偷换概念（13 点·8/12 套）、以偏概全、强加因果、绝对化。',
+        '<b>否定式万能句式</b>：「首先，……就能……了吗？未必。试想如果……，那么即便……，也很可能……。可见该论证很难必然成立。」',
+        '<b>8 分钟找点顺序</b>：先圈「所以/由此可见」最终结论，再逐段圈「就/一定/只有/因为/都」，同类型漏洞最多写 2 个。',
+        '<b>18 分钟成文红线</b>：总起 → 首先/其次/再次/最后 → 综上，每点两句（引推论 + 试想反例），全篇卡在 600 字。'
+      ],
+      href: '#/writing/doc/guide-lz',
+      cta: '⚡ 论效方法讲义',
+      href2: '#/writing/read/lz2026g',
+      cta2: '✎ 2026 真题找漏洞'
+    },
+    {
+      title: '论证有效性分析 · 近六年规律 + 真题限时拆解',
+      pts: '12 套真题规律 · 闭卷找点核对',
+      rule: '先看词触发，再进真题闭卷圈 4 个漏洞，对照标准谬误点查漏补缺，比干背模板快 3 倍。',
+      moves: [
+        '<b>条件词触发</b>：看到「就 / 一定 / 只有…才 / 不…就不」→ 优先打「误用条件关系」。',
+        '<b>概念与样本触发</b>：同词前后异义 →「偷换概念」；「有的/一些/个别 → 所有/普遍」→「以偏概全」。',
+        '<b>因果触发</b>：看到「因为 / 导致 / 归因于」→ 打「强加因果 / 另有他因 / 因果倒置」。',
+        '<b>闭卷实操法</b>：打开真题先开 26 分钟计时器，自己写出 4 个漏洞再点「看解析与范文」逐条比对。'
+      ],
+      href: '#/writing/doc/pattern',
+      cta: '⚡ 近六年规律与押题',
+      href2: '#/writing/read/lz2025g',
+      cta2: '✎ 2025 真题实战'
+    },
+    {
+      title: '论说文 · 审题四步 + 四种说理段',
+      pts: '35 分 · 35 分钟（4 分审题 + 6 分提纲 + 25 分成文）',
+      rule: '12 道真题标题全是「核心概念 + 价值/做法」。先按讲义四步把题审准，再套四种现成说理段。',
+      moves: [
+        '<b>审题四步</b>：① 圈关键词、判关系（因果/对比/类比/权衡）与价值倾向 → ② 定维度（个人/企业/社会）→ ③ 拟「核心概念+价值/做法」标题 → ④ 选结构。',
+        '<b>选结构铁律</b>：单一概念用「问题—分析—对策 / 是什么—为什么—怎么做」；两个概念直接写关系型。',
+        '<b>四种说理段</b>：析原因（为什么产生）、论道理（为何支持/反对）、指困难（现实障碍）、给措施（怎么做）。',
+        '<b>35 分钟时间线</b>：4 分钟审题定标题 + 6 分钟列每段首句提纲 + 25 分钟落笔 700 字，绝不边写边想。'
+      ],
+      href: '#/writing/doc/guide-ls',
+      cta: '⚡ 论说文方法讲义',
+      href2: '#/writing/read/ls2026g',
+      cta2: '✎ 2026 真题审题'
+    },
+    {
+      title: '考前一页纸 + 60 分钟全真模拟合练',
+      pts: '65 分 · 26 min 论效 + 35 min 论说',
+      rule: '考前一页纸左边「什么时候想到」、右边「怎么写」，扫完直接拿模拟卷按真实考场时间合练。',
+      moves: [
+        '<b>考前一页纸速扫</b>：只背触发词与每类漏洞的 2 句标准表述，上考场见到关键词条件反射下笔。',
+        '<b>两篇串联节奏</b>：先花 26 分钟收掉论证有效性分析，再花 35 分钟写完论说文，最后 3 分钟检查标题与错字。',
+        '<b>草稿对照复盘</b>：每次练完把漏找的漏洞类型与跑偏点留在下方笔记里，3 篇之后套路完全固化。',
+        '<b>真题模拟通刷</b>：优先练 2026/2025 管综真题，再用模拟一至三套按考场计时检验速度。'
+      ],
+      href: '#/writing/doc/cheat',
+      cta: '⚡ 考前一页纸',
+      href2: '#/writing/read/lzm1',
+      cta2: '✎ 模拟一全真练'
+    }
+  ]
+};
+
+let exTimerH = null;
+const exTimers = {};
+const exFocus = {};
+function hourMastery(subj, m) {
+  if (subj === 'wr') {
+    const wr = load('gzb.wr.v1', {});
+    return '已读 ' + Object.keys(wr.read || {}).length + '/30 篇';
+  }
+  const tids = m.tids || [];
+  let sum = 0, tested = 0;
+  tids.forEach(tid => {
+    if (stage(subj, tid).k > 0) { sum += mastery(subj, tid); tested++; }
+  });
+  return tested ? ('掌握 ' + Math.round(sum / tested * 100) + '%') : '待摸底';
+}
+function viewExtreme(subArg) {
+  clearInterval(exTimerH);
+  const subj = (subArg && EXTREME4[subArg]) ? subArg : (S.exSubj && EXTREME4[S.exSubj]) ? S.exSubj : (SUBJ[S.subj] ? S.subj : 'math');
+  S.exSubj = subj;
+  const subjName = subj === 'wr' ? '管综写作' : SUBJ[subj].name;
+  const list = EXTREME4[subj] || EXTREME4.math;
+  const doneN = list.filter((_, i) => S.exDone && S.exDone[subj + '|' + i]).length;
+  let fi = Number.isInteger(exFocus[subj]) ? exFocus[subj] : -1;
+  if (fi < 0 || fi >= list.length) {
+    fi = list.findIndex((_, i) => !(S.exDone && S.exDone[subj + '|' + i]));
+    if (fi < 0) fi = 0;
+  }
+  exFocus[subj] = fi;
+  const m = list[fi];
+  const done = !!(S.exDone && S.exDone[subj + '|' + fi]);
+  const st = exTimers[subj + '|' + fi] || { left: 3600, on: false };
+  const mst = hourMastery(subj, m);
+
+  html(`<div class="ex-head">
+    <h1>⚡ 4 小时速通</h1>
+    <p>${esc(subjName)} · ${doneN}/4 已突破</p>
+  </div>
+  <section class="slim">${subjSwitch('extreme')}</section>
+  <div class="ex-truth">${esc(EXTREME_TRUTH[subj])}</div>
+  <div class="ex-steps">
+    ${list.map((it, i) => {
+      const d = !!(S.exDone && S.exDone[subj + '|' + i]);
+      return `<button type="button" class="ex-step${i === fi ? ' on' : ''}${d ? ' done' : ''}" data-focus="${i}">
+        <span class="ex-step-k">H${i + 1}${d ? ' ✓' : ''}</span>
+        <span class="ex-step-t">${esc(it.title.split(' · ')[0])}</span>
+      </button>`;
+    }).join('')}
+  </div>
+  <section class="ex-card ex-focus${done ? ' is-done' : ''}" data-exi="${fi}">
+    <div class="ex-top">
+      <h3><span class="ex-no">H${fi + 1}</span><span>${esc(m.title)}</span></h3>
+      <span class="ex-mastery">${esc(mst)}</span>
+    </div>
+    <div class="ex-pts" style="margin-top:4px">${esc(m.pts)}</div>
+    <div class="ex-rule">${esc(m.rule)}</div>
+    <ul class="ex-moves">${m.moves.map(mv => `<li>${mv}</li>`).join('')}</ul>
+    <div class="ex-acts">
+      <button type="button" class="ex-timer${st.on ? ' on' : ''}" data-t="${fi}">${st.on ? '⏸ ' : '⏱ '}${mmss(st.left)}</button>
+      <button type="button" class="go sm ex-go" data-go="${fi}">${esc(m.cta || '⚡ 极限实战 · 8 题')}</button>
+      ${m.href2 ? `<button type="button" class="ghost ex-go2" data-go2="${fi}">${esc(m.cta2)}</button>` : ''}
+      <button type="button" class="ghost ex-done" data-done="${fi}">${done ? '✓ 已突破' : '标为已突破'}</button>
+    </div>
+  </section>
+  ${subj !== 'wr' ? `<div class="ex-guess-bar">
+    <div><b>⚡ 蒙猜 / 秒杀真题特训 · 10 题</b><span>优先抽带明确蒙猜信号的${esc(subjName)}真题</span></div>
+    <button type="button" class="ex-guess-btn" id="exGuessDrill">开始特训</button>
+  </div>` : ''}
+  <div class="ex-mini-list">
+    ${list.map((it, i) => {
+      if (i === fi) return '';
+      const d = !!(S.exDone && S.exDone[subj + '|' + i]);
+      return `<button type="button" class="ex-mini-row${d ? ' is-done' : ''}" data-focus="${i}">
+        <span class="ex-no">H${i + 1}</span>
+        <span class="ex-mtitle">${esc(it.title)}</span>
+        <span class="ex-pts">${d ? '✓ 已突破' : esc(hourMastery(subj, it))}</span>
+      </button>`;
+    }).join('')}
+  </div>`);
+
+  const tickTimers = () => {
+    let any = false;
+    list.forEach((_, i) => {
+      const k = subj + '|' + i, s0 = exTimers[k];
+      if (!s0 || !s0.on) return;
+      any = true;
+      s0.left = Math.max(0, s0.left - 1);
+      const btn = app.querySelector(`.ex-timer[data-t="${i}"]`);
+      if (btn) btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
+      if (s0.left === 0) {
+        s0.on = false;
+        if (btn) btn.classList.remove('on');
+        toast(`H${i + 1} 这一小时结束，立刻验收或切下一块！`);
+      }
+    });
+    if (!any) { clearInterval(exTimerH); exTimerH = null; }
+  };
+  if (list.some((_, i) => (exTimers[subj + '|' + i] || {}).on)) exTimerH = setInterval(tickTimers, 1000);
+
+  app.querySelectorAll('[data-focus]').forEach(btn => btn.onclick = () => {
+    exFocus[subj] = +btn.dataset.focus;
+    viewExtreme(subj);
+  });
+
+  app.querySelectorAll('.ex-timer[data-t]').forEach(btn => btn.onclick = () => {
+    const i = +btn.dataset.t, k = subj + '|' + i;
+    const s0 = exTimers[k] = exTimers[k] || { left: 3600, on: false };
+    if (s0.left <= 0) s0.left = 3600;
+    s0.on = !s0.on;
+    btn.classList.toggle('on', s0.on);
+    btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
+    if (s0.on && !exTimerH) exTimerH = setInterval(tickTimers, 1000);
+  });
+
+  app.querySelectorAll('.ex-done[data-done]').forEach(btn => btn.onclick = () => {
+    const i = +btn.dataset.done, k = subj + '|' + i;
+    S.exDone = S.exDone || {};
+    if (S.exDone[k]) delete S.exDone[k];
+    else {
+      S.exDone[k] = Date.now();
+      const nx = list.findIndex((_, j) => !(S.exDone && S.exDone[subj + '|' + j]));
+      if (nx >= 0) exFocus[subj] = nx;
+    }
+    save();
+    viewExtreme(subj);
+  });
+
+  app.querySelectorAll('.ex-go2[data-go2]').forEach(btn => btn.onclick = () => {
+    const m = list[+btn.dataset.go2];
+    if (m && m.href2) location.hash = m.href2;
+  });
+
+  const gd = $('#exGuessDrill');
+  if (gd) gd.onclick = () => {
+    if (!S.extreme) setExtreme(true);
+    loadData(subj).then(function (d) {
+      const HIGH = new Set(['成对秒蒙', '倒看C/D', '混合居中', '绝对词排除', '抓主旨词', '选项成对', '赋特值', '条充对称', '条充互补', '代入砍项', '否定代入', '锁论点', '排绝对词']);
+      const shown = new Set((S.recentShown && S.recentShown[subj]) || []);
+      const scored = [];
+      d.qs.forEach(function (qx) {
+        if (qx.skip || qx.grp) return;
+        const g = analyzeGuess(subj, qx);
+        if (!g) return;
+        const sc = (HIGH.has(g.tag) ? 10 : 2) + (qx.real ? 4 : 0) + (shown.has(qx.id) ? 0 : 6) + (Math.random() * 2);
+        scored.push({ q: qx, g: g, sc: sc });
+      });
+      scored.sort((a, b) => b.sc - a.sc);
+      const ids = [], tags = {}, perT = {};
+      for (let i = 0; i < scored.length && ids.length < 10; i++) {
+        const it = scored[i], tid = it.q.t;
+        if ((perT[tid] || 0) >= 3) continue;
+        perT[tid] = (perT[tid] || 0) + 1;
+        ids.push(it.q.id);
+        tags[it.q.id] = '⚡ ' + it.g.tag;
+      }
+      if (!ids.length) { toast('当前题库暂无可匹配的蒙猜特训题'); return; }
+      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, title: SUBJ[subj].name + ' · 蒙猜秒杀特训' });
+    });
+  };
+
+  app.querySelectorAll('.ex-go[data-go]').forEach(btn => btn.onclick = () => {
+    const i = +btn.dataset.go, m = list[i];
+    if (m.href) { location.hash = m.href; return; }
+    if (!S.extreme) setExtreme(true);
+    loadData(subj).then(function (d) {
+      const used = new Set(), ids = [], tags = {};
+      if (m.condOnly) {
+        const shown = (S.recentShown && S.recentShown[subj]) || [];
+        const pool = d.qs.filter(q => !q.skip && q.real && q.kind === 'cond')
+          .sort((a, b) => (shown.indexOf(a.id) >= 0 ? 1 : 0) - (shown.indexOf(b.id) >= 0 ? 1 : 0) || (b.y || 0) - (a.y || 0));
+        for (let j = 0; j < pool.length && ids.length < 8; j++) {
+          used.add(pool[j].id); ids.push(pool[j].id); tags[pool[j].id] = '条充极限';
+        }
+      } else {
+        for (let k = 0; ids.length < 8 && k < 32; k++) {
+          const tid = m.tids[k % m.tids.length];
+          const q = bestIn(d, subj, tid, 0.68, used, { real: true }) || bestIn(d, subj, tid, 0.68, used);
+          if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '极限实战'; }
+        }
+      }
+      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1, n: ids.length, title: `极限 H${i + 1} · ${m.title}` });
+    });
+  });
+}
+
+/* ───────────── 嵌入 e2 考研英语二真题站 ───────────── */
+function viewE2(sub) {
+  const base = sub === 'writing' ? 'e2/writing.html' : sub === 'vocab' ? 'e2/vocab.html' : 'e2/index.html';
+  const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
+  const ds = document.documentElement.dataset;
+  const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const src = base + '?v=26112713&embed=1&theme=' + (dark ? 'dark' : 'light');
+  html(`<div class="e2-shell">
+    <div class="e2-bar">
+      <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>
+      <div class="e2-tabs">
+        <a href="#/e2" class="${cur === 'index' ? 'on' : ''}">真题</a>
+        <a href="#/e2/writing" class="${cur === 'writing' ? 'on' : ''}">作文</a>
+        <a href="#/e2/vocab" class="${cur === 'vocab' ? 'on' : ''}">生词本</a>
+      </div>
+      <a class="e2-open" href="${base}" target="_blank" rel="noopener">新窗口</a>
+    </div>
+    <iframe class="e2-frame" src="${src}" title="考研英语二真题站"></iframe>
+  </div>`);
+  const bk = $('#e2Back');
+  if (bk) bk.onclick = () => { if (S.homeTab === 'e2') { S.homeTab = ''; save(); } };
+}
+
+function syncNav(r, h) {
+  const nav = $('#nav');
+  if (!nav) return;
+  const sub = h[1] || '';
+  const inWR = r === 'writing'
+    || (r === 'home' && S.homeTab === 'wr')
+    || (r === 'extreme' && (sub === 'wr' || (!sub && S.exSubj === 'wr')));
+  const inOR = r === 'or' || r === 'learn' || (r === 'home' && S.homeTab === 'or');
+  let links, activeHref;
+  if (inWR) {
+    links = [['#/', '主页'], ['#/writing', '真题'], ['#/extreme/wr', '速通'], ['#/writing/doc/cheat', '一页纸']];
+    activeHref = location.hash === '#/writing/doc/cheat' ? '#/writing/doc/cheat'
+      : r === 'writing' ? '#/writing'
+      : r === 'extreme' ? '#/extreme/wr' : '#/';
+  } else if (inOR) {
+    links = [['#/', '主页'], ['#/or', '章节'], ['#/or/q', '刷题'], ['#/or/cards', '闪卡']];
+    activeHref = location.hash.indexOf('#/or/q') === 0 ? '#/or/q'
+      : location.hash.indexOf('#/or/cards') === 0 ? '#/or/cards'
+      : (r === 'or' || r === 'learn') ? '#/or' : '#/';
+  } else {
+    links = [['#/', '练习'], ['#/bank', '题库'], ['#/extreme', '速通'], ['#/me', '我的']];
+    activeHref = (r === 't' || r === 'papers' || r === 'bank') ? '#/bank'
+      : r === 'extreme' ? '#/extreme'
+      : (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
+  }
+  nav.innerHTML = links.map(([href, lbl]) =>
+    `<a href="${href}" class="${href === activeHref ? 'on' : ''}">${lbl}</a>`).join('');
+}
+
 function route() {
   clearInterval(tick);
+  clearInterval(exTimerH); exTimerH = null;
   document.title = 'avanger';
   const h = location.hash.replace(/^#\/?/, '').split('/');
   const r = h[0] || 'home';
-  const tab = r === 't' || r === 'papers' || r === 'bank' ? 'bank' : r === 'wrongs' || r === 'me' ? 'me' : 'home';
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === tab));
+  syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
   document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
+  document.body.classList.toggle('e2mode', r === 'e2');
+  document.body.classList.toggle('extreme-page', r === 'extreme');
   if (r === 't') viewTopic(h[1], h[2]);
   else if (r === 'bank' || r === 'papers') viewBank();
   else if (r === 'me' || r === 'wrongs') viewMe();
   else if (r === 's') viewSession();
   else if (r === 'sum') viewSum();
+  else if (r === 'extreme') viewExtreme(h[1]);
+  else if (r === 'e2') viewE2(h[1]);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
   else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
   else viewHome();
@@ -2756,6 +4267,20 @@ function route() {
 document.addEventListener('click', function (ev) {
   const b = ev.target.closest('[data-subj]');
   if (!b) return;
+  if (b.dataset.route === 'extreme') {
+    S.exSubj = b.dataset.subj;
+    if (SUBJ[b.dataset.subj]) { S.subj = b.dataset.subj; S.homeTab = ''; }
+    save();
+    if (location.hash !== '#/extreme') location.replace('#/extreme');
+    else route();
+    return;
+  }
+  if (b.dataset.subj === 'e2') {
+    S.homeTab = '';
+    save();
+    location.hash = '#/e2';
+    return;
+  }
   if (b.dataset.subj === 'or' || b.dataset.subj === 'wr') S.homeTab = b.dataset.subj;
   else { S.subj = b.dataset.subj; S.homeTab = ''; }
   save(); route();

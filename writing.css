@@ -49,6 +49,11 @@
 .wr-gate{margin:2.6em 0 1em;padding:20px 20px 18px;text-align:center;font-family:-apple-system,"PingFang SC",sans-serif;font-size:14.5px;line-height:1.8;border:1px dashed var(--line);border-radius:16px;color:var(--muted)}
 .wr-gate b{display:block;color:var(--ink);font-family:var(--wr-serif);font-size:16px;margin-bottom:4px;letter-spacing:.06em}
 .wr-gate .btn{margin-top:12px}.wr-gate a{display:block;margin-top:10px;font-size:12.5px;color:var(--muted);cursor:pointer;text-decoration:underline}
+.wr-bar .wr-timer{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+.wr-bar .wr-timer.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.wr-bar .wr-timer.over{border-color:var(--bad,#dc2626);color:var(--bad,#dc2626);font-weight:600}
+.wr-draft{width:100%;box-sizing:border-box;min-height:6.5em;margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13.5px;line-height:1.75;text-align:left;resize:vertical}
+.wr-draft:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
 .wr-note{width:100%;box-sizing:border-box;min-height:5.5em;margin-top:.4em;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);
   font:inherit;font-size:.86em;line-height:1.8;resize:vertical}
 .wr-note:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}

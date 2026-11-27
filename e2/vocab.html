@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f3">
+<title>生词本 · e2</title>
+<meta name="description" content="e2 生词本:收藏真题生词,查看中文释义、例句与备注,支持搜索与排序。">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=22">
+<link rel="stylesheet" href="style.css?v=22">
+<script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1')r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;}catch(e){}</script>
+</head>
+<body class="vb-body">
+<div id="vb" class="vb">
+  <header class="vb-hd">
+    <a class="vb-back" id="vbBack" href="index.html">← 做题</a>
+    <h1>生词本</h1>
+    <span class="vb-n" id="vbCount">0 个词</span>
+  </header>
+
+  <div class="vb-bar">
+    <input id="vbQ" class="vb-q" type="search" placeholder="搜单词 / 例句 / 备注" autocomplete="off">
+    <select id="vbSort" class="vb-sort" aria-label="排序">
+      <option value="new">最新收藏</option>
+      <option value="old">最早收藏</option>
+      <option value="az">字母顺序</option>
+    </select>
+  </div>
+
+  <form class="vb-add" id="vbAdd" autocomplete="off">
+    <input id="vbW" class="vb-w" type="text" placeholder="添加单词" spellcheck="false" required>
+    <input id="vbS" class="vb-s" type="text" placeholder="例句(选填)">
+    <button class="vb-addb" type="submit">添加</button>
+  </form>
+
+  <ul class="vb-list" id="vbList"></ul>
+  <p class="vb-empty" id="vbEmpty" hidden></p>
+</div>
+<div id="vbToast" class="toast" hidden></div>
+<script defer src="vocab.js?v=22"></script>
+<script defer src="gloss-data.js?v=22"></script>
+<script defer src="gloss.js?v=22"></script>
+<script defer src="words.js?v=22"></script>
+<script defer src="autocomplete.js?v=22"></script>
+<script defer src="vocab-page.js?v=22"></script>
+<script defer src="sw-reg.js?v=22"></script>
+</body>
+</html>
