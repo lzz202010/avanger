@@ -313,6 +313,7 @@ html[data-style="forest"] .home .num, html[data-style="ink"] .home .num { font-w
   background: color-mix(in srgb, var(--bg) 85%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); }
 .qfoot #next { margin-left: auto; }
+.qfoot #peekSol { height: 40px; padding: 0 15px; font-size: 14px; white-space: nowrap; flex: none; }
 .qfoot .left { flex: 1; text-align: center; font-size: 14px; color: var(--soft); }
 .qfoot .left.hot { color: var(--acc); font-weight: 500; }
 .subbtn { font-size: 15px; font-weight: 500; color: var(--ink); padding: 6px 2px 6px 10px; }
@@ -460,8 +461,9 @@ body.layered { overflow: hidden; }
     -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
     border-top: 1px solid var(--line); }
   body.playing main { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
-  .qfoot .go.sm { padding: 12px 30px; font-size: 16px; }
-  .qfoot #prev { min-width: 48px; height: 46px; }
+  .qfoot .go.sm { height: 44px; padding: 0 24px; font-size: 15.5px; white-space: nowrap; }
+  .qfoot #prev { min-width: 46px; height: 44px; padding: 0 12px; }
+  .qfoot #peekSol { height: 44px; padding: 0 15px; font-size: 14.5px; }
   .lr { grid-template-columns: minmax(0, 1fr) 56px 52px; gap: 10px; }
   .pv-bar select, .or-acts select { font-size: 16px; }
 }
@@ -1531,33 +1533,90 @@ html[data-size="lg"] { --qfs: 18px; }
   color: var(--soft);
 }
 .ex-focus .ex-moves li { font-size: calc(var(--qfs) - 1.5px); line-height: 1.82; color: var(--ink); }
-.ex-guess-bar {
+
+/* ───── 创新模块 16: 无纸笔恍然大悟解析 (.sol-matrix / .sol-aha / .sol-takeaway) & 母题精拆页 ───── */
+.sol-matrix {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 0;
-  padding: 11px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--acc) 5%, var(--card));
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg2) 60%, transparent);
 }
-.ex-guess-bar b { display: block; font-size: 13.5px; color: var(--ink); }
-.ex-guess-bar span { display: block; font-size: 12px; color: var(--mute); margin-top: 2px; }
-.ex-guess-btn {
-  flex: none;
-  border: 1px solid var(--acc);
-  background: color-mix(in srgb, var(--acc) 10%, var(--card));
-  color: var(--acc);
-  border-radius: 99px;
-  padding: 6px 14px;
-  font-size: 12.5px;
+.sol-mchip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
+  line-height: 1.5;
+}
+.sol-mchip.is-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 11%, transparent); }
+.sol-mchip.is-no { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.sol-mans {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
   white-space: nowrap;
 }
-.ex-mini-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.ex-mini-row {
+.sol-aha {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 2.5px solid var(--acc);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--acc) 5.5%, var(--bg2));
+  font-size: calc(var(--qfs) - 1px);
+  line-height: 1.75;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sol-aha b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--acc);
+  margin-bottom: 2px;
+}
+.sol-takeaway {
+  margin-top: 12px;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.sol-takeaway b { color: var(--acc); font-weight: 600; margin-right: 6px; }
+.ex-pass-badge {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ok) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--ok) 32%, var(--line));
+  color: var(--ok);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.ex-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ex-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ex-top h3 { flex: 1; min-width: 0; }
+.ex-sample { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ex-sample-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--acc); }
+.ex-stem { font-family: var(--read); font-size: calc(var(--qfs) - 1px); line-height: 1.82; color: var(--ink); overflow-wrap: anywhere; }
+.ex-sopts { display: grid; gap: 5px; margin: 10px 0 12px; }
+.ex-sopt { display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: 8px; background: var(--bg); font-size: 13.5px; line-height: 1.6; color: var(--soft); overflow-wrap: anywhere; }
+.ex-sopt b { flex: none; font-family: var(--mono); font-size: 12px; color: var(--mute); margin-top: 1px; }
+.ex-sopt.is-ans { background: color-mix(in srgb, var(--ok) 8%, var(--card)); color: var(--ink); font-weight: 500; }
+.ex-sopt.is-ans b { color: var(--ok); }
+.ex-sol { margin-top: 10px; padding: 12px 13px; background: var(--bg); box-shadow: none; }
+.ex-list { display: grid; gap: 6px; margin-top: 12px; }
+.ex-row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1570,13 +1629,26 @@ html[data-size="lg"] { --qfs: 18px; }
   cursor: pointer;
   font-size: 13.5px;
   color: var(--ink);
+  min-width: 0;
 }
-.ex-mini-row .ex-mtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-mini-row .ex-pts { font-size: 12px; color: var(--mute); flex: none; }
-.ex-mini-row.is-done { opacity: .62; }
+.ex-row.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 6%, var(--card)); }
+.ex-row.is-done { opacity: .66; }
+.ex-row .ex-mtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-row .ex-pts { font-size: 12px; color: var(--mute); flex: none; }
+.ex-guess-btn {
+  flex: none;
+  border: 1px solid var(--acc);
+  background: color-mix(in srgb, var(--acc) 10%, var(--card));
+  color: var(--acc);
+  border-radius: 99px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
 @media (max-width: 520px) {
   .ex-steps { grid-template-columns: repeat(2, 1fr); gap: 6px; }
-  .ex-guess-bar { flex-direction: column; align-items: stretch; }
 }
 @media (max-width: 700px) {
   .score-gauge { width: 224px; height: 124px; margin: 0 auto; padding-bottom: 8px; }

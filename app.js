@@ -1263,24 +1263,7 @@ function calcStreak() {
   }
   return streak;
 }
-function coachWhisper(subj) {
-  const h = new Date().getHours();
-  const today = S.days[dayKey()] || 0;
-  const streak = calcStreak();
-  const topROI = shortestPath(subj);
-  const lastAt = S.hist && S.hist[0] && S.hist[0].at ? S.hist[0].at : 0;
-  const idleDays = lastAt ? Math.floor((Date.now() - lastAt) / DAY) : 0;
-  const slowN = slowIds(subj).length;
-  if (S.extreme) return '极限模式已开启 · 不刷舒适区，只抢能快速变现的高频母题';
-  if (today > 0 && today < 10 && 10 - today <= 3) return `今天只差 ${10 - today} 题就达成每日 10 题，顺手 3 分钟收工`;
-  if (today === 0 && streak >= 2) return `已连续打卡 ${streak} 天 · 来 3 题热身把连胜续上`;
-  if (h >= 22 || h < 5) return '夜深了 · 趁清醒刷完这组就休息，效率比硬熬高';
-  if (today >= 20 && topROI[0]) return `今天已拿下 ${today} 题 · 手感很热，再啃下「${topROI[0].name.split(' · ')[0]}」就稳了`;
-  if (idleDays >= 2) return `隔了 ${idleDays} 天回来 · 先用 3 题热身把节奏找回来`;
-  if (slowN >= 3) return `有 ${slowN} 道「会做但超时」的隐形失血题，抽 5 分钟提速最划算`;
-  if (subj === 'math' && dsDiagnosis()) return '数学条充近期易犯老毛病 · 今天遇到(1)(2)记得先单独验真';
-  return '从高频真题母题出发 · 错题自动调用同型模拟例题拆解';
-}
+/* ───────────── 首页:真题母题工作台 + 最短提分 ROI 处方 ───────────── */
 function viewHome() {
   if (S.homeTab === 'or') return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
@@ -1604,14 +1587,8 @@ function renderCasePanel(d, subj, q) {
   return `<details class="case-fold">
     <summary><span>同源母题与例题（真题×${SL.realN || lk.reals.length}${SL.mockN ? ' · 例题×' + SL.mockN : ''}）</span><a href="#" class="case-pack-btn" data-pack5="${q.id}">⚡ 连刷5题</a></summary>
     <div class="case-panel">
-      <div class="law-bar">
-        <div><b>命题规律 · ${esc(tName)} › ${esc(q.sub || '核心母型')}</b>：${q.real ? '本题为历年真题母题，掌握套路后可直接通解下方同构模拟例题。' : '本题为精选模拟例题，源自下方历年真题母题的同构变形。'}</div>
-        ${tags.length ? `<div class="law-tags">${tags.join('')}</div>` : ''}
-      </div>
+      ${tags.length ? `<div class="law-bar"><div class="law-tags" style="margin-top:0">${tags.join('')}</div></div>` : ''}
       <div class="case-sec">
-        <div class="case-sec-h">
-          <span>同源模拟例题与真题调用（对比解析 / 插题实操）</span>
-        </div>
         <div class="case-list">
           ${cases.map(item => {
             const cq = item.q, stemPreview = plainText(cq.stem).slice(0, 72);
@@ -2203,32 +2180,26 @@ function analyzeGuess(subj, q) {
         const c1 = plainText(q.c1 || ''), c2 = plainText(q.c2 || '');
         const s1 = c1.replace(/[0-9a-zA-Z]/g, ''), s2 = c2.replace(/[0-9a-zA-Z]/g, '');
         if (c1.length > 3 && c2.length > 3 && Math.abs(c1.length - c2.length) <= 3 && s1 === s2) {
-          return { tag: '条充对称', clues: ['两条件结构高度对称，要么一起充分（D），要么一起不够（C 或 E）；挑更好算的那条代 0/1/-1 测真伪即可。'] };
+          return { tag: '条充对称', specific: true, clues: ['两条件结构对称：大概率同真(D)或同假(C/E)，优先拿好算的那条代 0/1/-1 验真伪。'] };
         }
         const v1 = new Set(c1.match(/[a-z]/g) || []), v2 = new Set(c2.match(/[a-z]/g) || []);
         if (v1.size === 1 && v2.size === 1 && [...v1][0] !== [...v2][0]) {
-          return { tag: '条充互补', clues: ['条件 (1)(2) 各卡不同未知量，单条信息大概率缺口明显，优先测联合（C / E）。'] };
+          return { tag: '条充互补', specific: true, clues: [`(1) 含 ${[...v1][0]}、(2) 含 ${[...v2][0]}，单条各缺一维信息，重点验联合（C / E）。`] };
         }
         if (/[<>≤≥∈]|\\le|\\ge|\\lt|\\gt|\\in/.test((q.c1 || '') + (q.c2 || '') + (q.stem || ''))) {
-          return { tag: '范围包含', clues: ['脑内画数轴：条件范围比题干范围更窄（子集）才充分；只要比题干宽一点直接判不充分。'] };
+          return { tag: '范围包含', specific: true, clues: ['不等式/集合条充：条件范围严格窄于题干（子集）才充分，宽一点即判不充分。'] };
         }
-        return { tag: '反例止损', clues: ['代数/文字条充别硬证，直接代 0、1、-1、1/2 或特殊相等值试探，找 1 个反例即不充分；卡壳超过 2 分钟优先蒙 C/D（共占 46%）。'] };
+        return null;
       }
       const pair = findNumericPair();
       if (pair) {
-        return { tag: '选项成对', clues: [`选项 ${pair.desc} 存在${pair.kind}，出题人常把中间过程量与最终答案成对放进选项，计算前先重点盯这组。`] };
+        return { tag: '选项成对', specific: true, clues: [`${pair.desc} 存在${pair.kind}（常见中间量与目标量成对设坑），重点锁定这组。`] };
       }
       if (/比例|百分比|利润|浓度|效率|之比/.test(stem) && !/\d+\s*(元|米|千米|人|件|克)/.test(stem)) {
-        return { tag: '赋特值', clues: ['题干全给比例无具体总量，别设未知数！直接把原价/总量赋为 100（工程设最小公倍数），15 秒口算。'] };
+        return { tag: '赋特值', specific: true, clues: ['全比例无绝对量：直接把基准量设为 100（工程设公倍数），省掉未知数。'] };
       }
       if (/\d+\s*:\s*\d+|倍/.test(stem) && opts.every(o => Number.isFinite(optNum(o)))) {
-        return { tag: '倍数排除', clues: ['题干出现明确比例/倍数，所求数大概率满足对应比例或总份数的整除特性，先扫选项排除 2–3 项。'] };
-      }
-      if (/m-plane|m-ana|m-solid/.test(q.t)) {
-        return { tag: '几何特例', clues: ['一般图形按直角/等边/正方形特例估面积比例，动点取中点或端点；解析几何优先用点线距 d 与半径 r 比大小。'] };
-      }
-      if (/最大|最多|最小|至少|多少|几年|几人|几元/.test(stem)) {
-        return { tag: '代入排除', clues: ['硬列方程超过 40 秒直接放弃解法：问最大从第二大往回代、问最小从小到大把选项代回题干验证。'] };
+        return { tag: '倍数排除', specific: true, clues: ['题干含明确比例/倍数：先按整除因子扫一遍数值选项，通常可秒排 2–3 项。'] };
       }
       return null;
     }
@@ -2236,29 +2207,23 @@ function analyzeGuess(subj, q) {
     if (subj === 'logic') {
       if (q.t === 'l-order' || q.t === 'l-match' || q.t === 'l-num') {
         if (opts.length && opts.filter(o => (o.match(/[、,，]/g) || []).length >= 2).length >= 3) {
-          return { tag: '代入砍项', clues: ['选项已给出完整排布，别自己从头画图推！拿题干最死的一条确定规则逐个划掉错误选项最快。'] };
+          return { tag: '代入砍项', specific: true, clues: ['选项已给完整排布：别从头推，拿题干确定条件逐条砍选项最快。'] };
         }
-        if (q.grp) {
-          return { tag: '一拖五', clues: ['材料题先把确定信息推掉前 2 问；需要多分支穷举的一题若卡超 2 分钟立刻猜一排除项跳过。'] };
-        }
-        return { tag: '最大信息', clues: ['别按题干顺序硬读！找「出现次数最多」和「唯一确定」的元素起手画简格占位。'] };
+        return null;
       }
       if (q.t === 'l-assm') {
-        return { tag: '否定代入', clues: ['前提出现 A、结论跳到 B 时优先选「同时含 A 与 B」的搭桥项；二选一时把选项取反代入，原结论崩了就是正解。'] };
-      }
-      if (q.t === 'l-weak' || q.t === 'l-sup') {
-        return { tag: '锁论点', clues: ['先盯最后一句论点关键词，话题跑偏项一刀砍掉；选项见「因果倒置 / 拆桥 / 搭桥」优先级最高。'] };
+        return { tag: '否定代入', specific: true, clues: ['把选项取反代入题干，若原结论崩溃就是必要假设；优先看连接论据与论点的搭桥项。'] };
       }
       const isNeg = /不能|错误|假|不成立|不可能|削弱/.test(stem);
       if (!isNeg && absLetters.length >= 1 && absLetters.length <= 3) {
-        return { tag: '排绝对词', clues: [`选项 ${absLetters.join('、')} 出现绝对化限定词，在推论/真假题里极易过度推断，先排再看温和「可能/有的」选项。`] };
+        return { tag: '排绝对词', specific: true, clues: [`${absLetters.join('、')} 含绝对限定词，推论题优先排除，保留「可能/有的」温和项。`] };
       }
       const mTr = stem.match(/只有[^，。；]+才|除非[^，。；]+否则|如果[^，。；]+就|只要[^，。；]+就/);
       if (mTr) {
-        return { tag: '符号翻译', clues: [`题干含「${mTr[0].slice(0, 12)}」，立刻翻成 A → B，只找原命题或逆否 ¬B → ¬A，不带日常语感。`] };
+        return { tag: '符号翻译', specific: true, clues: [`抓取「${mTr[0].slice(0, 12)}」翻成 A → B，只比对逆否 ¬B → ¬A。`] };
       }
       if (q.t === 'l-expl') {
-        return { tag: '兼顾矛盾', clues: ['解释题不能否定题干任何一边事实，正解必须同时照顾「虽然 A」和「但是 B」两边反差。'] };
+        return { tag: '兼顾矛盾', specific: true, clues: ['解释题必同时兼容反差双方，单边否认或只说一侧的一律排除。'] };
       }
       return null;
     }
@@ -2267,52 +2232,38 @@ function analyzeGuess(subj, q) {
       if (q.t === 'g-math') {
         const pair = findNumericPair();
         if (pair) {
-          return { tag: '成对秒蒙', clues: [`选项 ${pair.desc} 存在${pair.kind}（本库公考数量真题中 82% 正确答案落在成对关联项内），没思路直接二选一。`] };
+          return { tag: '成对秒蒙', specific: true, clues: [`${pair.desc} 构成${pair.kind}（真题高频双胞胎选项），无思路时优先二选一。`] };
         }
-        if (/最多|最大|至少|最小/.test(stem)) {
-          return { tag: '极值代入', clues: ['问最大/至多先排除最大偏第二大，问最小/至少偏第二小；实在算不出选已涂分布最少的字母（B/C 优先）。'] };
-        }
-        return { tag: '数量止损', clues: ['先看能否 90 秒内用工程赋值/容斥/整除拿稳；不行就立刻跳，最后全部统一蒙你最缺的字母。'] };
+        return null;
       }
       if (q.t === 'g-data') {
         if (/能够推出|可以推出|正确的是|说法正确|说法错误|不正确的是/.test(stem)) {
-          return { tag: '倒看C/D', clues: ['综合分析题本库真题 70% 落在 C/D：从 D → C → B 倒着验，优先挑无需大算的直接读数/大小比较项。'] };
+          return { tag: '倒看C/D', specific: true, clues: ['综合分析题从 D → C → B 倒着验，先挑直接读数/无需复杂计算的一项。'] };
         }
         if (/混合|合计|全年|总|整体/.test(stem)) {
-          return { tag: '混合居中', clues: ['混合增速/比重严格夹在各部分之间且偏向基数（分母）较大一方，先砍极端大小项，秒杀排除 2 个以上选项。'] };
+          return { tag: '混合居中', specific: true, clues: ['混合增速/比重严格介于各部分之间且偏向大基数一方，先砍极端大小项。'] };
         }
-        return { tag: '截位速算', clues: ['看选项首位差距：＞10% 截前两位直除，只看前两位有效数字和量级，绝不精算到底。'] };
+        return null;
       }
       if (q.t === 'g-read' || q.t === 'g-fill') {
         const mCue = stem.match(/但是|然而|其实|实际上|因此|所以|可见|必须|应当|需要/);
         if (mCue) {
-          return { tag: '抓主旨词', clues: [`文段出现「${mCue[0]}」，主旨或感情核心就在其后半句；含绝对化解决词的先排除。`] };
+          return { tag: '抓主旨词', specific: true, clues: [`先看「${mCue[0]}」后面的核心句，排除与后半句无关或过度拔高的选项。`] };
         }
-        if (q.t === 'g-fill') {
-          return { tag: '辨同排近', clues: ['两个词义高度雷同、根本分不出谁更好的选项往往都非正解；优先找与文段前后呼应的具体对应词。'] };
-        }
+        return null;
       }
       if (q.t === 'g-cs' || q.t === 'g-pol') {
         const isNeg = /不正确|错误|不能|不属于|不符合|未|无/.test(stem);
         const cues = [];
         if (!isNeg && absLetters.length >= 1 && absLetters.length <= 2) {
-          cues.push(`选项 ${absLetters.join('、')} 含绝对化表述，在常识/政治正面题里大概率是错误干扰项，优先排除。`);
+          cues.push(`${absLetters.join('、')} 含绝对化限定词，正面题优先排除。`);
         }
         const polHit = opts.map((o, i) => /高质量发展|新质生产力|统筹|因地制宜|人民为中心|辩证|有利于|一般情况/.test(o) ? LET[i] : '').filter(Boolean);
         if (!isNeg && polHit.length === 1) {
-          cues.push(`选项 ${polHit[0]} 符合标准大政表述/留余地措辞，实在拿不准优先选最严谨全面的一项。`);
+          cues.push(`${polHit[0]} 符合标准留余地表述，拿不准时优先倾向这一项。`);
         }
-        if (cues.length) return { tag: '绝对词排除', clues: cues };
-        return { tag: '25秒止损', clues: ['常识/政治只看「表述更稳健留余地」还是「一刀切绝对化」，25 秒凭第一直觉定，绝不消耗资料判断时间。'] };
-      }
-      if (q.t === 'g-def') {
-        return { tag: '三同排异', clues: ['抓主体+方式+目的四要素；读晕时直接比 4 个选项画风——如果 3 个性质相近、1 个格格不入，异类命中率极高。'] };
-      }
-      if (q.t === 'g-fig') {
-        return { tag: '45秒止损', clues: ['依序快速扫：对称轴 → 封闭面数量 → 笔画（日/田/多端点）；超过 45 秒看不出规律立刻凭直觉选并跳过。'] };
-      }
-      if (q.t === 'g-log') {
-        return { tag: '锁论点', clues: ['削弱加强题砍掉与尾句论点关键词无关的选项，见「因果倒置 / 搭桥」优先；翻译题严格逆否。'] };
+        if (cues.length) return { tag: '绝对词排除', specific: true, clues: cues };
+        return null;
       }
       return null;
     }
@@ -2320,22 +2271,92 @@ function analyzeGuess(subj, q) {
   return null;
 }
 
+function safeProseHL(htmlStr, re, wrapFn) {
+  let inInline = false, inDisplay = false;
+  return String(htmlStr || '').split(/(<[^>]+>|\\\$|\$\$|\$)/).map(seg => {
+    if (!seg) return '';
+    if (seg === '\\$') return seg;
+    if (seg === '$$') { inDisplay = !inDisplay; return seg; }
+    if (seg === '$') { if (!inDisplay) inInline = !inInline; return seg; }
+    if (seg[0] === '<' || inInline || inDisplay) return seg;
+    return seg.replace(re, wrapFn);
+  }).join('');
+}
+
+function condDiffMsg(pick, ans) {
+  const KEY = {
+    'C|A': '误判了条件(1)：其实 (1) 单独就够，不必联立',
+    'C|B': '误判了条件(2)：其实 (2) 单独就够，不必联立',
+    'C|D': '误判了 (1)(2)：两条各自单独都充分',
+    'C|E': '单独判对了，但联合 (1)+(2) 仍不够（存在反例）',
+    'E|C': '单独判对了，漏掉了联合 (1)+(2) 可互补推出',
+    'E|A': '误判了条件(1)：其实 (1) 单独就充分',
+    'E|B': '误判了条件(2)：其实 (2) 单独就充分',
+    'E|D': '漏判了 (1)(2)：两条其实各自都充分',
+    'A|D': '条件(1)判对了，漏判了条件(2) 单独也充分',
+    'B|D': '条件(2)判对了，漏判了条件(1) 单独也充分',
+    'D|A': '误把条件(2)当成了充分（其实有反例）',
+    'D|B': '误把条件(1)当成了充分（其实有反例）',
+    'D|C': '把两条件判高了：其实 (1)(2) 都需联立才充分',
+    'D|E': '误判了充分性：两条件单独和联合都不充分',
+    'A|B': '(1) 和 (2) 的充分性判反了',
+    'B|A': '(1) 和 (2) 的充分性判反了',
+    'A|C': '错把条件(1)判成充分，其实需 (1)+(2) 联立',
+    'B|C': '错把条件(2)判成充分，其实需 (1)+(2) 联立',
+    'A|E': '错把条件(1)判成充分，其实两条和联合都不够',
+    'B|E': '错把条件(2)判成充分，其实两条和联合都不够'
+  };
+  return KEY[pick + '|' + ans] || `误判为 ${pick}（正解 ${ans}）`;
+}
+
+function extractMathAha(q, raw) {
+  const pt = plainText(raw);
+  const rules = [
+    [/十字交叉/, '十字交叉秒算比'],
+    [/设[^。；\n]{0,12}为\s*100|设[^。；\n]{0,10}为\s*1\b/, '赋特值省未知数'],
+    [/1\s*[-−]\s*(?:全不|对立|都不|C\(|\\frac|\\dfrac)/, '正难则反算 1−对立'],
+    [/点到直线|圆心到直线|d\s*[=<>≤≥]\s*r/, '用圆心距 d 比半径 r'],
+    [/对称轴|零点[^。；\n]{0,6}中点|顶点/, '抓对称轴/中点最值'],
+    [/割补|相似|底[^。；\n]{0,6}比|面积/, '图形转化/比例算面积'],
+    [/韦达|x_1\s*\+\s*x_2|判别式|\\Delta/, '韦达定理/判别式'],
+    [/一正二定|均值不等式|a\+b\s*(?:\\ge|≥)\s*2/, '均值不等式求最值'],
+    [/隔板|捆绑|插空|错排|对立/, '套对应计数模型'],
+    [/垂线段|勾股/, '直角垂线段转化'],
+    [/质数|奇偶|整除|余数/, '奇偶/整除缩范围']
+  ];
+  let cue = '';
+  for (let i = 0; i < rules.length; i++) {
+    if (rules[i][0].test(pt)) { cue = rules[i][1]; break; }
+  }
+  if (!cue) return '';
+  const firstStep = splitSafeSentences(raw)[0] || '';
+  const firstPlain = plainText(firstStep);
+  if (!firstPlain || firstPlain.length > 52) return `<div class="sol-aha"><b>切入点</b>${esc(cue)}</div>`;
+  return `<div class="sol-aha"><b>切入点 · ${esc(cue)}</b>${firstStep}</div>`;
+}
+
 function formatSol(subj, q, ax) {
   const raw = String((q && q.sol) || '').trim();
   if (!raw) return '';
   try {
     const vizHtml = subj === 'math' ? renderMathViz(q) : '';
-    const gInfo = ax ? analyzeGuess(subj, q) : null;
-    const guessRev = gInfo ? `<div class="sol-guess"><b>⚡ 考场蒙猜复盘 · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
+    const gInfo = (ax && !ax.ok) ? analyzeGuess(subj, q) : null;
+    const guessRev = (gInfo && gInfo.specific) ? `<div class="sol-guess"><b>⚡ 捷径 · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
     if (subj === 'math') {
       const COND_MEAN = {
-        A: '条件(1)单独就充分，(2)不够',
-        B: '条件(2)单独就充分，(1)不够',
-        C: '(1)(2)单独都不够，联手才充分',
-        D: '(1)和(2)各自单独就都充分',
-        E: '单独和联合都推不出'
+        A: '仅(1)充分',
+        B: '仅(2)充分',
+        C: '(1)(2)单独不够，联手充分',
+        D: '(1)(2)各自都充分',
+        E: '单独和联合都不够'
+      };
+      const COND_MAT = {
+        A: [1, -1, 0], B: [-1, 1, 0], C: [-1, -1, 1], D: [1, 1, 0], E: [-1, -1, -1]
       };
       if (q.kind === 'cond') {
+        const m = COND_MAT[q.ans];
+        const chip = (lbl, v) => v === 0 ? '' : `<span class="sol-mchip ${v > 0 ? 'is-ok' : 'is-no'}">${lbl} ${v > 0 ? '✓ 充分' : '✗ 不充分'}</span>`;
+        const matrixHtml = m ? `<div class="sol-matrix">${chip('(1)', m[0])}${chip('(2)', m[1])}${chip('联合', m[2])}<span class="sol-mans">→ 选 ${esc(q.ans)}</span></div>` : '';
         const norm = raw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
         const re = /(?:^|(?<=[\n。；;]))\s*(?=(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独(?:显然|都|均)?|联合(?:起来|考虑|后)?[：:,，\s]))|(?<=[\s，,:：>])(?=(?:<b>)?(?:条件\s*[（(][12][）)]|联合(?:起来|考虑|后)?[：:,，\s]))/g;
         const parts = norm.split(re).map(x => x.trim()).filter(Boolean);
@@ -2344,11 +2365,11 @@ function formatSol(subj, q, ax) {
         const preChunks = firstIdx > 0 ? parts.slice(0, firstIdx) : [];
         const steps = parts.filter(p => stepRe.test(p));
         if (steps.length >= 2) {
-          const diffHtml = (ax && !ax.ok && !ax.skip && COND_MEAN[ax.p] && COND_MEAN[q.ans])
-            ? `<div class="sol-cond-diff">你选了 <b>${esc(ax.p)}</b>（${COND_MEAN[ax.p]}），但正解是 <b>${esc(q.ans)}</b>（${COND_MEAN[q.ans]}）——对照下面每条条件，看哪一步判断反了。</div>`
+          const diffHtml = (ax && !ax.ok && !ax.skip && ax.p && COND_MEAN[ax.p] && COND_MEAN[q.ans])
+            ? `<div class="sol-cond-diff">${esc(condDiffMsg(ax.p, q.ans))}</div>`
             : '';
           const preHtml = preChunks.length
-            ? `<div class="sol-step is-goal"><span class="sol-tag">先看要证什么</span><div class="sol-body">${preChunks.join('<br>').replace(/\n/g, '<br>')}</div></div>`
+            ? `<div class="sol-step is-goal"><span class="sol-tag">先定靶心</span><div class="sol-body">${preChunks.join('<br>').replace(/\n/g, '<br>')}</div></div>`
             : '';
           const stepsHtml = steps.map((p, idx) => {
             const pt = plainText(p);
@@ -2360,26 +2381,32 @@ function formatSol(subj, q, ax) {
               .replace(/\n/g, '<br>');
             if (isSingle) body = p.replace(/^<b>|<\/b>/g, '').replace(/\n/g, '<br>');
             if (idx === steps.length - 1) {
-              body = body.replace(/(?:[。；;\s]|<br\s*\/?>)*(?:综上|故|因此|所以)?[^。；;\n<]{0,12}选\s*[A-E][。.！!]*\s*$/i, '').trim();
+              body = body.replace(/(?:[。；;，,\s]|<br\s*\/?>)*(?:综上[，,]?\s*)?(?:(?:故|因此|所以)[，,]?\s*)?(?:[A-E]\s*项)?(?:均?不?充分[，,]?\s*)?选\s*[A-E][。.！!]*\s*$/i, '').trim();
             }
+            body = safeProseHL(body, /(反例|取\s*[a-zA-Z0-9-]+|令\s*[a-zA-Z0-9-]+|显[然见]不[充成])/g, '<span class="sol-kv">$1</span>');
             const no = /不充分|不成立|推不出|反例/.test(pt);
             const ok = !no && /充分|恒成立/.test(pt);
             const badge = isJoin
-              ? (no ? '<span class="sol-badge is-no">✗ 联合仍不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 联合充分</span>' : '')
-              : (no ? '<span class="sol-badge is-no">✗ 单独不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 单独充分</span>' : '');
+              ? (no ? '<span class="sol-badge is-no">✗ 仍不够</span>' : ok ? '<span class="sol-badge is-ok">✓ 联合充分</span>' : '')
+              : (no ? '<span class="sol-badge is-no">✗ 不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 充分</span>' : '');
             return `<div class="sol-step"><span class="sol-tag">${tag}</span>${badge}<div class="sol-body">${body}</div></div>`;
           }).join('');
-          const endHtml = COND_MEAN[q.ans]
-            ? `<div class="sol-end">结论：选 ${esc(q.ans)}（${COND_MEAN[q.ans]}）</div>`
-            : '';
-          return diffHtml + vizHtml + preHtml + stepsHtml + endHtml + guessRev;
+          const tip = (!ax || !ax.ok) && q.sub ? SUB_TIPS[q.sub] : '';
+          const takeaway = tip ? `<div class="sol-takeaway"><b>同型记住</b>${esc(tip)}</div>` : '';
+          return diffHtml + matrixHtml + vizHtml + preHtml + stepsHtml + guessRev + takeaway;
         }
+        const tip0 = (!ax || !ax.ok) && q.sub ? SUB_TIPS[q.sub] : '';
+        const takeaway0 = tip0 ? `<div class="sol-takeaway"><b>同型记住</b>${esc(tip0)}</div>` : '';
+        return matrixHtml + vizHtml + `<div class="sol-line">${raw}</div>` + guessRev + takeaway0;
       }
       const lines = splitSafeSentences(raw);
-      let thinkHtml = '';
+      let ahaHtml = '';
       if (lines.length && /^(?:<b>)?思路(?:<\/b>)?\s*[：:]/.test(lines[0])) {
         const rest = lines.shift().replace(/^(?:<b>)?思路(?:<\/b>)?\s*[：:]\s*/, '');
-        if (rest) thinkHtml = `<div class="sol-think"><b>怎么想到这步</b>${rest}</div>`;
+        if (rest) ahaHtml = `<div class="sol-aha"><b>破题一眼</b>${rest}</div>`;
+      } else {
+        const autoAha = extractMathAha(q, raw);
+        if (autoAha) ahaHtml = autoAha;
       }
       let endHtml = '';
       if (lines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(lines[lines.length - 1]))) {
@@ -2388,21 +2415,25 @@ function formatSol(subj, q, ax) {
       const bodyHtml = lines.length >= 2
         ? `<ol class="sol-steps">${lines.map(x => `<li>${x}</li>`).join('')}</ol>`
         : (lines.length ? `<div class="sol-line">${lines.join('<br>')}</div>` : '');
-      return vizHtml + thinkHtml + bodyHtml + endHtml + guessRev;
+      const tip = (!ax || !ax.ok) && q.sub ? SUB_TIPS[q.sub] : '';
+      const takeaway = tip && (!ahaHtml || ahaHtml.indexOf(tip.slice(0, 8)) < 0)
+        ? `<div class="sol-takeaway"><b>同型记住</b>${esc(tip)}</div>`
+        : '';
+      return ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway;
     }
     if (subj === 'logic') {
-      const SYMS = [['→', '推'], ['¬', '非'], ['∨', '或'], ['∧', '且'], ['⇒', '得'], ['⇔', '等价'], ['□', '必'], ['◇', '可']];
+      const SYMS = [['¬', '非'], ['∨', '或'], ['∧', '且'], ['⇔', '等价'], ['□', '必'], ['◇', '可']];
       const usedSyms = SYMS.filter(([sym]) => raw.indexOf(sym) >= 0);
       const legendHtml = usedSyms.length
         ? `<div class="sol-legend">${usedSyms.map(([sym, lbl]) => `<span><b>${sym}</b>${lbl}</span>`).join('')}</div>`
         : '';
       const HEAD_MAP = {
-        '第 1 步 识别命题形式': '形式识别',
-        '第 2 步 套用母题方法': '逻辑推演',
+        '第 1 步 识别命题形式': '',
+        '第 2 步 套用母题方法': '',
         '解题关键': '破题关键',
-        '一步一步来': '推导链',
+        '一步一步来': '',
         '巧妙办法': '考场秒杀',
-        '思路': '思路'
+        '思路': ''
       };
       const TAG_RULES = [
         [/因果倒置/, '因果倒置'],
@@ -2434,14 +2465,13 @@ function formatSol(subj, q, ax) {
         }
         return '';
       };
-      const hlLogic = segStr => String(segStr || '').split(/(<[^>]+>)/).map(seg => {
-        if (!seg || seg[0] === '<') return seg;
-        return seg
-          .replace(/(?:由此)?(?:可得|推得|推出)[：:,，]?/g, '<span class="sol-op">⇒</span> ')
-          .replace(/矛盾/g, '<span class="sol-contra">⊥ 矛盾</span>')
-          .replace(/([→¬∨∧⇒⇔□◇↔∈])/g, '<span class="sol-op">$1</span>')
-          .replace(/(逆否|搭桥|拆桥|因果倒置|反证)/g, '<span class="sol-kv">$1</span>');
-      }).join('');
+      const hlLogic = segStr => safeProseHL(segStr,
+        /(?:由此)?(?:可得|推得|推出)[：:,，]?|矛盾|([→¬∨∧⇒⇔□◇↔∈])|(逆否|搭桥|拆桥|因果倒置|反证)/g,
+        (m, op, kv) => op ? `<span class="sol-op">${op}</span>`
+          : kv ? `<span class="sol-kv">${kv}</span>`
+          : m === '矛盾' ? '<span class="sol-contra">⊥ 矛盾</span>'
+          : '<span class="sol-op">⇒</span> '
+      );
 
       let rawRows = [];
       raw.split(/<br\s*\/?>|<\/div>|\r?\n/i).forEach(x => {
@@ -2458,12 +2488,11 @@ function formatSol(subj, q, ax) {
       const keptRows = [];
       rawRows.forEach(r => {
         const pt = plainText(r);
-        let mP, mC;
-        if (!prem && (mP = pt.match(/^(?:论据|前提|理由|证据)[：:]\s*(.+)$/))) {
+        if (!prem && /^(?:论据|前提|理由|证据)[：:]\s*.+$/.test(pt)) {
           prem = hlLogic(r.replace(/^(?:<[^>]+>\s*)*(?:论据|前提|理由|证据)[：:]\s*/, ''));
           return;
         }
-        if (!conc && (mC = pt.match(/^(?:论点|结论|专家的观点|观点)[：:]\s*(.+)$/))) {
+        if (!conc && /^(?:论点|结论|专家的观点|观点)[：:]\s*.+$/.test(pt)) {
           conc = hlLogic(r.replace(/^(?:<[^>]+>\s*)*(?:论点|结论|专家的观点|观点)[：:]\s*/, ''));
           return;
         }
@@ -2472,19 +2501,19 @@ function formatSol(subj, q, ax) {
 
       let chainHtml = '';
       if (prem && conc) {
-        const arrTxt = q.t === 'l-weak' ? '⚡ 目标：切断 P → C'
-          : q.t === 'l-sup' ? '⚡ 目标：补强 P → C'
-          : q.t === 'l-assm' ? '⚡ 目标：补齐 P → C 缺口'
-          : '推理链 P → C';
+        const arrTxt = q.t === 'l-weak' ? '⚡ 拆 P → C'
+          : q.t === 'l-sup' ? '⚡ 补 P → C'
+          : q.t === 'l-assm' ? '⚡ 搭桥 P → C'
+          : 'P → C';
         chainHtml = `<div class="sol-chain">
-          <div class="sol-node"><span class="sol-node-tag">P 前提</span><span>${prem}</span></div>
+          <div class="sol-node"><span class="sol-node-tag">前 P</span><span>${prem}</span></div>
           <div class="sol-arrow">${arrTxt}</div>
-          <div class="sol-node is-c"><span class="sol-node-tag">C 结论</span><span>${conc}</span></div>
+          <div class="sol-node is-c"><span class="sol-node-tag">结 C</span><span>${conc}</span></div>
         </div>`;
       }
 
       const blocks = [];
-      let exprBuf = [], optBuf = [], endLines = [];
+      let exprBuf = [], optBuf = [], endLines = [], hasKeyOpt = false;
       const flushExpr = () => {
         if (!exprBuf.length) return;
         blocks.push(`<div class="sol-expr-box">${exprBuf.splice(0).map(x => `<div class="sol-expr-line">${x}</div>`).join('')}</div>`);
@@ -2492,12 +2521,15 @@ function formatSol(subj, q, ax) {
       const flushOpts = () => {
         if (!optBuf.length) return;
         const list = optBuf.splice(0);
-        const keyRows = list.filter(o => o.isKey);
-        const otherRows = list.filter(o => !o.isKey);
-        keyRows.forEach(o => blocks.push(o.html));
+        const pickRows = list.filter(o => o.isPick && !o.isAns);
+        const ansRows = list.filter(o => o.isAns);
+        const otherRows = list.filter(o => !o.isAns && !o.isPick);
+        if (ansRows.length) hasKeyOpt = true;
+        pickRows.forEach(o => blocks.push(o.html));
+        ansRows.forEach(o => blocks.push(o.html));
         if (otherRows.length >= 2) {
           const sum = otherRows.map(o => o.code + (o.label ? ' ' + o.label : '')).join(' · ');
-          blocks.push(`<details class="sol-others"><summary>其余 ${otherRows.length} 项排除速览（${esc(sum)}）</summary><div class="sol-others-body">${otherRows.map(o => o.html).join('')}</div></details>`);
+          blocks.push(`<details class="sol-others"><summary>其余 ${otherRows.length} 项排除（${esc(sum)}）</summary><div class="sol-others-body">${otherRows.map(o => o.html).join('')}</div></details>`);
         } else {
           otherRows.forEach(o => blocks.push(o.html));
         }
@@ -2507,9 +2539,9 @@ function formatSol(subj, q, ax) {
         const r = hlLogic(rawRow);
         const pt = plainText(r);
         if (!pt) return;
-        if (pt.length <= 24 && HEAD_MAP[pt]) {
+        if (pt.length <= 24 && HEAD_MAP[pt] !== undefined) {
           flushExpr(); flushOpts();
-          blocks.push(`<div class="sol-sec-h">${esc(HEAD_MAP[pt])}</div>`);
+          if (HEAD_MAP[pt]) blocks.push(`<div class="sol-sec-h">${esc(HEAD_MAP[pt])}</div>`);
           return;
         }
         if (/^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(pt) && pt.length <= 28) {
@@ -2532,31 +2564,121 @@ function formatSol(subj, q, ax) {
           const label = logicTagOf(pt);
           const tagHtml = label ? `<span class="sol-opt-tag">${esc(label)}</span>` : '';
           const rowHtml = `<div class="sol-opt-row${isGrp ? ' is-grp' : ''}${isAns ? ' is-ans' : ''}${isPick ? ' is-pick' : ''}"><b>${code}</b><span>${tagHtml}${body}</span></div>`;
-          optBuf.push({ code: code, label: label, isKey: isAns || isPick, html: rowHtml });
+          optBuf.push({ code: code, label: label, isAns: isAns, isPick: isPick, html: rowHtml });
           return;
         }
         flushOpts();
         const isExpr = /[→¬∨∧⇒⇔□◇↔∈]/.test(plainText(rawRow)) || /^[①②③④⑤]/.test(pt) || /⇒|⊥ 矛盾/.test(pt);
-        if (isExpr) {
-          exprBuf.push(r);
-        } else {
-          flushExpr();
-          blocks.push(`<div class="sol-line">${r}</div>`);
-        }
+        if (isExpr) exprBuf.push(r);
+        else { flushExpr(); blocks.push(`<div class="sol-line">${r}</div>`); }
       });
       flushExpr();
       flushOpts();
-      if (endLines.length) blocks.push(`<div class="sol-end">${endLines.join(' ')}</div>`);
+      if (endLines.length && !hasKeyOpt) blocks.push(`<div class="sol-end">${endLines.join(' ')}</div>`);
       return legendHtml + chainHtml + blocks.join('') + guessRev;
     }
     if (subj === 'gk') {
-      const s = raw.replace(/【([^】]{2,10})】/g, '<span class="sol-kv">$1</span>');
-      const lines = s.split(/<br\s*\/?>|\r?\n/i).map(x => x.trim()).filter(Boolean);
-      let endHtml = '';
-      if (lines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(lines[lines.length - 1]))) {
-        endHtml = `<div class="sol-end">${lines.pop()}</div>`;
-      }
-      return lines.map(x => `<div class="sol-line">${x}</div>`).join('') + endHtml + guessRev;
+      const GK_TAG_RULES = [
+        [/当选|最贴切|最恰当|最符合|最准确|正确/, '当选'],
+        [/未提及|并未说明|没有提及/, '未提及'],
+        [/无中生有|未体现|未涉及/, '无中生有'],
+        [/偷换|偷换概念/, '偷换'],
+        [/因果倒置|强加因果|因果混乱/, '因果错误'],
+        [/绝对|过于绝对/, '绝对化'],
+        [/程度过重|过轻|语义过重/, '词义轻重'],
+        [/搭配/, '搭配不当'],
+        [/反了|相反|背道而驰/, '反向'],
+        [/无关|话题不一致/, '无关'],
+        [/不一致|不符|排除/, '排除']
+      ];
+      const gkTagOf = (txt, isAns) => {
+        for (let i = 0; i < GK_TAG_RULES.length; i++) {
+          if (GK_TAG_RULES[i][0].test(txt)) return GK_TAG_RULES[i][1];
+        }
+        return isAns ? '当选' : '';
+      };
+      const rawLines = [];
+      raw.split(/<br\s*\/?>|<\/div>|\r?\n/i).forEach(line => {
+        const t = line.replace(/^<div[^>]*>/i, '').trim();
+        if (!t) return;
+        const subs = t.split(/(?<=[。；;])\s*(?=(?:<[^>]+>\s*)*[（(]?[A-D](?:[、,，/][A-D])*\s*(?:项|[.、:：．]))/);
+        subs.forEach(s0 => { if (s0.trim()) rawLines.push(s0.trim()); });
+      });
+
+      const blocks = [], optBuf = [];
+      let endLine = '', ahaHtml = '', hasKeyOpt = false;
+      const flushOpts = () => {
+        if (!optBuf.length) return;
+        const list = optBuf.splice(0);
+        const pickRows = list.filter(o => o.isPick && !o.isAns);
+        const ansRows = list.filter(o => o.isAns);
+        const otherRows = list.filter(o => !o.isAns && !o.isPick);
+        if (ansRows.length) hasKeyOpt = true;
+        pickRows.forEach(o => blocks.push(o.html));
+        ansRows.forEach(o => blocks.push(o.html));
+        if (otherRows.length >= 2) {
+          const sum = otherRows.map(o => o.code + (o.label ? ' ' + o.label : '')).join(' · ');
+          blocks.push(`<details class="sol-others"><summary>其余 ${otherRows.length} 项排除（${esc(sum)}）</summary><div class="sol-others-body">${otherRows.map(o => o.html).join('')}</div></details>`);
+        } else {
+          otherRows.forEach(o => blocks.push(o.html));
+        }
+      };
+
+      const proseBuf = [];
+      const flushProse = () => {
+        if (!proseBuf.length) return;
+        const items = proseBuf.splice(0);
+        if (items.length === 1 && splitSafeSentences(items[0]).length >= 2) {
+          const ss = splitSafeSentences(items[0]);
+          blocks.push(`<ol class="sol-steps">${ss.map(s0 => `<li>${s0}</li>`).join('')}</ol>`);
+        } else if (items.length >= 2 && !optBuf.length && !blocks.some(b => b.indexOf('sol-opt-row') >= 0)) {
+          blocks.push(`<ol class="sol-steps">${items.map(s0 => `<li>${s0}</li>`).join('')}</ol>`);
+        } else {
+          items.forEach(s0 => blocks.push(`<div class="sol-line">${s0}</div>`));
+        }
+      };
+
+      rawLines.forEach((line, idx) => {
+        const pt = plainText(line);
+        if (!pt || /^【逐项比对】$/.test(pt)) return;
+        if (/^(?:故|因此|所以|综上|答案)?[\s，,：:]*选\s*[A-D][。.!！]*$/i.test(pt)) {
+          endLine = line;
+          return;
+        }
+        const mSingle = pt.match(/^[（(]?([A-D])\s*(?:项|[.、:：．])/);
+        const mGrp = !mSingle ? pt.match(/^([A-D](?:[、,，/][A-D])+)\s*项?[.、:：．]?/) : null;
+        if (mSingle || mGrp) {
+          flushProse();
+          const letters = mSingle ? [mSingle[1]] : mGrp[1].split(/[、,，/]/);
+          const isGrp = letters.length > 1;
+          const code = isGrp ? letters.join('/') : letters[0];
+          const isAns = letters.indexOf(q.ans) >= 0;
+          const isPick = !!(ax && !ax.ok && !ax.skip && letters.indexOf(ax.p) >= 0);
+          const body = line.replace(/^(?:<[^>]+>\s*)*[（(]?[A-D](?:[、,，/][A-D])*\s*(?:项|[.、:：．])?\s*[：:,，]?\s*/i, '');
+          const label = gkTagOf(pt, isAns);
+          const tagHtml = label ? `<span class="sol-opt-tag">${esc(label)}</span>` : '';
+          optBuf.push({
+            code, label, isAns, isPick,
+            html: `<div class="sol-opt-row${isGrp ? ' is-grp' : ''}${isAns ? ' is-ans' : ''}${isPick ? ' is-pick' : ''}"><b>${code}</b><span>${tagHtml}${body}</span></div>`
+          });
+          return;
+        }
+        flushOpts();
+        const tagged = line.replace(/【([^】]{2,12})】\s*/g, '<span class="sol-kv">$1</span>');
+        if (idx === 0 && !ahaHtml && /^(?:g-fill|g-read|g-log)$/.test(q.t) && pt.length <= 120) {
+          const cleanLead = line.replace(/^【[^】]{2,12}】\s*/, '').trim();
+          const mTag = pt.match(/^【([^】]{2,12})】/);
+          if (cleanLead) {
+            ahaHtml = `<div class="sol-aha"><b>${esc(mTag ? mTag[1] : '切入点')}</b>${cleanLead}</div>`;
+            return;
+          }
+        }
+        proseBuf.push(tagged);
+      });
+      flushProse();
+      flushOpts();
+      if (endLine && !hasKeyOpt) blocks.push(`<div class="sol-end">${endLine}</div>`);
+      return ahaHtml + blocks.join('') + guessRev;
     }
   } catch (e) { /* 解析容错:原样兜底 */ }
   return raw;
@@ -2623,41 +2745,23 @@ function viewSession() {
       if (!revealOf(x)) return '';
       const ks = (!ax.ok && !ax.skip) ? kindState(cur.subj, x) : null;
       const stdSec = secOf(cur.subj, qx.t);
-      let vSub = '';
-      if (!ax.skip) {
-        if (S.extreme) {
-          if (ax.ok) {
-            if (ax.t <= stdSec * 0.65) vSub = `✓ 够狠 · 比考场标准省下 ${Math.max(1, Math.round(stdSec - ax.t))} 秒`;
-            else if (ax.t > stdSec * 1.25) vSub = `超时即净亏下一题 · 实战请立刻止损`;
-            else if (ax.prevSlow && ax.t <= stdSec) vSub = `✓ 提速达标 · 快了 ${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))} 秒`;
-          } else {
-            vSub = `✗ 这分丢得冤 · 看下方铁律，下一题同型例题立刻补刀`;
-          }
-        } else if (ax.ok) {
-          if (ax.prevSlow && ax.t <= stdSec) vSub = `提速达标！比上次快了 ${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))} 秒，已移出超时列表`;
-          else if (ax.prevW > 0) vSub = `拿下老错题（曾错 ${ax.prevW} 次），这道母型正在变稳`;
-          else if (ax.t <= stdSec * 0.5) vSub = `秒杀节奏 · 比考场标准省下 ${Math.round(stdSec - ax.t)} 秒`;
-          else if ((ax.combo || 0) >= 3) vSub = `${ax.combo} 连击 · 手感在线，引擎已悄悄调高一点含金量`;
-          else if (ax.t > stdSec * 1.25) vSub = `思路全对，但超时 ${Math.round(ax.t - stdSec)} 秒 · 已记入「超时提速」，考场记得用特值/排除法`;
-        } else {
-          if (ax.t < stdSec * 0.35) vSub = `选得太快了（${Math.round(ax.t)}s），很像看漏字手滑？点右上胶囊可秒切「手滑失误」`;
-          else if (ax.t > stdSec * 1.5) vSub = `这道题磨了 ${mmss(ax.t)}，属于真卡点 —— 下一题已为你备好同型模拟例题拆解`;
-          else vSub = `已定位到「${qx.sub || '该母型'}」漏洞，看看下方同源例题与破题铁律，顺手再练 1 题锁死`;
-        }
-      }
-      const wrongNote = (!ax.ok && !ax.skip && ax.p && (cur.subj === 'logic' || cur.subj === 'gk'))
+      const solHtml = formatSol(cur.subj, qx, ax);
+      const wrongNote = (!ax.ok && !ax.skip && ax.p && (cur.subj === 'logic' || cur.subj === 'gk') && !/sol-opt-row[^"]*is-pick/.test(solHtml))
         ? extractWrongOptNote(qx.sol, ax.p)
         : '';
+      const fastBadge = (ax.ok && ax.prevSlow && ax.t <= stdSec)
+        ? `<span class="score-up">提速 -${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))}s</span>`
+        : (ax.ok && ax.prevW > 0) ? '<span class="score-up">攻克旧错</span>' : '';
       return `<div class="verdict ${ax.ok ? 'ok' : ax.skip ? 'skip' : 'bad'}">
-        <b>${ax.ok ? '✓ 正确' : ax.skip ? '未答 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
+        <b>${ax.ok ? '✓ 正确' : ax.peek ? '拆解 · 答案 ' + qx.ans : ax.skip ? '未答 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
         ${ax.ok && (ax.dEst || 0) >= 0.05 ? `<span class="score-up">+${fmt(ax.dEst, 2)} 分</span>` : ''}
-        <span class="mono${ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>
-        ${qx.skip ? '<em>考场可战略放弃</em>' : ''}
+        ${fastBadge}
+        ${ax.peek ? '' : `<span class="mono${!ax.skip && ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${!ax.skip && ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>`}
+        ${qx.skip ? '<em>可战略放弃</em>' : ''}
         ${ks ? `<span class="kind-pill ${ks.slip ? 'slip' : 'gap'}" data-kind="${x}" title="点击切换「手滑失误(3天复查)」与「知识漏洞(进错题本并推同型例题)」">${esc(ks.label)}</span>` : ''}
       </div>
-      ${vSub ? `<div class="verdict-sub">${esc(vSub)}</div>` : ''}
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
-      <div class="sol">${formatSol(cur.subj, qx, ax)}</div>
+      <div class="sol">${solHtml}</div>
       ${renderCasePanel(d, cur.subj, qx)}`;
     };
 
@@ -2693,6 +2797,7 @@ function viewSession() {
     </article>
     <footer class="qfoot">
       <button class="ghost" id="prev" ${ps ? '' : 'disabled'}>‹</button>
+      ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="peekSol">看拆解</button>' : ''}
       ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
       <button class="go sm" id="next">${nextLabel(cur)}</button>
     </footer>`);
@@ -2879,6 +2984,14 @@ function viewSession() {
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => { clearDsTimers(); answer(b.dataset.p, b.dataset.id); });
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { clearDsTimers(); cur.i = +b.dataset.go; cur.qt = 0; save(); viewSession(); });
     $('#prev').onclick = () => { clearDsTimers(); cur.i = pageRange(cur, d, ps - 1)[0]; cur.qt = 0; save(); viewSession(); };
+    const pkBtn = $('#peekSol');
+    if (pkBtn) pkBtn.onclick = () => {
+      clearDsTimers();
+      const secs = (Date.now() - (cur.qt || Date.now())) / 1000;
+      pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: secs, skip: 1, peek: 1 }; });
+      cur.qt = 0;
+      save(); viewSession();
+    };
     $('#next').onclick = () => { clearDsTimers(); next(); };
     $('#quit').onclick = ev => { ev.preventDefault(); clearDsTimers(); leaveSession(cur.mode === 'review' || cur.mode === 'one'); };
     const sub = $('#sub');
@@ -2989,14 +3102,21 @@ function next() {
 }
 function finish() {
   const cur = S.cur;
+  const okN = cur.ids.filter(id => (cur.ans[id] || {}).ok).length;
   const sum = {
     subj: cur.subj, mode: cur.mode, title: cur.title, ids: cur.ids, ans: cur.ans,
     est0: cur.est0, est1: est(cur.subj), lv0: cur.lv0, m0: cur.m0 || {}, m1: masterySnap(cur.subj),
-    best: cur.best, boss: cur.boss, pid: cur.pid, at: Date.now(), dur: (Date.now() - cur.t0) / 1000
+    best: cur.best, boss: cur.boss, pid: cur.pid, exKey: cur.exKey, exSub: cur.exSub,
+    at: Date.now(), dur: (Date.now() - cur.t0) / 1000
   };
+  if (sum.exKey && okN >= Math.min(2, cur.ids.length)) {
+    S.exDone = S.exDone || {};
+    S.exDone[sum.exKey] = Date.now();
+    sum.exPassed = true;
+  }
   S.hist.unshift({
     subj: sum.subj, title: sum.title, n: cur.ids.length,
-    ok: cur.ids.filter(id => (cur.ans[id] || {}).ok).length,
+    ok: okN,
     d0: sum.est0, d1: sum.est1, at: sum.at, mode: cur.mode
   });
   S.hist = S.hist.slice(0, 200);
@@ -3062,33 +3182,16 @@ function viewSum() {
     });
 
     const dsDiag = (s.subj === 'math' && wrongs.some(wid => (d.byId[wid] || {}).kind === 'cond')) ? dsDiagnosis() : '';
-    const slowN = Object.values(byT).reduce((acc, g) => acc + g.slowN, 0);
-    let coachSummary = '';
-    if (answered.length) {
-      if (!wrongs.length && !slowN) {
-        coachSummary = `全对且节奏极佳（均时 ${avgSec}s）！这几类母型已在射程内，下组引擎会自动拔高一点难度。`;
-      } else if (!wrongs.length) {
-        coachSummary = `思路全部在线，但有 ${slowN} 题超时 —— 你不是不会，只是考场还没切到特值/画图秒杀节奏。`;
-      } else {
-        const gapCnt = {};
-        wrongs.forEach(wid => {
-          const wq = d.byId[wid];
-          if (!wq) return;
-          const nm = wq.sub || topicName(s.subj, wq.t).split(' · ')[0];
-          gapCnt[nm] = (gapCnt[nm] || 0) + 1;
-        });
-        const topGapName = Object.keys(gapCnt).sort((a, b) => gapCnt[b] - gapCnt[a])[0] || '重点母型';
-        coachSummary = `本组卡点集中在「${topGapName}」（${wrongs.length} 题失分）；趁记忆滚烫，点下方「调用同型例题加练」把这招彻底锁死。`;
-      }
-    }
+    const peekN = s.ids.filter(id => (s.ans[id] || {}).peek).length;
+    const skipN = s.ids.filter(id => (s.ans[id] || {}).skip && !(s.ans[id] || {}).peek).length;
 
     html(`<section class="home">
       <div class="big">${s.mode === 'paper' ? `<span class="num">${ok * pts}</span><span class="of">/ ${n * pts}</span>`
         : scouting ? `<span class="num">${ok}</span><span class="of">/ ${n}</span>`
         : `<span class="num">${fmt(s.est1)}</span><span class="of">${Math.abs(delta) >= 0.05 ? (delta > 0 ? '+' : '') + fmt(delta) : ''}</span>`}</div>
-      <div class="cap">${s.mode === 'paper' ? '得分 · 对 ' + ok + '/' + n : '对 ' + ok + '/' + n} · 均时 ${avgSec}s${s.ids.some(id => (s.ans[id] || {}).skip) ? ' · 未答 ' + s.ids.filter(id => (s.ans[id] || {}).skip).length : ''}</div>
+      <div class="cap">${s.mode === 'paper' ? '得分 · 对 ' + ok + '/' + n : '对 ' + ok + '/' + n} · 均时 ${avgSec}s${peekN ? ' · 看拆解 ' + peekN : ''}${skipN ? ' · 未答 ' + skipN : ''}</div>
       <div class="sum-wrap">
-        ${coachSummary ? `<div class="coach-sum">${esc(coachSummary)}</div>` : ''}
+        ${s.exPassed ? `<div class="ex-pass-badge">✓ 已通关「${esc(s.exSub)}」</div>` : ''}
         <div class="sum-qstrip">${s.ids.map((id, k) => {
           const a = s.ans[id] || {}, q = d.byId[id];
           const slow = a.ok && q && a.t > secOf(s.subj, q.t) * 1.25;
@@ -3099,7 +3202,7 @@ function viewSum() {
         ${(() => {
           const g0 = Object.values(byT).find(g => g.gapSubs.length);
           const tip0 = g0 ? subTip(s.subj, g0.tid, g0.gapSubs[0]) : '';
-          return tip0 ? `<div class="sum-note">💡 <b>${esc(g0.gapSubs[0])}破题铁律</b>：${esc(tip0)}</div>` : '';
+          return tip0 ? `<div class="sum-note">💡 <b>${esc(g0.gapSubs[0])}破题口诀</b>：${esc(tip0)}</div>` : '';
         })()}
       </div>
       <button class="go" id="again">${s.mode === 'paper' ? '返回套卷' : s.mode === 'warm3' ? '手感正热 · 顺手再来 5 题' : '继续下一组'}</button>
@@ -3175,7 +3278,7 @@ function viewBank() {
 
       box.innerHTML = `<div class="radar-grid">
         <div class="radar-card">
-          <div class="radar-h"><b>🎯 最短时间拿高分 · 优先攻克处方</b><span>按「分值×提分效率」实时计算</span></div>
+          <div class="radar-h"><b>🎯 优先提分处方</b><span>按分值 × 提分空间</span></div>
           ${roiTop.map((t, idx) => {
             const L = d.laws[t.id] || { realN: 0, mockN: 0 };
             const topSub = Object.values(L.subs || {}).sort((a, b) => b.realN - a.realN)[0];
@@ -3217,10 +3320,9 @@ function viewBank() {
               return `<div class="opt-col"><b>${L}</b><span>${pct}%</span><small>${desc}</small></div>`;
             }).join('')}
           </div>
-          <div class="tm-sub" style="margin-top:8px;color:var(--soft)">
-            ${subj === 'math' ? '规律总结：条充题 C（联合充分）与 D（各自充分）合计占 ' + Math.round(((condAns.C || 0) + (condAns.D || 0)) / distDenom * 100) + '%；遇到两条件结构对称优先验 D，参数互补（如一给斜率一给截距）优先验 C。'
-              : '规律总结：历年真题选项整体均衡，考场遇到卡壳题优先结合二级母型排除干扰项。'}
-          </div>
+          ${subj === 'math' ? `<div class="tm-sub" style="margin-top:8px;color:var(--soft)">
+            条充题 C（联合充分）+ D（各自充分）共占 ${Math.round(((condAns.C || 0) + (condAns.D || 0)) / distDenom * 100)}%；对称优先验 D，参数互补优先验 C。
+          </div>` : ''}
         </div>
 
         <div class="radar-card">
@@ -3781,372 +3883,277 @@ document.addEventListener('visibilitychange', function () {
   save();
 });
 
-/* ───────────── 极限模式 · 4 小时冷酷破局 (math / logic / gk) ───────────── */
-const EXTREME_TRUTH = {
-  math: '80% 的分数来自约 18 个核心母题。你不是不会算，是在不该算的地方浪费生命。列方程硬算是下策，特值、代入、画图、边界验伪才是考场。',
-  logic: '管综逻辑不是语文阅读，是符号翻译与排坑游戏。读题别代入日常常识，把条件翻成箭头，把选项按漏洞模板逐个判死刑。',
-  gk: '135 题 120 分钟，想全做完必挂。锁死资料分析、判断推理、言语三块高产粮仓，数量关系只捡 3 道送分母题，其余果断跳过。',
-  wr: '12 套真题 68 个论效得分点里，56 个集中在「误用条件 / 偷换概念 / 以偏概全 / 强加因果 / 绝对化」5 类漏洞；12 道论说文标题全是「核心概念 + 价值/做法」。论效 26 分钟、论说 35 分钟，靠的是讲义原版结构，不是临场憋文采。'
-};
-const EXTREME4 = {
-  math: [
-    {
-      title: '应用题抢分术',
-      pts: '约 24 分 · 占比最高',
-      rule: '应用题绝不设过多未知数硬列，能设 100 就别设 x。',
-      moves: [
-        '<b>利润浓度</b>：无绝对量时直接设成本/溶液为 100；浓度混合用十字交叉法 10 秒出比。',
-        '<b>工程合作</b>：设总量为各单独时间的最小公倍数，效率全部变整数。',
-        '<b>行程相遇</b>：画线段图标出折返点，环形跑道看路程和差为圈长整数倍。',
-        '<b>不定方程</b>：先看奇偶性、尾数与整除因子，直接代选项比硬解快 3 倍。'
-      ],
-      tids: ['m-ratio', 'm-work', 'm-move', 'm-avg', 'm-eqapp']
-    },
-    {
-      title: '代数与数列稳拿术',
-      pts: '约 18 分 · 稳拿底盘',
-      rule: '代数变形考的不是展开计算，是结构对称、特值与数列性质。',
-      moves: [
-        '<b>绝对值</b>：去绝对值先判正负号；|x-a|+|x-b| 最小值直接取两零点距离。',
-        '<b>韦达与根</b>：两根分布画二次函数开口与对称轴，结合 Δ≥0 与端点函数值。',
-        '<b>均值不等式</b>：一正二定三相等，积定求和最小、和定求积最大，警惕等号能否取到。',
-        '<b>等差等比</b>：等差前 n 项和最值看正负分界项；等比公比必先验证 q=1 的陷阱。'
-      ],
-      tids: ['m-real', 'm-alg', 'm-ineq', 'm-seq']
-    },
-    {
-      title: '几何与排列概率秒杀术',
-      pts: '约 21 分 · 拉分关键',
-      rule: '平面几何靠割补相似，解析几何靠点线距，排列组合靠「先选后排」。',
-      moves: [
-        '<b>平面阴影</b>：不规则阴影一律割补成扇形减三角形，高相同三角形面积比等于底边比。',
-        '<b>直线与圆</b>：相切与弦长一律用圆心到直线距离 d 与半径 r 比大小，忌联立硬算 Δ。',
-        '<b>排列组合</b>：相邻捆绑、不相邻插空、相同元素分堆用隔板法，不同元素均分记得消序。',
-        '<b>概率题</b>：至多/至少优先算对立面 1 - P(反)；独立事件比赛注意是否提前结束。'
-      ],
-      tids: ['m-plane', 'm-ana', 'm-solid', 'm-comb', 'm-prob', 'm-stat']
-    },
-    {
-      title: '条件充分性绝杀与止损',
-      pts: '30 分命门 · 10 题决胜',
-      rule: '条充题错 1 题就是 3 分。不单独验真、不找反例，必死在 C 与 E。',
-      moves: [
-        '<b>独立验真</b>：死守先验 (1)、再验 (2)，都充分选 D，都不充分才看联合。',
-        '<b>反例四件套</b>：代数式验伪强制代 0、负数、分数、相等值，一个反例即判不充分。',
-        '<b>等价改写</b>：先化简题干结论再验证，条件比结论范围更小（子集）才充分。',
-        '<b>考场止损</b>：单题超过 150 秒无思路立即标记猜 C/D 并跳过，保住后面大题。'
-      ],
-      tids: ['m-ratio', 'm-real', 'm-ineq', 'm-plane', 'm-ana', 'm-comb'],
-      condOnly: true
-    }
-  ],
-  logic: [
-    {
-      title: '形式逻辑 100% 拿分公式',
-      pts: '约 14 分 · 零失误底线',
-      rule: '一字不差翻成符号，不带任何主观语感，形式逻辑必须全对。',
-      moves: [
-        '<b>箭头翻译</b>：「如果A就B」= A→B；「只有A才B」「除非A否则不B」= B→A。',
-        '<b>等价与矛盾</b>：A→B 的逆否 ¬B→¬A 永远同真；矛盾唯一是 A∧¬B。',
-        '<b>德摩根律</b>：¬(A∧B)=¬A∨¬B；¬(A∨B)=¬A∧¬B；「有的」与「所有」互换变否定。',
-        '<b>真假话</b>：先找矛盾（必一真一假），再看其余全真全假，秒杀真假话。'
-      ],
-      tids: ['l-cond', 'l-truth']
-    },
-    {
-      title: '分析推理秒解术',
-      pts: '约 20 分 · 提速核心',
-      rule: '读完规则先找「出现次数最多」与「确定唯一」的元素切入，别从头盲试。',
-      moves: [
-        '<b>选项代入</b>：选项给出完整排布时，直接拿确定条件逐条排除选项最快。',
-        '<b>最大信息</b>：优先把重复出现 2 次以上的条件串成链，画出简单占位格。',
-        '<b>二选一分支</b>：遇到「要么A要么B」分两支推，推出矛盾的分支立刻剪枝。',
-        '<b>一拖五止损</b>：材料题前 2 问必拿，最后一问若要穷举超 2 分钟直接战略放弃。'
-      ],
-      tids: ['l-order', 'l-match', 'l-num']
-    },
-    {
-      title: '论证削弱与加强铁律',
-      pts: '约 18 分 · 高频主战场',
-      rule: '先划出最后一句话「论点」与「论据」，无关话题选项直接一刀砍掉。',
-      moves: [
-        '<b>强削弱排序</b>：因果倒置 ＞ 拆桥（有A无B） ＞ 另有他因 ＞ 举反例。',
-        '<b>强加强排序</b>：搭桥（建立论据与论点概念联系） ＞ 排除他因 ＞ 对照补强。',
-        '<b>实验样本坑</b>：看清对比基数（分子/分母），只有比例没有基数不能推数量。',
-        '<b>排干扰项</b>：偷换概念、诉诸权威、主观应当（「应该…」）一律非最佳。'
-      ],
-      tids: ['l-weak', 'l-sup']
-    },
-    {
-      title: '假设、解释与评价收口',
-      pts: '约 8 分 · 精准补全',
-      rule: '假设题用「否定代入法」，解释题必须同时说通矛盾双方。',
-      moves: [
-        '<b>否定代入</b>：把选项取反代入题干，若原结论直接崩溃，就是必要前提。',
-        '<b>搭桥速判</b>：前提出现 A、结论跳到 B，正确假设必同时包含 A 与 B。',
-        '<b>解释矛盾</b>：不能只否定题干任何一方事实，必须引入第三因素桥接反差。',
-        '<b>结构相似</b>：剥离具体名词，只比对推理形式与量词（「所有/有的/可能」）。'
-      ],
-      tids: ['l-assm', 'l-expl', 'l-struct', 'l-infer']
-    }
-  ],
-  gk: [
-    {
-      title: '资料分析速算绝技',
-      pts: '20 题 · 正确率要冲 90%',
-      rule: '先看问题与年份，再回材料定位；截位直除留三位，绝不精算到底。',
-      moves: [
-        '<b>截位直除</b>：选项差距＞10% 截两位，＜10% 截三位，先看量级再算首位。',
-        '<b>增长率比较</b>：比较现期/基期大小，或用「分子增长快于分母则比重上升」。',
-        '<b>百化分速算</b>：熟记 1/6≈16.7%、1/7≈14.3%、1/8=12.5%、1/9≈11.1% 秒算增长量。',
-        '<b>综合分析</b>：从 D/C 选项倒着验证，优先看无需复杂计算的直接读数项。'
-      ],
-      tids: ['g-data']
-    },
-    {
-      title: '判断推理四模块扫雷',
-      pts: '40 题 · 稳拿节奏',
-      rule: '图形 45 秒看不出规律直接跳，类比看二级逻辑关系，逻辑严守翻译。',
-      moves: [
-        '<b>图形推理</b>：元素相同看位置，相似看叠加，杂乱看「点线面角素」与对称轴数量方向。',
-        '<b>定义判断</b>：圈出「主体、客体、条件、方式、目的」，一处不符即排除。',
-        '<b>类比推理</b>：先判并列/包含/交叉/对应，再看词性、感情色彩与主动被动。',
-        '<b>逻辑判断</b>：翻译推理严格逆否；论证削弱加强先锁论点，砍掉无关项。'
-      ],
-      tids: ['g-fig', 'g-def', 'g-ana', 'g-log']
-    },
-    {
-      title: '言语理解主旨与填空',
-      pts: '40 题 · 语境优先',
-      rule: '片段阅读找转折后、因果后与对策句；逻辑填空看搭配与感情倾向。',
-      moves: [
-        '<b>主旨概括</b>：关注「但是/然而/因此/所以/必须」后的核心句，并列结构需全面概括。',
-        '<b>意图判断</b>：提问题选合理对策，纯客观陈述不脑补过度引申。',
-        '<b>逻辑填空</b>：先看对应提示词（反义/近义/解释），再排固定搭配与词义轻重。',
-        '<b>语句排序</b>：先定首句（背景/下定义，非指代词）再捆绑关联词与话题衔接。'
-      ],
-      tids: ['g-fill', 'g-read', 'g-sent']
-    },
-    {
-      title: '数量止损与常识政治',
-      pts: '35 题 · 舍得才有高分',
-      rule: '常识政治 25 秒一题不纠结；数量只拿代入/工程/容斥送分题，其余统一蒙高概率项。',
-      moves: [
-        '<b>数量三必拿</b>：工程赋值、容斥公式、和差倍比/代入排除，8 分钟拿稳 3–4 题。',
-        '<b>考场止损线</b>：几何复杂/多步排列超过 90 秒无眉目立即跳过，留时间给资料分析。',
-        '<b>政治理论</b>：紧扣重要会议高频新提法与关键词，排除绝对化、反常识表述。',
-        '<b>常识判断</b>：第一直觉选定即走，绝不浪费宝贵时间反复推敲。'
-      ],
-      tids: ['g-math', 'g-cs', 'g-pol']
-    }
-  ],
-  wr: [
-    {
-      title: '论证有效性分析 · 5 大高频漏洞与否定式质疑',
-      pts: '30 分 · 26 分钟（8 分找点 + 18 分成文）',
-      rule: '12 套真题 68 个得分点，5 类漏洞占 56 个。找 4 个最硬的漏洞，用否定式质疑模板一段一段打穿。',
-      moves: [
-        '<b>5 大高频漏洞（56/68）</b>：误用条件关系（17 点·10/12 套）、偷换概念（13 点·8/12 套）、以偏概全、强加因果、绝对化。',
-        '<b>否定式万能句式</b>：「首先，……就能……了吗？未必。试想如果……，那么即便……，也很可能……。可见该论证很难必然成立。」',
-        '<b>8 分钟找点顺序</b>：先圈「所以/由此可见」最终结论，再逐段圈「就/一定/只有/因为/都」，同类型漏洞最多写 2 个。',
-        '<b>18 分钟成文红线</b>：总起 → 首先/其次/再次/最后 → 综上，每点两句（引推论 + 试想反例），全篇卡在 600 字。'
-      ],
-      href: '#/writing/doc/guide-lz',
-      cta: '⚡ 论效方法讲义',
-      href2: '#/writing/read/lz2026g',
-      cta2: '✎ 2026 真题找漏洞'
-    },
-    {
-      title: '论证有效性分析 · 近六年规律 + 真题限时拆解',
-      pts: '12 套真题规律 · 闭卷找点核对',
-      rule: '先看词触发，再进真题闭卷圈 4 个漏洞，对照标准谬误点查漏补缺，比干背模板快 3 倍。',
-      moves: [
-        '<b>条件词触发</b>：看到「就 / 一定 / 只有…才 / 不…就不」→ 优先打「误用条件关系」。',
-        '<b>概念与样本触发</b>：同词前后异义 →「偷换概念」；「有的/一些/个别 → 所有/普遍」→「以偏概全」。',
-        '<b>因果触发</b>：看到「因为 / 导致 / 归因于」→ 打「强加因果 / 另有他因 / 因果倒置」。',
-        '<b>闭卷实操法</b>：打开真题先开 26 分钟计时器，自己写出 4 个漏洞再点「看解析与范文」逐条比对。'
-      ],
-      href: '#/writing/doc/pattern',
-      cta: '⚡ 近六年规律与押题',
-      href2: '#/writing/read/lz2025g',
-      cta2: '✎ 2025 真题实战'
-    },
-    {
-      title: '论说文 · 审题四步 + 四种说理段',
-      pts: '35 分 · 35 分钟（4 分审题 + 6 分提纲 + 25 分成文）',
-      rule: '12 道真题标题全是「核心概念 + 价值/做法」。先按讲义四步把题审准，再套四种现成说理段。',
-      moves: [
-        '<b>审题四步</b>：① 圈关键词、判关系（因果/对比/类比/权衡）与价值倾向 → ② 定维度（个人/企业/社会）→ ③ 拟「核心概念+价值/做法」标题 → ④ 选结构。',
-        '<b>选结构铁律</b>：单一概念用「问题—分析—对策 / 是什么—为什么—怎么做」；两个概念直接写关系型。',
-        '<b>四种说理段</b>：析原因（为什么产生）、论道理（为何支持/反对）、指困难（现实障碍）、给措施（怎么做）。',
-        '<b>35 分钟时间线</b>：4 分钟审题定标题 + 6 分钟列每段首句提纲 + 25 分钟落笔 700 字，绝不边写边想。'
-      ],
-      href: '#/writing/doc/guide-ls',
-      cta: '⚡ 论说文方法讲义',
-      href2: '#/writing/read/ls2026g',
-      cta2: '✎ 2026 真题审题'
-    },
-    {
-      title: '考前一页纸 + 60 分钟全真模拟合练',
-      pts: '65 分 · 26 min 论效 + 35 min 论说',
-      rule: '考前一页纸左边「什么时候想到」、右边「怎么写」，扫完直接拿模拟卷按真实考场时间合练。',
-      moves: [
-        '<b>考前一页纸速扫</b>：只背触发词与每类漏洞的 2 句标准表述，上考场见到关键词条件反射下笔。',
-        '<b>两篇串联节奏</b>：先花 26 分钟收掉论证有效性分析，再花 35 分钟写完论说文，最后 3 分钟检查标题与错字。',
-        '<b>草稿对照复盘</b>：每次练完把漏找的漏洞类型与跑偏点留在下方笔记里，3 篇之后套路完全固化。',
-        '<b>真题模拟通刷</b>：优先练 2026/2025 管综真题，再用模拟一至三套按考场计时检验速度。'
-      ],
-      href: '#/writing/doc/cheat',
-      cta: '⚡ 考前一页纸',
-      href2: '#/writing/read/lzm1',
-      cta2: '✎ 模拟一全真练'
-    }
-  ]
-};
+/* ───────────── 速通 · 数据驱动高频母题精拆 + 同型 3 题验收 ───────────── */
+const EXTREME4_WR = [
+  {
+    title: '论证有效性分析 · 5 大高频漏洞与否定式质疑',
+    pts: '30 分 · 26 分钟（8 分找点 + 18 分成文）',
+    rule: '12 套真题 68 个得分点，5 类漏洞占 56 个。找 4 个最硬的漏洞，用否定式质疑模板一段一段打穿。',
+    moves: [
+      '<b>5 大高频漏洞（56/68）</b>：误用条件关系（17 点·10/12 套）、偷换概念（13 点·8/12 套）、以偏概全、强加因果、绝对化。',
+      '<b>否定式万能句式</b>：「首先，……就能……了吗？未必。试想如果……，那么即便……，也很可能……。可见该论证很难必然成立。」',
+      '<b>8 分钟找点顺序</b>：先圈「所以/由此可见」最终结论，再逐段圈「就/一定/只有/因为/都」，同类型漏洞最多写 2 个。',
+      '<b>18 分钟成文红线</b>：总起 → 首先/其次/再次/最后 → 综上，每点两句（引推论 + 试想反例），全篇卡在 600 字。'
+    ],
+    href: '#/writing/doc/guide-lz', cta: '⚡ 论效方法讲义',
+    href2: '#/writing/read/lz2026g', cta2: '✎ 2026 真题找漏洞'
+  },
+  {
+    title: '论证有效性分析 · 近六年规律 + 真题限时拆解',
+    pts: '12 套真题规律 · 闭卷找点核对',
+    rule: '先看词触发，再进真题闭卷圈 4 个漏洞，对照标准谬误点查漏补缺，比干背模板快 3 倍。',
+    moves: [
+      '<b>条件词触发</b>：看到「就 / 一定 / 只有…才 / 不…就不」→ 优先打「误用条件关系」。',
+      '<b>概念与样本触发</b>：同词前后异义 →「偷换概念」；「有的/一些/个别 → 所有/普遍」→「以偏概全」。',
+      '<b>因果触发</b>：看到「因为 / 导致 / 归因于」→ 打「强加因果 / 另有他因 / 因果倒置」。',
+      '<b>闭卷实操法</b>：打开真题先开 26 分钟计时器，自己写出 4 个漏洞再点「看解析与范文」逐条比对。'
+    ],
+    href: '#/writing/doc/pattern', cta: '⚡ 近六年规律与押题',
+    href2: '#/writing/read/lz2025g', cta2: '✎ 2025 真题实战'
+  },
+  {
+    title: '论说文 · 审题四步 + 四种说理段',
+    pts: '35 分 · 35 分钟（4 分审题 + 6 分提纲 + 25 分成文）',
+    rule: '12 道真题标题全是「核心概念 + 价值/做法」。先按讲义四步把题审准，再套四种现成说理段。',
+    moves: [
+      '<b>审题四步</b>：① 圈关键词、判关系（因果/对比/类比/权衡）与价值倾向 → ② 定维度（个人/企业/社会）→ ③ 拟「核心概念+价值/做法」标题 → ④ 选结构。',
+      '<b>选结构铁律</b>：单一概念用「问题—分析—对策 / 是什么—为什么—怎么做」；两个概念直接写关系型。',
+      '<b>四种说理段</b>：析原因（为什么产生）、论道理（为何支持/反对）、指困难（现实障碍）、给措施（怎么做）。',
+      '<b>35 分钟时间线</b>：4 分钟审题定标题 + 6 分钟列每段首句提纲 + 25 分钟落笔 700 字，绝不边写边想。'
+    ],
+    href: '#/writing/doc/guide-ls', cta: '⚡ 论说文方法讲义',
+    href2: '#/writing/read/ls2026g', cta2: '✎ 2026 真题审题'
+  },
+  {
+    title: '考前一页纸 + 60 分钟全真模拟合练',
+    pts: '65 分 · 26 min 论效 + 35 min 论说',
+    rule: '考前一页纸左边「什么时候想到」、右边「怎么写」，扫完直接拿模拟卷按真实考场时间合练。',
+    moves: [
+      '<b>考前一页纸速扫</b>：只背触发词与每类漏洞的 2 句标准表述，上考场见到关键词条件反射下笔。',
+      '<b>两篇串联节奏</b>：先花 26 分钟收掉论证有效性分析，再花 35 分钟写完论说文，最后 3 分钟检查标题与错字。',
+      '<b>草稿对照复盘</b>：每次练完把漏找的漏洞类型与跑偏点留在下方笔记里，3 篇之后套路完全固化。',
+      '<b>真题模拟通刷</b>：优先练 2026/2025 管综真题，再用模拟一至三套按考场计时检验速度。'
+    ],
+    href: '#/writing/doc/cheat', cta: '⚡ 考前一页纸',
+    href2: '#/writing/read/lzm1', cta2: '✎ 模拟一全真练'
+  }
+];
 
 let exTimerH = null;
 const exTimers = {};
 const exFocus = {};
-function hourMastery(subj, m) {
-  if (subj === 'wr') {
-    const wr = load('gzb.wr.v1', {});
-    return '已读 ' + Object.keys(wr.read || {}).length + '/30 篇';
-  }
-  const tids = m.tids || [];
-  let sum = 0, tested = 0;
-  tids.forEach(tid => {
-    if (stage(subj, tid).k > 0) { sum += mastery(subj, tid); tested++; }
-  });
-  return tested ? ('掌握 ' + Math.round(sum / tested * 100) + '%') : '待摸底';
+function pickSampleQ(d, subj, tid, subName) {
+  const pool = d.qs.filter(q => !q.skip && !q.grp && q.t === tid && (!subName || q.sub === subName) && q.sol);
+  if (!pool.length) return null;
+  return pool.slice().sort((a, b) => {
+    const sa = (a.real ? 40 : 0) + (subj === 'math' && renderMathViz(a) ? 30 : 0)
+      + (a.sol.length >= 40 && a.sol.length <= 280 ? 15 : 0) + (a.y ? (a.y - 2010) * 0.5 : 0);
+    const sb = (b.real ? 40 : 0) + (subj === 'math' && renderMathViz(b) ? 30 : 0)
+      + (b.sol.length >= 40 && b.sol.length <= 280 ? 15 : 0) + (b.y ? (b.y - 2010) * 0.5 : 0);
+    return sb - sa;
+  })[0];
+}
+function renderSamplePreview(subj, q) {
+  if (!q) return '';
+  const opts = q.kind === 'cond'
+    ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>`
+    : `<div class="ex-sopts">${(q.opts || []).map((o, i) =>
+        `<div class="ex-sopt${LET[i] === q.ans ? ' is-ans' : ''}"><b>${LET[i]}</b><span>${o}</span></div>`).join('')}</div>`;
+  const solHtml = formatSol(subj, q, { p: '', ok: false, skip: 1, peek: 1 });
+  return `<div class="ex-sample">
+    <div class="ex-sample-h"><span>标杆真题 · 无纸笔精拆</span><span class="mono dim">${esc(q.src)}</span></div>
+    <div class="ex-stem">${q.stem}</div>
+    ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
+    ${opts}
+    <div class="sol ex-sol">${solHtml}</div>
+  </div>`;
 }
 function viewExtreme(subArg) {
   clearInterval(exTimerH);
-  const subj = (subArg && EXTREME4[subArg]) ? subArg : (S.exSubj && EXTREME4[S.exSubj]) ? S.exSubj : (SUBJ[S.subj] ? S.subj : 'math');
+  const valid = Object.keys(SUBJ).concat(['wr']);
+  const subj = (subArg && valid.indexOf(subArg) >= 0) ? subArg
+    : (S.exSubj && valid.indexOf(S.exSubj) >= 0) ? S.exSubj
+    : (SUBJ[S.subj] ? S.subj : 'math');
   S.exSubj = subj;
-  const subjName = subj === 'wr' ? '管综写作' : SUBJ[subj].name;
-  const list = EXTREME4[subj] || EXTREME4.math;
-  const doneN = list.filter((_, i) => S.exDone && S.exDone[subj + '|' + i]).length;
-  let fi = Number.isInteger(exFocus[subj]) ? exFocus[subj] : -1;
-  if (fi < 0 || fi >= list.length) {
-    fi = list.findIndex((_, i) => !(S.exDone && S.exDone[subj + '|' + i]));
-    if (fi < 0) fi = 0;
-  }
-  exFocus[subj] = fi;
-  const m = list[fi];
-  const done = !!(S.exDone && S.exDone[subj + '|' + fi]);
-  const st = exTimers[subj + '|' + fi] || { left: 3600, on: false };
-  const mst = hourMastery(subj, m);
 
-  html(`<div class="ex-head">
-    <h1>⚡ 4 小时速通</h1>
-    <p>${esc(subjName)} · ${doneN}/4 已突破</p>
-  </div>
-  <section class="slim">${subjSwitch('extreme')}</section>
-  <div class="ex-truth">${esc(EXTREME_TRUTH[subj])}</div>
-  <div class="ex-steps">
-    ${list.map((it, i) => {
-      const d = !!(S.exDone && S.exDone[subj + '|' + i]);
-      return `<button type="button" class="ex-step${i === fi ? ' on' : ''}${d ? ' done' : ''}" data-focus="${i}">
-        <span class="ex-step-k">H${i + 1}${d ? ' ✓' : ''}</span>
-        <span class="ex-step-t">${esc(it.title.split(' · ')[0])}</span>
-      </button>`;
-    }).join('')}
-  </div>
-  <section class="ex-card ex-focus${done ? ' is-done' : ''}" data-exi="${fi}">
-    <div class="ex-top">
-      <h3><span class="ex-no">H${fi + 1}</span><span>${esc(m.title)}</span></h3>
-      <span class="ex-mastery">${esc(mst)}</span>
-    </div>
-    <div class="ex-pts" style="margin-top:4px">${esc(m.pts)}</div>
-    <div class="ex-rule">${esc(m.rule)}</div>
-    <ul class="ex-moves">${m.moves.map(mv => `<li>${mv}</li>`).join('')}</ul>
-    <div class="ex-acts">
-      <button type="button" class="ex-timer${st.on ? ' on' : ''}" data-t="${fi}">${st.on ? '⏸ ' : '⏱ '}${mmss(st.left)}</button>
-      <button type="button" class="go sm ex-go" data-go="${fi}">${esc(m.cta || '⚡ 极限实战 · 8 题')}</button>
-      ${m.href2 ? `<button type="button" class="ghost ex-go2" data-go2="${fi}">${esc(m.cta2)}</button>` : ''}
-      <button type="button" class="ghost ex-done" data-done="${fi}">${done ? '✓ 已突破' : '标为已突破'}</button>
-    </div>
-  </section>
-  ${subj !== 'wr' ? `<div class="ex-guess-bar">
-    <div><b>⚡ 蒙猜 / 秒杀真题特训 · 10 题</b><span>优先抽带明确蒙猜信号的${esc(subjName)}真题</span></div>
-    <button type="button" class="ex-guess-btn" id="exGuessDrill">开始特训</button>
-  </div>` : ''}
-  <div class="ex-mini-list">
-    ${list.map((it, i) => {
-      if (i === fi) return '';
-      const d = !!(S.exDone && S.exDone[subj + '|' + i]);
-      return `<button type="button" class="ex-mini-row${d ? ' is-done' : ''}" data-focus="${i}">
-        <span class="ex-no">H${i + 1}</span>
-        <span class="ex-mtitle">${esc(it.title)}</span>
-        <span class="ex-pts">${d ? '✓ 已突破' : esc(hourMastery(subj, it))}</span>
-      </button>`;
-    }).join('')}
-  </div>`);
-
-  const tickTimers = () => {
-    let any = false;
-    list.forEach((_, i) => {
-      const k = subj + '|' + i, s0 = exTimers[k];
-      if (!s0 || !s0.on) return;
-      any = true;
-      s0.left = Math.max(0, s0.left - 1);
-      const btn = app.querySelector(`.ex-timer[data-t="${i}"]`);
-      if (btn) btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
-      if (s0.left === 0) {
-        s0.on = false;
-        if (btn) btn.classList.remove('on');
-        toast(`H${i + 1} 这一小时结束，立刻验收或切下一块！`);
-      }
-    });
-    if (!any) { clearInterval(exTimerH); exTimerH = null; }
-  };
-  if (list.some((_, i) => (exTimers[subj + '|' + i] || {}).on)) exTimerH = setInterval(tickTimers, 1000);
-
-  app.querySelectorAll('[data-focus]').forEach(btn => btn.onclick = () => {
-    exFocus[subj] = +btn.dataset.focus;
-    viewExtreme(subj);
-  });
-
-  app.querySelectorAll('.ex-timer[data-t]').forEach(btn => btn.onclick = () => {
-    const i = +btn.dataset.t, k = subj + '|' + i;
-    const s0 = exTimers[k] = exTimers[k] || { left: 3600, on: false };
-    if (s0.left <= 0) s0.left = 3600;
-    s0.on = !s0.on;
-    btn.classList.toggle('on', s0.on);
-    btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
-    if (s0.on && !exTimerH) exTimerH = setInterval(tickTimers, 1000);
-  });
-
-  app.querySelectorAll('.ex-done[data-done]').forEach(btn => btn.onclick = () => {
-    const i = +btn.dataset.done, k = subj + '|' + i;
-    S.exDone = S.exDone || {};
-    if (S.exDone[k]) delete S.exDone[k];
-    else {
-      S.exDone[k] = Date.now();
-      const nx = list.findIndex((_, j) => !(S.exDone && S.exDone[subj + '|' + j]));
-      if (nx >= 0) exFocus[subj] = nx;
+  if (subj === 'wr') {
+    const list = EXTREME4_WR;
+    const wr = load('gzb.wr.v1', {});
+    const doneN = list.filter((_, i) => S.exDone && S.exDone['wr|' + i]).length;
+    let fi = Number.isInteger(exFocus.wr) ? exFocus.wr : -1;
+    if (fi < 0 || fi >= list.length) {
+      fi = list.findIndex((_, i) => !(S.exDone && S.exDone['wr|' + i]));
+      if (fi < 0) fi = 0;
     }
-    save();
-    viewExtreme(subj);
-  });
+    exFocus.wr = fi;
+    const m = list[fi], done = !!(S.exDone && S.exDone['wr|' + fi]);
+    const st = exTimers['wr|' + fi] || { left: 3600, on: false };
+    html(`<div class="ex-head">
+      <h1>⚡ 4 小时速通</h1>
+      <p>管综写作 · ${doneN}/4 已突破 · 已读 ${Object.keys(wr.read || {}).length}/30 篇</p>
+    </div>
+    <section class="slim">${subjSwitch('extreme')}</section>
+    <div class="ex-steps">
+      ${list.map((it, i) => {
+        const d = !!(S.exDone && S.exDone['wr|' + i]);
+        return `<button type="button" class="ex-step${i === fi ? ' on' : ''}${d ? ' done' : ''}" data-focus="${i}">
+          <span class="ex-step-k">H${i + 1}${d ? ' ✓' : ''}</span>
+          <span class="ex-step-t">${esc(it.title.split(' · ')[0])}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    <section class="ex-card ex-focus${done ? ' is-done' : ''}">
+      <div class="ex-top"><h3><span class="ex-no">H${fi + 1}</span><span>${esc(m.title)}</span></h3></div>
+      <div class="ex-pts" style="margin-top:4px">${esc(m.pts)}</div>
+      <div class="ex-rule">${esc(m.rule)}</div>
+      <ul class="ex-moves">${m.moves.map(mv => `<li>${mv}</li>`).join('')}</ul>
+      <div class="ex-acts">
+        <button type="button" class="ex-timer${st.on ? ' on' : ''}" data-t="${fi}">${st.on ? '⏸ ' : '⏱ '}${mmss(st.left)}</button>
+        <button type="button" class="go sm ex-go" data-go="${fi}">${esc(m.cta)}</button>
+        ${m.href2 ? `<button type="button" class="ghost ex-go2" data-go2="${fi}">${esc(m.cta2)}</button>` : ''}
+        <button type="button" class="ghost ex-done" data-done="${fi}">${done ? '✓ 已突破' : '标为已突破'}</button>
+      </div>
+    </section>`);
+    const tickTimers = () => {
+      let any = false;
+      list.forEach((_, i) => {
+        const k = 'wr|' + i, s0 = exTimers[k];
+        if (!s0 || !s0.on) return;
+        any = true;
+        s0.left = Math.max(0, s0.left - 1);
+        const btn = app.querySelector(`.ex-timer[data-t="${i}"]`);
+        if (btn) btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
+        if (s0.left === 0) { s0.on = false; if (btn) btn.classList.remove('on'); }
+      });
+      if (!any) { clearInterval(exTimerH); exTimerH = null; }
+    };
+    if (list.some((_, i) => (exTimers['wr|' + i] || {}).on)) exTimerH = setInterval(tickTimers, 1000);
+    app.querySelectorAll('[data-focus]').forEach(b => b.onclick = () => { exFocus.wr = +b.dataset.focus; viewExtreme('wr'); });
+    app.querySelectorAll('.ex-timer[data-t]').forEach(btn => btn.onclick = () => {
+      const i = +btn.dataset.t, k = 'wr|' + i, s0 = exTimers[k] = exTimers[k] || { left: 3600, on: false };
+      if (s0.left <= 0) s0.left = 3600;
+      s0.on = !s0.on; btn.classList.toggle('on', s0.on);
+      btn.textContent = (s0.on ? '⏸ ' : '⏱ ') + mmss(s0.left);
+      if (s0.on && !exTimerH) exTimerH = setInterval(tickTimers, 1000);
+    });
+    app.querySelectorAll('.ex-done[data-done]').forEach(btn => btn.onclick = () => {
+      const k = 'wr|' + btn.dataset.done;
+      S.exDone = S.exDone || {};
+      if (S.exDone[k]) delete S.exDone[k]; else S.exDone[k] = Date.now();
+      save(); viewExtreme('wr');
+    });
+    app.querySelectorAll('.ex-go[data-go]').forEach(btn => btn.onclick = () => { location.hash = list[+btn.dataset.go].href; });
+    app.querySelectorAll('.ex-go2[data-go2]').forEach(btn => btn.onclick = () => { location.hash = list[+btn.dataset.go2].href2; });
+    return;
+  }
 
-  app.querySelectorAll('.ex-go2[data-go2]').forEach(btn => btn.onclick = () => {
-    const m = list[+btn.dataset.go2];
-    if (m && m.href2) location.hash = m.href2;
-  });
+  const subjName = SUBJ[subj].name;
+  html(`<div class="ex-head"><div class="ex-head-row"><h1>⚡ 高频母题精拆</h1></div><p class="dim sm">正在聚合${esc(subjName)}历年真题母型…</p></div><section class="slim">${subjSwitch('extreme')}</section>`);
 
-  const gd = $('#exGuessDrill');
-  if (gd) gd.onclick = () => {
-    if (!S.extreme) setExtreme(true);
-    loadData(subj).then(function (d) {
-      const HIGH = new Set(['成对秒蒙', '倒看C/D', '混合居中', '绝对词排除', '抓主旨词', '选项成对', '赋特值', '条充对称', '条充互补', '代入砍项', '否定代入', '锁论点', '排绝对词']);
+  loadData(subj).then(function (d) {
+    if ((location.hash.split('/')[1] || '') !== 'extreme' || S.exSubj !== subj) return;
+    const allReal = d.qs.filter(q => q.real && !q.skip).length || 1;
+    let topSubs = Object.values(d.subLaws).filter(x => x.realN >= 2).sort((a, b) => b.realN - a.realN).slice(0, 12);
+    if (!topSubs.length) topSubs = Object.values(d.subLaws).sort((a, b) => (b.realN + b.mockN) - (a.realN + a.mockN)).slice(0, 12);
+    const covPct = Math.min(99, Math.round(topSubs.reduce((acc, s) => acc + s.realN, 0) / allReal * 100));
+    const keyOf = it => subj + '|' + it.name;
+    const doneN = topSubs.filter(it => S.exDone && S.exDone[keyOf(it)]).length;
+
+    let fi = Number.isInteger(exFocus[subj]) ? exFocus[subj] : -1;
+    if (fi < 0 || fi >= topSubs.length) {
+      fi = topSubs.findIndex(it => !(S.exDone && S.exDone[keyOf(it)]));
+      if (fi < 0) fi = 0;
+    }
+    exFocus[subj] = fi;
+    const curSub = topSubs[fi];
+    const exKey = keyOf(curSub);
+    const done = !!(S.exDone && S.exDone[exKey]);
+    const tip = subTip(subj, curSub.tid, curSub.name);
+    const sampleQ = pickSampleQ(d, subj, curSub.tid, curSub.name);
+    const tName = topicName(subj, curSub.tid).split(' · ')[0];
+    const mRate = stage(subj, curSub.tid).k ? Math.round(mastery(subj, curSub.tid) * 100) : -1;
+    const badgeTxt = done ? '✓ 已通关' : mRate >= 0 ? '掌握 ' + mRate + '%' : '待突破';
+
+    html(`<div class="ex-head">
+      <div class="ex-head-row">
+        <h1>⚡ 高频母题精拆</h1>
+        <button type="button" class="ex-guess-btn" id="exGuessDrill">⚡ 蒙猜特训</button>
+      </div>
+      <p>${esc(subjName)} TOP ${topSubs.length} · ${doneN}/${topSubs.length} 已通关${covPct ? ` · 覆盖近 ${covPct}% 真题` : ''}</p>
+    </div>
+    <section class="slim">${subjSwitch('extreme')}</section>
+    <section class="ex-card ex-focus${done ? ' is-done' : ''}">
+      <div class="ex-top">
+        <h3><span class="ex-no">#${fi + 1}</span><span>${esc(curSub.name)}</span></h3>
+        <span class="ex-mastery">${esc(badgeTxt)}</span>
+      </div>
+      <div class="ex-pts" style="margin-top:4px">${esc(tName)} · 真题考过 ${curSub.realN} 次${curSub.mockN ? ' · 例题 ' + curSub.mockN + ' 道' : ''}</div>
+      ${tip ? `<div class="sol-aha" style="margin:10px 0 0"><b>破题一眼</b>${esc(tip)}</div>` : ''}
+      ${renderSamplePreview(subj, sampleQ)}
+      <div class="ex-acts">
+        <button type="button" class="go sm ex-go" id="exDrill3">⚡ 同型 3 题连刷（验收）</button>
+        <button type="button" class="ghost ex-done" id="exToggleDone">${done ? '✓ 已通关' : '标为已懂'}</button>
+      </div>
+    </section>
+    <div class="ex-list">
+      ${topSubs.map((it, i) => {
+        const d0 = !!(S.exDone && S.exDone[keyOf(it)]);
+        return `<button type="button" class="ex-row${i === fi ? ' on' : ''}${d0 ? ' is-done' : ''}" data-focus="${i}">
+          <span class="ex-no">#${i + 1}</span>
+          <span class="ex-mtitle">${esc(it.name)}</span>
+          <span class="ex-pts">${d0 ? '✓ 已通' : '真题×' + it.realN}</span>
+        </button>`;
+      }).join('')}
+    </div>`);
+
+    app.querySelectorAll('[data-focus]').forEach(btn => btn.onclick = () => {
+      exFocus[subj] = +btn.dataset.focus;
+      viewExtreme(subj);
+    });
+    const tdBtn = $('#exToggleDone');
+    if (tdBtn) tdBtn.onclick = () => {
+      S.exDone = S.exDone || {};
+      if (S.exDone[exKey]) delete S.exDone[exKey];
+      else {
+        S.exDone[exKey] = Date.now();
+        const nx = topSubs.findIndex(it => !(S.exDone && S.exDone[keyOf(it)]));
+        if (nx >= 0) exFocus[subj] = nx;
+      }
+      save(); viewExtreme(subj);
+    };
+    const d3Btn = $('#exDrill3');
+    if (d3Btn) d3Btn.onclick = () => {
+      if (!S.extreme) setExtreme(true);
+      const shown = new Set((S.recentShown && S.recentShown[subj]) || []);
+      let cands = d.qs.filter(q => !q.skip && !q.grp && q.t === curSub.tid && q.sub === curSub.name);
+      if (cands.length > 3 && sampleQ) cands = cands.filter(q => q.id !== sampleQ.id);
+      cands.sort((a, b) => {
+        const wa = S.cards[a.id] && isWrongC(S.cards[a.id]) ? 20 : S.cards[a.id] ? 0 : 10;
+        const wb = S.cards[b.id] && isWrongC(S.cards[b.id]) ? 20 : S.cards[b.id] ? 0 : 10;
+        const ra = a.real ? 4 : 0, rb = b.real ? 4 : 0;
+        const ua = shown.has(a.id) ? 0 : 3, ub = shown.has(b.id) ? 0 : 3;
+        return (wb + rb + ub) - (wa + ra + ua);
+      });
+      const pick = cands.slice(0, 3);
+      if (!pick.length) { toast('该母型暂无可刷题目'); return; }
+      const ids = [], tags = {};
+      pick.forEach(qx => { pushQ({ ids }, d, qx); tags[qx.id] = '同型验收'; });
+      startSession({
+        mode: 'list', subj: subj, ids: ids, tags: tags,
+        exKey: exKey, exSub: curSub.name,
+        title: curSub.name + ' · 3题验收'
+      });
+    };
+    const gd = $('#exGuessDrill');
+    if (gd) gd.onclick = () => {
+      if (!S.extreme) setExtreme(true);
       const shown = new Set((S.recentShown && S.recentShown[subj]) || []);
       const scored = [];
       d.qs.forEach(function (qx) {
         if (qx.skip || qx.grp) return;
         const g = analyzeGuess(subj, qx);
-        if (!g) return;
-        const sc = (HIGH.has(g.tag) ? 10 : 2) + (qx.real ? 4 : 0) + (shown.has(qx.id) ? 0 : 6) + (Math.random() * 2);
+        if (!g || !g.specific) return;
+        const sc = 10 + (qx.real ? 4 : 0) + (shown.has(qx.id) ? 0 : 6) + (Math.random() * 2);
         scored.push({ q: qx, g: g, sc: sc });
       });
       scored.sort((a, b) => b.sc - a.sc);
@@ -4158,33 +4165,9 @@ function viewExtreme(subArg) {
         ids.push(it.q.id);
         tags[it.q.id] = '⚡ ' + it.g.tag;
       }
-      if (!ids.length) { toast('当前题库暂无可匹配的蒙猜特训题'); return; }
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, title: SUBJ[subj].name + ' · 蒙猜秒杀特训' });
-    });
-  };
-
-  app.querySelectorAll('.ex-go[data-go]').forEach(btn => btn.onclick = () => {
-    const i = +btn.dataset.go, m = list[i];
-    if (m.href) { location.hash = m.href; return; }
-    if (!S.extreme) setExtreme(true);
-    loadData(subj).then(function (d) {
-      const used = new Set(), ids = [], tags = {};
-      if (m.condOnly) {
-        const shown = (S.recentShown && S.recentShown[subj]) || [];
-        const pool = d.qs.filter(q => !q.skip && q.real && q.kind === 'cond')
-          .sort((a, b) => (shown.indexOf(a.id) >= 0 ? 1 : 0) - (shown.indexOf(b.id) >= 0 ? 1 : 0) || (b.y || 0) - (a.y || 0));
-        for (let j = 0; j < pool.length && ids.length < 8; j++) {
-          used.add(pool[j].id); ids.push(pool[j].id); tags[pool[j].id] = '条充极限';
-        }
-      } else {
-        for (let k = 0; ids.length < 8 && k < 32; k++) {
-          const tid = m.tids[k % m.tids.length];
-          const q = bestIn(d, subj, tid, 0.68, used, { real: true }) || bestIn(d, subj, tid, 0.68, used);
-          if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '极限实战'; }
-        }
-      }
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1, n: ids.length, title: `极限 H${i + 1} · ${m.title}` });
-    });
+      if (!ids.length) { toast('当前题库暂无匹配的蒙猜特训题'); return; }
+      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, title: subjName + ' · 蒙猜特训' });
+    };
   });
 }
 
@@ -4194,7 +4177,7 @@ function viewE2(sub) {
   const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
   const ds = document.documentElement.dataset;
   const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const src = base + '?v=26112714&embed=1&theme=' + (dark ? 'dark' : 'light');
+  const src = base + '?v=26112715&embed=1&theme=' + (dark ? 'dark' : 'light');
   html(`<div class="e2-shell">
     <div class="e2-bar">
       <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>
