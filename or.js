@@ -122,7 +122,8 @@
       <div class="grp-h">动画演示</div>
       <div class="or-demos">${Object.keys(DEMOS).map(d => { const t = DEMOS[d].title.split(':'); return `<a href="#" data-demo="${d}"><i>▶</i><b>${esc(t[0])}</b><span>${esc(t[1] || '')}</span></a>`; }).join('')}</div>
     </div>`;
-    window.scrollTo(0, 0);
+    if (window.__hasPendingScroll && window.__hasPendingScroll()) window.__commitScroll(true);
+    else window.scrollTo(0, 0);
     $$('.or-row').forEach(r => { const c = $('.or-ch.cur', r); if (c) r.scrollLeft = Math.max(0, c.offsetLeft - 18 - (r.clientWidth - c.offsetWidth) / 2); });     // 当前章滚到行中间
     $$('[data-demo]').forEach(a => a.onclick = ev => { ev.preventDefault(); openDemo(a.dataset.demo); });
     const inp = $('#ors'), out = $('#orsr');
@@ -160,6 +161,7 @@
     const tc = $('#tocards'); if (tc) tc.onclick = ev => { ev.preventDefault(); st.cardFilter = c.no; saveOR(); location.hash = '#/or/cards'; };
     $$('[data-demo]').forEach(a => a.onclick = ev => { ev.preventDefault(); openDemo(a.dataset.demo); });
     if (exam) bindTimer(c.no);
+    $('#orback').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
     // 回到上次读到的位置(或搜索命中处)
     requestAnimationFrame(function () {
       if (findQ) { highlight(findQ); findQ = ''; return; }
@@ -1224,7 +1226,8 @@
         return `<a class="row-i chev" href="#/or/q/k/${k}"><span>${GEN[k].name}${!ch && cc && cc.d ? `<small class="dim"> · ${cc.d}</small>` : ''}</span><span class="v">${s.n ? `做对 ${s.ok} / ${s.n}` : ''}</span></a>`; }).join('')}</div>` : ''}
       ${!ch && st.qw.length ? `<div class="grp-h">做错的计算题</div><div class="grp">${st.qw.slice(-8).reverse().map(w => `<a class="row-i chev" href="#/or/q/k/${w.k}/${w.s}"><span>${GEN[w.k] ? GEN[w.k].name : w.k}</span><span class="v">${new Date(w.t).toLocaleDateString()}</span></a>`).join('')}</div>` : ''}
     </div>`;
-    window.scrollTo(0, 0);
+    if (window.__hasPendingScroll && window.__hasPendingScroll()) window.__commitScroll(true);
+    else window.scrollTo(0, 0);
     $('#orback').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
   }
   let cq = null;                                                  // 当前一组概念题
@@ -1274,7 +1277,8 @@
           <div class="qk-grade">${graded ? `<span class="dim">已记录:${graded === 1 ? '做对了' : '做错了'}</span>` : '<button class="ghost" data-g="0">做错了</button><button class="go sm" data-g="1">做对了</button>'}</div></div>
         <div class="qk-bar"><button class="ghost" id="qknew">换一道</button><button class="go sm" id="qkshow">看解答</button></div>` : '<p class="dim">这次没生成出合适的题,点「换一道」。</p><div class="qk-bar"><button class="go sm" id="qknew">换一道</button></div>'}
     </div>`;
-    window.scrollTo(0, 0);
+    if (window.__hasPendingScroll && window.__hasPendingScroll()) window.__commitScroll(true);
+    else window.scrollTo(0, 0);
     $('#orback').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
     $('#qknew').onclick = () => location.replace('#/or/q/k/' + kind + '/' + Math.floor(Math.random() * 1e9));
     const sh = $('#qkshow'); if (sh) sh.onclick = () => { $('#qksol').hidden = false; sh.style.display = 'none'; $('.qk-bar').style.position = 'static'; $('#qksol').scrollIntoView({ behavior: 'smooth', block: 'start' }); };

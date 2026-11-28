@@ -1,5 +1,5 @@
 /* avanger 离线缓存 */
-const CACHE = 'avanger-26112715';
+const CACHE = 'avanger-26112717';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
