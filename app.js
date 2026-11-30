@@ -16,6 +16,16 @@ const SUBJ = {
   logic: { name: '逻辑', pts: 2, per: 30, sec: 120, tgt: 46 },
   gk: { name: '公考', pts: 1, per: 135, sec: 55, tgt: 95 }
 };
+const OFFLINE_MODS = { gk: true, e2: true, or: true };
+const ACTIVE_SUBJS = () => Object.keys(SUBJ).filter(k => !OFFLINE_MODS[k]);
+function sanitizeActiveState() {
+  if (!S) return;
+  const fallback = ACTIVE_SUBJS()[0] || 'math';
+  if (!SUBJ[S.subj] || OFFLINE_MODS[S.subj]) S.subj = fallback;
+  if (S.exSubj && S.exSubj !== 'wr' && (!SUBJ[S.exSubj] || OFFLINE_MODS[S.exSubj])) S.exSubj = fallback;
+  if (S.homeTab && OFFLINE_MODS[S.homeTab]) S.homeTab = '';
+  if (S.cur && (!SUBJ[S.cur.subj] || OFFLINE_MODS[S.cur.subj])) S.cur = null;
+}
 const IV = [1, 3, 7, 16, 35];
 const IV_SPRINT = [1, 2, 4, 7, 10];
 const LET = 'ABCDE';
@@ -50,6 +60,7 @@ S.subStats = S.subStats || {};
 S.extreme = !!S.extreme;
 S.quick30 = !!S.quick30;
 if (S.extreme) S.sprint = true;
+sanitizeActiveState();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 隐私模式 */ } }
 
 const META = window.UMETA;
@@ -1624,13 +1635,13 @@ function subjSwitch(route, withExtra) {
     const items = [
       ['math', '数学'], ['logic', '逻辑'], ['wr', '写作'],
       ['e2', '英语二'], ['gk', '公考'], ['or', '运筹']
-    ];
+    ].filter(([k]) => !OFFLINE_MODS[k]);
     return '<div class="seg">' + items.map(([k, lbl]) => {
       const on = (k === 'wr' || k === 'e2' || k === 'or') ? tab === k : (!tab && active === k);
       return `<button class="${on ? 'on' : ''}" data-subj="${k}" data-route="home">${lbl}</button>`;
     }).join('') + '</div>';
   }
-  return '<div class="seg">' + Object.keys(SUBJ).map(k =>
+  return '<div class="seg">' + ACTIVE_SUBJS().map(k =>
     `<button class="${active === k ? 'on' : ''}" data-subj="${k}" data-route="${route}">${SUBJ[k].name}</button>`).join('')
     + (route === 'extreme' ? `<button class="${active === 'wr' ? 'on' : ''}" data-subj="wr" data-route="extreme">写作</button>` : '') + '</div>';
 }
@@ -2032,9 +2043,10 @@ function mountHomeGraph(canvas, subj, onSelect, onStats) {
 }
 
 function viewHome() {
-  if (S.homeTab === 'or') return viewHomeOR();
+  if (S.homeTab === 'or' && !OFFLINE_MODS.or) return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
-  if (S.homeTab === 'e2') return viewHomeE2();
+  if (S.homeTab === 'e2' && !OFFLINE_MODS.e2) return viewHomeE2();
+  sanitizeActiveState();
   const subj = S.subj, cf = SUBJ[subj], maxPts = cf.per * cf.pts;
   const ts = topicsOf(subj), tested = ts.filter(t => stage(subj, t.id).k).length, all = ts.length;
   const resume = S.cur && S.cur.subj === subj;
@@ -2048,13 +2060,17 @@ function viewHome() {
     ${subjSwitch('home', true)}
     <div class="home-bar">
       <div class="home-score"><span class="num">${metricNum}</span><span class="of">${metricOf}</span></div>
-      <div class="home-meta"><a href="#" id="spTog" class="${S.extreme ? 'hot' : 'dim'}">${S.extreme ? '极限 ⇄' : '常规 ⇄'}</a></div>
+      <div class="mode-sw" role="tablist" aria-label="刷题模式">
+        <button type="button" class="${!S.extreme ? 'on' : ''}" data-ex="0">常规模式</button>
+        <button type="button" class="${S.extreme ? 'on is-ex' : ''}" data-ex="1">极限模式</button>
+      </div>
     </div>
     <div class="kg-wrap">
       <canvas class="kg-canvas" id="kgCanvas" aria-label="3D 弱点与考点关联图"></canvas>
       <div class="kg-tip" id="kgTip"></div>
     </div>
-    <button class="go" id="go">${resume ? '继续本组' : S.extreme ? '极限实战' : '开始刷母题'}</button>
+    <button class="go${S.extreme ? ' is-ex' : ''}" id="go">${resume ? (S.extreme ? '继续极限组' : '继续本组') : S.extreme ? '开始极限实战' : '开始刷母题'}</button>
+    ${S.extreme ? '<div class="ex-cue">红线倒计时 · 跳过热身 · 错题同型补刀</div>' : ''}
     <div class="mode-pills">
       ${resume ? '<a href="#" id="newg">换新一组</a>' : '<a href="#" id="goHotReal">高频真题</a>'}
       ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题 (${wrongQ.length})</a>` : ''}
@@ -2091,12 +2107,13 @@ function viewHome() {
     }
     S.cur = null; save(); startTrain(subj);
   };
-  $('#spTog').onclick = ev => {
-    ev.preventDefault();
-    setExtreme(!S.extreme);
+  app.querySelectorAll('[data-ex]').forEach(btn => btn.onclick = () => {
+    const want = btn.dataset.ex === '1';
+    if (want === !!S.extreme) return;
+    setExtreme(want);
     viewHome();
     toast(S.extreme ? '极限模式已开启 · 红线倒计时 + 一错补刀' : '已切回常规模式');
-  };
+  });
   const gw3 = $('#goWarm3');
   if (gw3) gw3.onclick = ev => {
     ev.preventDefault();
@@ -4495,7 +4512,7 @@ function viewMe() {
     ${row('sprint', '极限模式', S.extreme ? '已开启 · 高频母题强推/冷酷止损' : '关闭（常规模式）', 'chev')}
     <label class="row-i"><span>数学目标分</span><span class="v"><input type="number" inputmode="numeric" id="tm" min="20" max="75" value="${S.target.math}"> / 75</span></label>
     <label class="row-i"><span>逻辑目标分</span><span class="v"><input type="number" inputmode="numeric" id="tl" min="20" max="60" value="${S.target.logic}"> / 60</span></label>
-    <label class="row-i"><span>公考目标分</span><span class="v"><input type="number" inputmode="numeric" id="tg" min="30" max="135" value="${S.target.gk}"> / 135</span></label>
+    ${OFFLINE_MODS.gk ? '' : `<label class="row-i"><span>公考目标分</span><span class="v"><input type="number" inputmode="numeric" id="tg" min="30" max="135" value="${S.target.gk}"> / 135</span></label>`}
   </div>
 
   <div class="grp-h"><span>备份与恢复（兼容 Ultimate 备份文件）</span></div>
@@ -4516,7 +4533,8 @@ function viewMe() {
   const num = (el, f) => { el.onchange = () => { const v = Math.round(+el.value); if (v > 0) { f(v); save(); toast('已保存目标分'); } }; };
   num($('#tm'), v => { S.target.math = Math.min(75, v); });
   num($('#tl'), v => { S.target.logic = Math.min(60, v); });
-  num($('#tg'), v => { S.target.gk = Math.min(135, v); });
+  const tgEl = $('#tg');
+  if (tgEl) num(tgEl, v => { S.target.gk = Math.min(135, v); });
   $('#styleRow').onclick = () => { cycleStyle(); viewMe(); };
   $('#fontRow').onclick = () => { cycleFont(); viewMe(); };
   $('#sizeRow').onclick = () => { cycleSize(); viewMe(); };
@@ -4690,6 +4708,7 @@ function restoreS(data) {
   S.extreme = !!S.extreme;
   if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
   S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
+  sanitizeActiveState();
   if (!data.elo) { S.elo = null; migrateElo(); }
   save(); route();
 }
@@ -4957,10 +4976,11 @@ function renderSamplePreview(subj, pool, si) {
 }
 function viewExtreme(subArg) {
   clearInterval(exTimerH);
-  const valid = Object.keys(SUBJ).concat(['wr']);
+  const valid = ACTIVE_SUBJS().concat(['wr']);
+  const fallbackSubj = ACTIVE_SUBJS()[0] || 'math';
   const subj = (subArg && valid.indexOf(subArg) >= 0) ? subArg
     : (S.exSubj && valid.indexOf(S.exSubj) >= 0) ? S.exSubj
-    : (SUBJ[S.subj] ? S.subj : 'math');
+    : (SUBJ[S.subj] && !OFFLINE_MODS[S.subj] ? S.subj : fallbackSubj);
   S.exSubj = subj;
 
   if (subj === 'wr') {
@@ -5274,7 +5294,7 @@ function viewE2(sub) {
   const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
   const ds = document.documentElement.dataset;
   const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const src = base + '?v=26112717&embed=1&theme=' + (dark ? 'dark' : 'light');
+  const src = base + '?v=26113001&embed=1&theme=' + (dark ? 'dark' : 'light');
   html(`<div class="e2-shell">
     <div class="e2-bar">
       <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>
@@ -5330,8 +5350,11 @@ function route() {
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
   document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
-  document.body.classList.toggle('e2mode', r === 'e2');
+  document.body.classList.toggle('e2mode', r === 'e2' && !OFFLINE_MODS.e2);
   document.body.classList.toggle('extreme-page', r === 'extreme');
+  if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
+  if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
+  if (r === 't' && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
   if (r === 't') viewTopic(h[1], h[2]);
   else if (r === 'bank' || r === 'papers') viewBank();
   else if (r === 'me' || r === 'wrongs') viewMe();
@@ -5349,6 +5372,7 @@ document.addEventListener('click', function (ev) {
   if (lnk && (lnk.getAttribute('href') || '').startsWith('#')) saveCurScroll();
   const b = ev.target.closest('[data-subj]');
   if (!b) return;
+  if (OFFLINE_MODS[b.dataset.subj]) return;
   pendingScrollY = null;
   if (b.dataset.route === 'extreme') {
     S.exSubj = b.dataset.subj;
