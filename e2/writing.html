@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f7f6f3">
 <title>作文模版 · e2</title>
 <meta name="description" content="e2 作文模块:大/小作文模版、核心句库、课后练习与批改预测题。">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=23">
-<script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1')r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=24">
+<script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1'||window.self!==window.top)r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)r.theme='dark';r.style=q.get('style')||localStorage.getItem('next.style')||'swiss';}catch(e){}</script>
 <style>
 /* 自包含:作文模块只用自己的样式,不碰 style.css(色板与主站一致) */
 *{box-sizing:border-box}
@@ -360,11 +360,35 @@ a{color:inherit;text-decoration:none}
 }
 html[data-embed="1"] .wtop{display:none}
 html[data-embed="1"] .wnav{margin-top:4px;padding-top:10px}
-html[data-theme="dark"]{
-  --bg:#0e1015; --panel:#161922; --ink:#eef1f6; --mute:#8b95ab; --line:#232836; --red:#f87171;
+/* 三套主题与主站 avanger 同步 (swiss / forest / ink) */
+html[data-style="swiss"]{
+  --bg:#f5f6f8; --panel:#ffffff; --ink:#141720; --mute:#8891a5; --line:#e4e7ee; --red:#2557d6;
+  --blue:#2557d6; --blue-bg:#eef3fc; --blue-line:#cfe0fa;
+  --green:#15803d; --green-bg:#edf7f0; --green-line:#c8e7d2;
+}
+html[data-style="forest"]{
+  --bg:#f2f5f2; --panel:#fafcfa; --ink:#1a2620; --mute:#7f9287; --line:#dde5de; --red:#286e53;
+  --blue:#286e53; --blue-bg:#eaf4ef; --blue-line:#c9e1d5;
+  --green:#286e53; --green-bg:#eaf4ef; --green-line:#c9e1d5;
+}
+html[data-style="ink"]{
+  --bg:#f4f1ea; --panel:#faf8f4; --ink:#262522; --mute:#8c8981; --line:#e2ddd3; --red:#b4462e;
+}
+html[data-theme="dark"], html[data-theme="dark"][data-style="swiss"]{
+  --bg:#0e1015; --panel:#161922; --ink:#eef1f6; --mute:#8b95ab; --line:#232836; --red:#5e8cff;
   --blue:#60a5fa; --blue-bg:#162033; --blue-line:#243554;
   --green:#4ade80; --green-bg:#12241b; --green-line:#1f402e;
   color-scheme:dark;
+}
+html[data-theme="dark"][data-style="forest"]{
+  --bg:#101614; --panel:#17201c; --ink:#e2ece6; --mute:#7f958a; --line:#24312b; --red:#58b891;
+  --blue:#58b891; --blue-bg:#14251e; --blue-line:#224034;
+  --green:#58b891; --green-bg:#14251e; --green-line:#224034;
+}
+html[data-theme="dark"][data-style="ink"]{
+  --bg:#141413; --panel:#191918; --ink:#dcd9d0; --mute:#8d8a82; --line:#262523; --red:#cc563b;
+  --blue:#8fb4d8; --blue-bg:#1a2129; --blue-line:#283440;
+  --green:#76a487; --green-bg:#16221b; --green-line:#24382c;
 }
 html[data-theme="dark"] .wtop a,
 html[data-theme="dark"] .wnav a,
@@ -381,20 +405,39 @@ html[data-theme="dark"] .schip,
 html[data-theme="dark"] .wyears a,
 html[data-theme="dark"] .wfilter button,
 html[data-theme="dark"] .wtask,
+html[data-theme="dark"] .warea textarea,
 html[data-theme="dark"] .wtask textarea,
 html[data-theme="dark"] .wsteps details,
+html[data-theme="dark"] .wsess .sn,
 html[data-theme="dark"] .drill-card,
+html[data-theme="dark"] .drill-row input,
 html[data-theme="dark"] .drill-btn.ghost,
 html[data-theme="dark"] .drill-ghost,
 html[data-theme="dark"] .cram-fmt table{background:var(--panel);color:var(--ink)}
-html[data-theme="dark"] .wnav a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+html[data-theme="dark"] .wnav a[aria-current="page"],
+html[data-theme="dark"] .wfilter button.on,
+html[data-theme="dark"] .drill-btn{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+html[data-theme="dark"] .wfilter button.on i{color:var(--bg);opacity:.72}
 html[data-theme="dark"] .wfmt,
 html[data-theme="dark"] .wtable th,
+html[data-theme="dark"] .wdata th,
+html[data-theme="dark"] .cram-fmt th,
+html[data-theme="dark"] .wck,
+html[data-theme="dark"] .wsent-in li,
 html[data-theme="dark"] .ws-src,
-html[data-theme="dark"] .ws-go{background:#1b202b;color:var(--mute)}
+html[data-theme="dark"] .ws-go{background:color-mix(in srgb, var(--panel) 72%, var(--ink) 8%);color:var(--mute)}
+html[data-theme="dark"] .wcard.red,
+html[data-theme="dark"] .use-tag,
+html[data-theme="dark"] .drillcta{background:color-mix(in srgb, var(--red) 12%, var(--panel));border-color:color-mix(in srgb, var(--red) 32%, var(--line))}
+html[data-theme="dark"] .wsample .ws-en .sen.key{border-bottom-color:color-mix(in srgb, var(--red) 65%, transparent);background:linear-gradient(transparent 74%, color-mix(in srgb, var(--red) 20%, transparent) 74%)}
+html[data-theme="dark"] .ws-src.site{background:color-mix(in srgb, #d99b52 14%, var(--panel));border-color:color-mix(in srgb, #d99b52 35%, var(--line));color:#e6b67a}
 html[data-theme="dark"] .wlead,
 html[data-theme="dark"] .wbox p,
-html[data-theme="dark"] .wsample .ws-zh{color:#c0c8d8}
+html[data-theme="dark"] .wtask .dir,
+html[data-theme="dark"] .wsess .bd .en,
+html[data-theme="dark"] .drill-done p,
+html[data-theme="dark"] .cram-b p,
+html[data-theme="dark"] .wsample .ws-zh{color:color-mix(in srgb, var(--ink) 78%, var(--mute))}
 </style>
 </head>
 <body>
@@ -412,8 +455,8 @@ html[data-theme="dark"] .wsample .ws-zh{color:#c0c8d8}
 </nav>
 <main class="wmain" id="wrMain"></main>
 
-<script src="writing-data.js?v=23"></script>
-<script src="writing.js?v=23"></script>
-<script src="sw-reg.js?v=23"></script>
+<script src="writing-data.js?v=24"></script>
+<script src="writing.js?v=24"></script>
+<script src="sw-reg.js?v=24"></script>
 </body>
 </html>

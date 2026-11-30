@@ -7,7 +7,90 @@
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const listEl = $('#vbList'), emptyEl = $('#vbEmpty'), qEl = $('#vbQ'), sortEl = $('#vbSort');
   const countEl = $('#vbCount'), toastEl = $('#vbToast');
+  const fsrsEl = $('#vbFsrs'), deckEl = $('#vbDeck');
   let undoTimer = 0;
+  const DECK = { on: false, queue: [], idx: 0, shown: false, done: 0 };
+
+  function fmtIv(days) {
+    if (days < 1) return '12h';
+    return (days % 1 === 0 ? days : days.toFixed(1)) + '天';
+  }
+  function highlightWord(sent, word) {
+    if (!sent) return '';
+    const safe = esc(sent);
+    const w = String(word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!w) return safe;
+    return safe.replace(new RegExp(`\\b(${w})\\b`, 'ig'), '<mark>$1</mark>');
+  }
+  function drawFsrsBar() {
+    if (!fsrsEl) return;
+    const all = V.all();
+    if (!all.length) { fsrsEl.hidden = true; if (deckEl) deckEl.hidden = true; DECK.on = false; return; }
+    const due = V.dueList();
+    fsrsEl.hidden = false;
+    fsrsEl.innerHTML = `<div class="vbf-info">
+      <b>FSRS 遗忘抽背</b>
+      <span>${due.length ? `待复习 ${due.length} 词 · 共 ${all.length} 词` : `今日已清零 · 共 ${all.length} 词`}</span>
+    </div>
+    <button type="button" class="vbf-btn${due.length ? ' primary' : ''}" id="vbStartDeck">${DECK.on ? '收起抽背' : due.length ? `抽背 ${Math.min(20, due.length)} 词` : '再来一轮'}</button>`;
+    const btn = $('#vbStartDeck');
+    if (btn) btn.onclick = () => {
+      if (DECK.on) { DECK.on = false; deckEl.hidden = true; drawFsrsBar(); return; }
+      const src = due.length ? due : all.slice().sort((a, b) => V.fsrsRecall(a) - V.fsrsRecall(b));
+      DECK.queue = src.slice(0, 20).map(x => x.id);
+      DECK.idx = 0; DECK.shown = false; DECK.done = 0; DECK.on = true;
+      drawFsrsBar();
+      drawDeck();
+    };
+  }
+  function drawDeck() {
+    if (!deckEl) return;
+    if (!DECK.on) { deckEl.hidden = true; return; }
+    deckEl.hidden = false;
+    while (DECK.idx < DECK.queue.length && !V.all().some(x => x.id === DECK.queue[DECK.idx])) DECK.idx++;
+    if (DECK.idx >= DECK.queue.length) {
+      deckEl.innerHTML = `<div class="vbd-done">
+        <b>本轮抽背完成（${DECK.done} 词）</b>
+        <p>已按 FSRS 记忆曲线排好下次复习时间。</p>
+        <button type="button" class="vbf-btn" id="vbdClose">回到词表</button>
+      </div>`;
+      const c = $('#vbdClose');
+      if (c) c.onclick = () => { DECK.on = false; deckEl.hidden = true; drawFsrsBar(); };
+      return;
+    }
+    const it = V.all().find(x => x.id === DECK.queue[DECK.idx]);
+    const g = glossOf(it);
+    const p1 = V.previewNext(it, 1), p2 = V.previewNext(it, 2), p3 = V.previewNext(it, 3);
+    const src = srcLine(it.source);
+    deckEl.innerHTML = `<div class="vbd-top">
+      <span>第 ${DECK.idx + 1} / ${DECK.queue.length} 词</span>
+      <span>${esc(src)}</span>
+    </div>
+    <div class="vbd-word">${esc(it.word)}</div>
+    ${it.sentence ? `<p class="vbd-sent">${highlightWord(it.sentence, it.word)}</p>` : ''}
+    ${DECK.shown ? `<div class="vbd-ans">
+      <div class="vbd-gloss">${g ? esc(g) : '暂无内置释义（可在下方词表补充）'}</div>
+      ${it.sentenceCn ? `<p class="vbd-cn">${esc(it.sentenceCn)}</p>` : ''}
+      ${it.note ? `<p class="vbd-note">备注：${esc(it.note)}</p>` : ''}
+    </div>
+    <div class="vbd-acts">
+      <button type="button" class="vbd-g g1" data-g="1"><b>忘了</b><span>本轮重抽</span></button>
+      <button type="button" class="vbd-g g2" data-g="2"><b>模糊</b><span>${fmtIv(p2.days)}后</span></button>
+      <button type="button" class="vbd-g g3" data-g="3"><b>记牢</b><span>${fmtIv(p3.days)}后</span></button>
+    </div>` : `<button type="button" class="vbd-reveal" id="vbdReveal">查看中文释义</button>`}`;
+    const rev = $('#vbdReveal');
+    if (rev) rev.onclick = () => { DECK.shown = true; drawDeck(); };
+    deckEl.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+      const grade = +b.dataset.g;
+      V.review(it.id, grade);
+      DECK.done++;
+      if (grade === 1) DECK.queue.push(it.id);
+      DECK.idx++;
+      DECK.shown = false;
+      drawFsrsBar();
+      drawDeck();
+    });
+  }
 
   function toast(msg, action) {
     toastEl.innerHTML = `<span>${esc(msg)}</span>`;
@@ -127,6 +210,7 @@
   }
 
   function render() {
+    drawFsrsBar();
     const list = V.query(qEl.value, sortEl.value);
     const all = V.count();
     countEl.textContent = `${all} 个词`;

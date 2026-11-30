@@ -117,7 +117,7 @@
       const st = yearStat(y);
       if (st.done) { touched++; done += st.done; right += st.right; }
     });
-    const vocabN = window.E2VOCAB ? window.E2VOCAB.all().length : 0;
+    const vocabN = window.E2V ? window.E2V.all().length : 0;
     let lastY = 0;
     try { lastY = +localStorage.getItem(E2_LAST_KEY) || 0; } catch (e) {}
     const hasLast = D.years.includes(lastY);
@@ -693,7 +693,7 @@
 
   /* ───── 阅读模式:手机上别把 A4 缩到 52%,改成单栏重排 ─────
      纸面预览是给打印用的;手机上要看题、要校对,就得一行行读得下去。 */
-  const RV = { on: false, idx: 0 };
+  const RV = { on: false, idx: 0, userSet: false };
   function rvUnit(u, i, total) {
     const d = unitDiff(u);
     const st = d.done
@@ -931,6 +931,7 @@
       }
     }
     draw();
+    if (!RV.userSet && window.innerWidth <= 700 && !RV.on) setRV(true);
   }
   function closePV(fromPop) {
     $('#pv').hidden = true;
@@ -985,7 +986,7 @@
     draw();
   };
   /* 阅读模式 ↔ A4 纸面 */
-  $('#pvrv').onclick = () => setRV(!RV.on);
+  $('#pvrv').onclick = () => { RV.userSet = true; setRV(!RV.on); };
   $('#rv').addEventListener('click', e => {
     const nav = e.target.closest('[data-rv]');
     if (nav) { RV.idx += +nav.dataset.rv; drawRV(); return; }

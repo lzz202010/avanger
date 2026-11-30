@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#f7f6f3">
 <title>生词本 · e2</title>
 <meta name="description" content="e2 生词本:收藏真题生词,查看中文释义、例句与备注,支持搜索与排序。">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=23">
-<link rel="stylesheet" href="style.css?v=23">
-<script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1')r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=24">
+<link rel="stylesheet" href="style.css?v=24">
+<script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1'||window.self!==window.top)r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)r.theme='dark';r.style=q.get('style')||localStorage.getItem('next.style')||'swiss';}catch(e){}</script>
 </head>
 <body class="vb-body">
 <div id="vb" class="vb">
@@ -17,6 +17,9 @@
     <h1>生词本</h1>
     <span class="vb-n" id="vbCount">0 个词</span>
   </header>
+
+  <section class="vb-fsrs" id="vbFsrs" hidden></section>
+  <section class="vb-deck" id="vbDeck" hidden></section>
 
   <div class="vb-bar">
     <input id="vbQ" class="vb-q" type="search" placeholder="搜单词 / 例句 / 备注" autocomplete="off">
@@ -37,12 +40,12 @@
   <p class="vb-empty" id="vbEmpty" hidden></p>
 </div>
 <div id="vbToast" class="toast" hidden></div>
-<script defer src="vocab.js?v=23"></script>
-<script defer src="gloss-data.js?v=23"></script>
-<script defer src="gloss.js?v=23"></script>
-<script defer src="words.js?v=23"></script>
-<script defer src="autocomplete.js?v=23"></script>
-<script defer src="vocab-page.js?v=23"></script>
-<script defer src="sw-reg.js?v=23"></script>
+<script defer src="vocab.js?v=24"></script>
+<script defer src="gloss-data.js?v=24"></script>
+<script defer src="gloss.js?v=24"></script>
+<script defer src="words.js?v=24"></script>
+<script defer src="autocomplete.js?v=24"></script>
+<script defer src="vocab-page.js?v=24"></script>
+<script defer src="sw-reg.js?v=24"></script>
 </body>
 </html>

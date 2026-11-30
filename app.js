@@ -16,7 +16,7 @@ const SUBJ = {
   logic: { name: '逻辑', pts: 2, per: 30, sec: 120, tgt: 46 },
   gk: { name: '公考', pts: 1, per: 135, sec: 55, tgt: 95 }
 };
-const OFFLINE_MODS = { gk: true, e2: true, or: true };
+const OFFLINE_MODS = { gk: true, e2: false, or: true };
 const ACTIVE_SUBJS = () => Object.keys(SUBJ).filter(k => !OFFLINE_MODS[k]);
 function sanitizeActiveState() {
   if (!S) return;
@@ -840,7 +840,11 @@ function settle(subj, pd) {
   const c = S.cards[pd.id], slip = pd.post >= 0.5;
   if (c) {
     c.kind = slip ? 'slip' : 'gap';
-    if (slip) { c.st = Math.max(pd.st0, 2); c.due = Math.min(c.due, Date.now() + 3 * DAY); }
+    if (slip) {
+      c.st = Math.max(pd.st0, 2);
+      c.fsS = Math.max(c.fsS || 0, 2.5);
+      c.due = Math.min(c.due, Date.now() + 3 * DAY);
+    }
   }
   const L = pendOf(subj), idx = L.indexOf(pd);
   if (idx >= 0) L.splice(idx, 1);
@@ -869,10 +873,12 @@ function toggleKind(subj, id) {
     c.kind = toSlip ? 'slip' : 'gap';
     if (toSlip) {
       c.st = Math.max(c.st, 2);
+      c.fsS = Math.max(c.fsS || 0, 2.5);
       c.due = Date.now() + 3 * DAY;
       eloShift(subj, c.t, 0.18, 0.03);
     } else {
       c.st = 0;
+      c.fsS = 0.6;
       c.rm = 0;
       c.due = Date.now() + DAY;
       eloShift(subj, c.t, -0.18, -0.03);
@@ -934,12 +940,53 @@ function shortestPath(subj) {
   return topicsOf(subj).slice().sort((a, b) => topicROI(subj, b) - topicROI(subj, a)).slice(0, 3);
 }
 
+/* ───────────── 极简 FSRS 遗忘概率调度 ───────────── */
+const FSRS_LEGACY_S = [0.8, 1.8, 4.0, 9.0, 20.0, 42.0];
+function fsrsStab(c) {
+  if (c && typeof c.fsS === 'number' && isFinite(c.fsS) && c.fsS > 0) return c.fsS;
+  return FSRS_LEGACY_S[clamp((c && c.st) || 0, 0, FSRS_LEGACY_S.length - 1)];
+}
+function fsrsRecall(c, now) {
+  if (!c || !c.last) return 0.5;
+  const dt = Math.max(0, ((now || Date.now()) - c.last) / DAY);
+  return Math.pow(1 + dt / (9 * fsrsStab(c)), -1);
+}
+function fsrsNext(prev, grade, lv, sprint, now) {
+  const g = clamp(grade | 0, 1, 4);
+  const rTgt = sprint ? 0.88 : 0.85;
+  let s, d;
+  if (!prev) {
+    s = [0.6, 1.8, 3.8, 7.5][g - 1];
+    d = clamp(5.0 + ((lv || 2) - 2) * 0.85 - (g - 3) * 0.85, 1.5, 9.5);
+  } else {
+    const prevS = fsrsStab(prev);
+    const prevD = (typeof prev.fsD === 'number' && isFinite(prev.fsD))
+      ? prev.fsD : clamp(5.0 + ((lv || 2) - 2) * 0.85, 1.5, 9.5);
+    const R = fsrsRecall(prev, now);
+    d = clamp(prevD - 0.65 * (g - 3) + 0.1 * (5 - prevD), 1.0, 10.0);
+    if (g === 1) {
+      s = clamp(Math.pow(prevS, 0.45) * 0.55, 0.5, 2.2);
+    } else {
+      const gMul = g === 2 ? 0.65 : g === 4 ? 1.35 : 1.0;
+      const gain = 1 + 0.45 * (11 - d) * Math.pow(prevS, -0.22) * (Math.exp(1.1 * (1 - R)) - 1 + 0.35) * gMul;
+      s = clamp(prevS * Math.max(g === 2 ? 1.05 : 1.2, gain), 0.8, 90);
+    }
+  }
+  const days = g === 1
+    ? (sprint ? 0.5 : 1.0)
+    : clamp(Math.round(9 * s * (1 / rTgt - 1) * 10) / 10, 0.5, sprint ? 21 : 45);
+  return { fsS: Math.round(s * 100) / 100, fsD: Math.round(d * 100) / 100, days: days };
+}
+
 /* ───────────── 推题引擎 2.0:真题母题出发 + 模拟例题同构调用 ───────────── */
 function dayKey(t) { const d = new Date(t || Date.now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function dueCards(subj) {
   const now = Date.now();
-  return Object.keys(S.cards).filter(id => S.cards[id].s === subj && S.cards[id].due <= now && !S.cards[id].rm)
-    .sort((a, b) => S.cards[a].due - S.cards[b].due);
+  const rCut = (!S || S.sprint !== false) ? 0.88 : 0.85;
+  return Object.keys(S.cards).filter(id => {
+    const c = S.cards[id];
+    return c && c.s === subj && !c.rm && (c.due <= now || fsrsRecall(c, now) <= rCut);
+  }).sort((a, b) => fsrsRecall(S.cards[a], now) - fsrsRecall(S.cards[b], now));
 }
 function slowIds(subj) {
   return Object.keys(S.cards).filter(id => {
@@ -1181,13 +1228,15 @@ function record(subj, q, pick, secs) {
   if (!c) st = ok ? (slow ? 2 : 4) : 0;
   else st = ok ? Math.min(c.st + 1, 5) : 0;
   const sp = !S || S.sprint !== false;
-  const iv = sp ? [1, 2, 4, 7, 10] : IV;
-  const days = ok ? iv[Math.max(0, st - 1)] * (slow ? 0.5 : 1) : (sp ? 1 : 2);
+  const stdSec = secOf(subj, q.t);
+  const grade = !ok ? 1 : slow ? 2 : (secs > 0 && secs <= stdSec * 0.6) ? 4 : 3;
+  const fs = fsrsNext(c, grade, q.lv, sp, now);
   S.cards[q.id] = {
-    s: subj, t: q.t, st: st, due: now + days * DAY, n: (c ? c.n : 0) + 1,
+    s: subj, t: q.t, st: st, due: now + fs.days * DAY, n: (c ? c.n : 0) + 1,
     ok: (c ? c.ok : 0) + (ok ? 1 : 0), w: (c ? c.w : 0) + (ok ? 0 : 1),
     last: now, p: pick, kind: ok && c ? c.kind : undefined,
-    lastSec: Math.round(secs), slow: ok ? (slow ? 1 : 0) : (c && c.slow ? 1 : 0)
+    lastSec: Math.round(secs), slow: ok ? (slow ? 1 : 0) : (c && c.slow ? 1 : 0),
+    fsS: fs.fsS, fsD: fs.fsD
   };
   S.subStats = S.subStats || {};
   const subKey = subj + '|' + (q.sub || q.t);
@@ -1254,6 +1303,74 @@ function dsDiagnosis() {
     return `条充错因指纹：近 ${n} 次条充错题中 ${pct}% 属于「${causes[0].name}」——${causes[0].tip}`;
   }
   return `条充错因指纹：近 ${n} 次条充错题存在条件混淆——务必先独立验真(1)(2)，双否后再检验联合(1)(2)`;
+}
+
+/* ───────────── 单位时间得分率（分/分钟）与考场止损账单 ───────────── */
+function calcYieldLedger(subj) {
+  const cf = SUBJ[subj];
+  if (!cf || !S || !S.subStats) return { total: 0, avgYield: 0, cutSec: 90, wins: [], traps: [] };
+  const prefix = subj + '|';
+  const items = [];
+  let sumOkPts = 0, sumMin = 0;
+  Object.keys(S.subStats).forEach(function (k) {
+    if (k.indexOf(prefix) !== 0) return;
+    const raw = S.subStats[k];
+    if (!raw || raw.n < 2 || !raw.totSec) return;
+    const acc = raw.ok / raw.n;
+    const avgSec = Math.round(raw.totSec / raw.n);
+    const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
+    sumOkPts += raw.ok * cf.pts;
+    sumMin += Math.max(0.25, raw.totSec / 60);
+    items.push({
+      name: k.slice(prefix.length),
+      n: raw.n,
+      ok: raw.ok,
+      acc: acc,
+      avgSec: avgSec,
+      ptsPerMin: ptsPerMin,
+      slowRate: (raw.slow || 0) / raw.n
+    });
+  });
+  const cutSec = Math.min(cf.sec, Math.max(75, Math.round(cf.sec * 0.65 / 15) * 15));
+  if (!items.length) return { total: 0, avgYield: 0, cutSec: cutSec, wins: [], traps: [] };
+  const wins = items.filter(x => x.acc >= 0.65 && x.avgSec <= cf.sec * 1.15)
+    .sort((a, b) => b.ptsPerMin - a.ptsPerMin)
+    .slice(0, 3);
+  const winSet = new Set(wins.map(x => x.name));
+  const traps = items.filter(x => !winSet.has(x.name) && (x.acc < 0.6 || x.avgSec > cf.sec * 1.15))
+    .sort((a, b) => a.ptsPerMin - b.ptsPerMin)
+    .slice(0, 2);
+  return {
+    total: items.length,
+    avgYield: sumMin > 0 ? sumOkPts / sumMin : 0,
+    cutSec: cutSec,
+    wins: wins,
+    traps: traps
+  };
+}
+
+function renderYieldCard(subj, opts) {
+  const L = calcYieldLedger(subj);
+  const hasRows = L.wins.length || L.traps.length;
+  if (!hasRows) {
+    if (opts && opts.hideEmpty) return '';
+    return `<section class="yield-card is-empty">
+      <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span>自动累计</span></div>
+      <div class="yc-empty">同一二级母型刷满 2 题后，自动算清你的「高产抢分区」与「超 ${L.cutSec}s 止损黑洞」，零额外操作。</div>
+    </section>`;
+  }
+  const rowHtml = (x, isTrap) => `<div class="yc-row${isTrap ? ' is-trap' : ''}">
+    <span class="yc-tag">${isTrap ? '止损黑洞' : '高产抢分'}</span>
+    <div class="yc-main">
+      <div class="yc-top"><span class="yc-name">${esc(x.name)}</span><span class="mono yc-val">${x.ptsPerMin.toFixed(2)} 分/分</span></div>
+      <div class="yc-sub">${x.n} 题 · 命中 ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s${isTrap ? ` · 考场卡超 ${L.cutSec}s 果断蒙猜止损` : ' · 考场优先拿稳'}</div>
+    </div>
+  </div>`;
+  return `<section class="yield-card">
+    <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span class="mono">均产出 ${L.avgYield.toFixed(2)} 分/分</span></div>
+    ${L.wins.map(x => rowHtml(x, false)).join('')}
+    ${L.traps.map(x => rowHtml(x, true)).join('')}
+  </section>`;
 }
 
 /* ───────────── 通用渲染 ───────────── */
@@ -1686,18 +1803,38 @@ function viewHomeWR() {
     <div class="cap">管综写作 · 已精读</div>
     <button class="go" id="go">${wr.last ? '继续精读' : '进入写作真题'}</button>
     <div class="mode-pills"><a href="#/writing/doc/guide-lz">论效方法</a><a href="#/writing/doc/guide-ls">论说方法</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
+    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
 }
+function readE2Summary() {
+  const now = Date.now();
+  const ans = load('e2.myans', {}) || {};
+  const years = Object.keys(ans).filter(y => ans[y] && Object.keys(ans[y]).length > 0);
+  let doneQ = 0;
+  years.forEach(y => { doneQ += Object.keys(ans[y]).length; });
+  const vocab = load('e2.vocab.v1', []);
+  const vList = Array.isArray(vocab) ? vocab.filter(x => x && x.word) : [];
+  const dueV = vList.filter(x => !x.due || x.due <= now).length;
+  let lastY = 0;
+  try { lastY = +localStorage.getItem('e2.lastYear') || 0; } catch (e) {}
+  if (lastY < 2010 || lastY > 2025) lastY = 0;
+  return { touched: years.length, doneQ: doneQ, vocabN: vList.length, dueV: dueV, lastY: lastY };
+}
 function viewHomeE2() {
+  const e2 = readE2Summary();
+  const pct = Math.min(100, Math.round(e2.touched / 16 * 100));
+  const targetY = e2.lastY || 2025;
   html(`<section class="home">
     ${subjSwitch('home', true)}
-    <div class="big"><span class="num">16</span><span class="of">/ 套真题</span></div>
-    <div class="cap">2010–2025 考研英语二 · A4 打印 · 作文 · 生词本</div>
-    <button class="go" id="go">进入英语二真题站</button>
-    <div class="mode-pills"><a href="#/e2/writing">英语二作文</a><a href="#/e2/vocab">生词本</a><a href="e2/index.html" target="_blank" rel="noopener">新窗口全屏打开</a></div>
+    <div class="big"><span class="num">${e2.touched}</span><span class="of">/ 16 套</span></div>
+    <div class="cap">考研英语二 · 已答 ${e2.doneQ} 题 · 生词 ${e2.vocabN} 词${e2.dueV ? `（待抽背 ${e2.dueV}）` : ''}</div>
+    <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <button class="go" id="go">${e2.lastY ? `继续 ${e2.lastY} 真题` : `开始 ${targetY} 真题`}</button>
+    <div class="mode-pills"><a href="#/e2">全部年份</a><a href="#/e2/writing">作文模板</a><a href="#/e2/vocab"${e2.dueV ? ' class="hot"' : ''}>生词本${e2.dueV ? ` (${e2.dueV})` : ''}</a></div>
+    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
   </section>`);
-  $('#go').onclick = () => { location.hash = '#/e2'; };
+  $('#go').onclick = () => { location.hash = '#/e2/y/' + targetY; };
 }
 function calcStreak() {
   let streak = 0;
@@ -2075,6 +2212,7 @@ function viewHome() {
       ${resume ? '<a href="#" id="newg">换新一组</a>' : '<a href="#" id="goHotReal">高频真题</a>'}
       ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题 (${wrongQ.length})</a>` : ''}
     </div>
+    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
   </section>`);
 
   const tipEl = $('#kgTip');
@@ -4281,6 +4419,8 @@ function viewBank() {
           }).join('')}
         </div>
 
+        ${renderYieldCard(subj, { hideEmpty: true })}
+
         <div class="radar-card">
           <div class="radar-h"><b>历年真题高频二级母型 TOP 8</b><span>真题 ${totalReal} 道 · 配套例题 ${totalMock} 道</span></div>
           ${topSubs.map((s, idx) => {
@@ -4486,6 +4626,7 @@ function viewMe() {
     <div><b>${slips.length}</b><span>手滑失误（3天复查）</span></div>
   </section>
   ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
+  ${renderYieldCard(subj)}
 
   <section class="days-card">
     <div class="days-head"><span>近 14 天刷题节奏</span><span class="mono">累计 ${sum14} 题 · 今日 ${S.days[dayKey()] || 0} 题</span></div>
@@ -4519,7 +4660,8 @@ function viewMe() {
   <div class="grp">${row('ex', '导出备份 (.json)', S.lastBackup ? ago(S.lastBackup) : '从未', 'chev')}${row('im', '从备份文件恢复', '', 'chev')}</div>
   <div class="grp-h"><span>本机自动快照（保留最近 7 天）</span></div>
   <div class="grp" id="snaps"><div class="row-i off"><span>读取中…</span></div></div>
-  <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>`, { async: true });
+  <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>
+  <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>`, { async: true });
 
   app.querySelectorAll('a.row-i').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
   app.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
@@ -4663,9 +4805,29 @@ async function bkFolder(askUser) {
   }
   return root.name === BK_DIR ? root : root.getDirectoryHandle(BK_DIR, { create: true });
 }
+const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1'];
+function packE2() {
+  const out = {};
+  let has = false;
+  E2_BK_KEYS.forEach(k => {
+    try {
+      const v = localStorage.getItem(k);
+      if (v != null && v !== '') { out[k] = v; has = true; }
+    } catch (e) {}
+  });
+  return has ? out : null;
+}
+function unpackE2(obj) {
+  if (!obj || typeof obj !== 'object') return;
+  E2_BK_KEYS.forEach(k => {
+    if (obj[k] != null) {
+      try { localStorage.setItem(k, typeof obj[k] === 'string' ? obj[k] : JSON.stringify(obj[k])); } catch (e) {}
+    }
+  });
+}
 async function exportBackup(ev) {
   if (ev) ev.preventDefault();
-  const name = bkName(), json = JSON.stringify({ app: 'ultimate', at: new Date().toISOString(), S: S, OR: load('ult.or.v1', null), WR: load('gzb.wr.v1', null) });
+  const name = bkName(), json = JSON.stringify({ app: 'ultimate', at: new Date().toISOString(), S: S, OR: load('ult.or.v1', null), WR: load('gzb.wr.v1', null), E2: packE2() });
   const done = msg => { S.lastBackup = Date.now(); save(); if (msg) toast(msg); if (location.hash === '#/me') viewMe(); };
   try {
     if (window.showDirectoryPicker) {
@@ -4717,14 +4879,16 @@ function applyBackup(text, name) {
   try { d = JSON.parse(text); } catch (e) { toast('不是有效的备份文件'); return; }
   if (d.app !== 'ultimate' || !d.S) { toast('不是本站兼容的备份文件'); return; }
   const n = Object.keys(d.S.cards || {}).length;
-  ask('用「' + name + '」恢复?\n备份时间 ' + new Date(d.at).toLocaleString('zh-CN') + '，共做过 ' + n + ' 题。\n当前记录将被覆盖。', { ok: '恢复' })
-    .then(y => { if (y) { if (d.OR) store('ult.or.v1', d.OR); if (d.WR) store('gzb.wr.v1', d.WR); restoreS(d.S); toast('已成功恢复记录'); } });
+  const e2Note = d.E2 ? '（含英语二真题与生词本）' : '';
+  ask('用「' + name + '」恢复?\n备份时间 ' + new Date(d.at).toLocaleString('zh-CN') + '，共做过 ' + n + ' 题' + e2Note + '。\n当前记录将被覆盖。', { ok: '恢复' })
+    .then(y => { if (y) { if (d.OR) store('ult.or.v1', d.OR); if (d.WR) store('gzb.wr.v1', d.WR); if (d.E2) unpackE2(d.E2); restoreS(d.S); toast('已成功恢复记录'); } });
 }
 async function autoSnap() {
-  if (!window.indexedDB || !Object.keys(S.cards).length) return;
+  const e2Pack = packE2();
+  if (!window.indexedDB || (!Object.keys(S.cards).length && !e2Pack)) return;
   try {
     const k = dayKey(), list = (await kvGet('snaps')) || [];
-    await kvSet('snap:' + k, { at: Date.now(), n: Object.keys(S.cards).length, S: JSON.parse(JSON.stringify(Object.assign({}, S, { cur: null }))) });
+    await kvSet('snap:' + k, { at: Date.now(), n: Object.keys(S.cards).length, S: JSON.parse(JSON.stringify(Object.assign({}, S, { cur: null }))), E2: e2Pack });
     if (list.indexOf(k) < 0) list.unshift(k);
     for (const old of list.splice(7)) await kvDel('snap:' + old);
     await kvSet('snaps', list);
@@ -4743,7 +4907,7 @@ async function fillSnaps() {
   box.querySelectorAll('[data-snap]').forEach(a => a.onclick = async function (ev) {
     ev.preventDefault();
     const x = await kvGet('snap:' + a.dataset.snap);
-    if (x && await ask('恢复到 ' + new Date(x.at).toLocaleString('zh-CN') + ' 的记录(做过 ' + x.n + ' 题)?', { ok: '恢复' })) { restoreS(x.S); toast('已恢复'); }
+    if (x && await ask('恢复到 ' + new Date(x.at).toLocaleString('zh-CN') + ' 的记录(做过 ' + x.n + ' 题)?', { ok: '恢复' })) { if (x.E2) unpackE2(x.E2); restoreS(x.S); toast('已恢复'); }
   });
 }
 
@@ -5289,12 +5453,17 @@ function viewExtreme(subArg) {
 }
 
 /* ───────────── 嵌入 e2 考研英语二真题站 ───────────── */
-function viewE2(sub) {
+function viewE2(sub, param) {
+  const isYear = sub === 'y' && /^\d{4}$/.test(param || '');
   const base = sub === 'writing' ? 'e2/writing.html' : sub === 'vocab' ? 'e2/vocab.html' : 'e2/index.html';
   const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
   const ds = document.documentElement.dataset;
   const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const src = base + '?v=26113001&embed=1&theme=' + (dark ? 'dark' : 'light');
+  const st = curStyleId();
+  const q = new URLSearchParams({ v: '26113002', embed: '1', theme: dark ? 'dark' : 'light', style: st });
+  if (isYear) q.set('y', param);
+  const src = base + '?' + q.toString();
+  const openHref = isYear ? `${base}?y=${param}` : base;
   html(`<div class="e2-shell">
     <div class="e2-bar">
       <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>
@@ -5303,12 +5472,10 @@ function viewE2(sub) {
         <a href="#/e2/writing" class="${cur === 'writing' ? 'on' : ''}">作文</a>
         <a href="#/e2/vocab" class="${cur === 'vocab' ? 'on' : ''}">生词本</a>
       </div>
-      <a class="e2-open" href="${base}" target="_blank" rel="noopener">新窗口</a>
+      <a class="e2-open" href="${openHref}" target="_blank" rel="noopener">新窗口</a>
     </div>
     <iframe class="e2-frame" src="${src}" title="考研英语二真题站"></iframe>
   </div>`);
-  const bk = $('#e2Back');
-  if (bk) bk.onclick = () => { if (S.homeTab === 'e2') { S.homeTab = ''; save(); } };
 }
 
 function syncNav(r) {
@@ -5361,7 +5528,7 @@ function route() {
   else if (r === 's') viewSession();
   else if (r === 'sum') viewSum();
   else if (r === 'extreme') viewExtreme(h[1]);
-  else if (r === 'e2') viewE2(h[1]);
+  else if (r === 'e2') viewE2(h[1], h[2]);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
   else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
   else viewHome();
@@ -5384,13 +5551,7 @@ document.addEventListener('click', function (ev) {
     else route();
     return;
   }
-  if (b.dataset.subj === 'e2') {
-    S.homeTab = '';
-    save();
-    location.hash = '#/e2';
-    return;
-  }
-  if (b.dataset.subj === 'or' || b.dataset.subj === 'wr') S.homeTab = b.dataset.subj;
+  if (b.dataset.subj === 'or' || b.dataset.subj === 'wr' || b.dataset.subj === 'e2') S.homeTab = b.dataset.subj;
   else { S.subj = b.dataset.subj; S.homeTab = ''; }
   curScrollKey = routeScrollKey(location.hash);
   delete SCROLL_POS[curScrollKey];

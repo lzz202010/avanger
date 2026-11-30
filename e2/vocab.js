@@ -113,6 +113,57 @@
       return list;
     },
     on(fn) { if (typeof fn === 'function') subs.push(fn); },
+    /* 极简 FSRS 遗忘概率复习调度 (grade: 1=忘了, 2=模糊, 3=记牢) */
+    fsrsRecall(it, now) {
+      const DAY = 86400000;
+      if (!it || !it.lastRev) return 0;
+      const dt = Math.max(0, ((now || Date.now()) - it.lastRev) / DAY);
+      const st = (typeof it.fsS === 'number' && isFinite(it.fsS) && it.fsS > 0) ? it.fsS : 1.0;
+      return Math.pow(1 + dt / (9 * st), -1);
+    },
+    previewNext(it, grade, now) {
+      const g = Math.max(1, Math.min(3, grade | 0));
+      const tNow = now || Date.now();
+      let s, d;
+      if (!it || !it.lastRev || !(it.fsS > 0)) {
+        s = [0.6, 1.8, 4.2][g - 1];
+        d = [6.8, 5.4, 4.2][g - 1];
+      } else {
+        const prevS = it.fsS;
+        const prevD = (typeof it.fsD === 'number' && isFinite(it.fsD)) ? it.fsD : 5.0;
+        const R = api.fsrsRecall(it, tNow);
+        d = Math.max(1.0, Math.min(10.0, prevD - 0.7 * (g - 2) + 0.1 * (5 - prevD)));
+        if (g === 1) {
+          s = Math.max(0.5, Math.min(1.8, Math.pow(prevS, 0.45) * 0.55));
+        } else {
+          const mul = g === 2 ? 0.7 : 1.25;
+          const gain = 1 + 0.45 * (11 - d) * Math.pow(prevS, -0.22) * (Math.exp(1.1 * (1 - R)) - 1 + 0.35) * mul;
+          s = Math.max(0.8, Math.min(90, prevS * Math.max(g === 2 ? 1.08 : 1.35, gain)));
+        }
+      }
+      const days = g === 1 ? 0.5 : Math.max(1, Math.min(45, Math.round(9 * s * (1 / 0.88 - 1) * 10) / 10));
+      return { fsS: Math.round(s * 100) / 100, fsD: Math.round(d * 100) / 100, days };
+    },
+    review(id, grade) {
+      const DAY = 86400000;
+      const list = read();
+      const it = list.find(x => x.id === id);
+      if (!it) return null;
+      const now = Date.now();
+      const nx = api.previewNext(it, grade, now);
+      it.fsS = nx.fsS;
+      it.fsD = nx.fsD;
+      it.lastRev = now;
+      it.revN = (it.revN || 0) + 1;
+      it.due = now + nx.days * DAY;
+      write(list);
+      return { item: it, days: nx.days };
+    },
+    dueList(now) {
+      const tNow = now || Date.now();
+      return read().filter(x => !x.due || x.due <= tNow || api.fsrsRecall(x, tNow) <= 0.88)
+        .sort((a, b) => api.fsrsRecall(a, tNow) - api.fsrsRecall(b, tNow));
+    },
     sourceText(src) {
       if (!src || src.type === 'manual') return '手动添加';
       const sec = { cloze: '完形填空', reading: '阅读理解', partb: '阅读 Part B',
