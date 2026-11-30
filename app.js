@@ -1308,41 +1308,97 @@ function dsDiagnosis() {
 /* ───────────── 单位时间得分率（分/分钟）与考场止损账单 ───────────── */
 function calcYieldLedger(subj) {
   const cf = SUBJ[subj];
-  if (!cf || !S || !S.subStats) return { total: 0, avgYield: 0, cutSec: 90, wins: [], traps: [] };
+  const cutSec = cf ? Math.min(cf.sec, Math.max(75, Math.round(cf.sec * 0.65 / 15) * 15)) : 90;
+  const tgtPts = (S && S.target && S.target[subj]) || (cf ? cf.tgt : 60);
+  const examMin = cf ? (cf.per * cf.sec / 60) : 60;
+  const targetYield = examMin > 0 ? tgtPts / examMin : 1.0;
+  if (!cf || !S) return { total: 0, rawN: 0, mode: 'sub', avgYield: 0, avgSecAll: 0, targetYield: targetYield, cutSec: cutSec, wins: [], traps: [] };
+
   const prefix = subj + '|';
-  const items = [];
-  let sumOkPts = 0, sumMin = 0;
-  Object.keys(S.subStats).forEach(function (k) {
-    if (k.indexOf(prefix) !== 0) return;
-    const raw = S.subStats[k];
-    if (!raw || raw.n < 2 || !raw.totSec) return;
-    const acc = raw.ok / raw.n;
-    const avgSec = Math.round(raw.totSec / raw.n);
-    const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
-    sumOkPts += raw.ok * cf.pts;
-    sumMin += Math.max(0.25, raw.totSec / 60);
-    items.push({
-      name: k.slice(prefix.length),
-      n: raw.n,
-      ok: raw.ok,
-      acc: acc,
-      avgSec: avgSec,
-      ptsPerMin: ptsPerMin,
-      slowRate: (raw.slow || 0) / raw.n
+  let items = [], sumOkPts = 0, sumMin = 0, sumN = 0, sumSec = 0, rawN = 0, mode = 'sub';
+
+  // 1. 优先读取二级母型精确计时 (S.subStats)
+  if (S.subStats) {
+    Object.keys(S.subStats).forEach(function (k) {
+      if (k.indexOf(prefix) !== 0) return;
+      const raw = S.subStats[k];
+      if (!raw || !raw.n) return;
+      rawN += raw.n;
+      if (raw.n < 2 || !raw.totSec) return;
+      const acc = raw.ok / raw.n;
+      const avgSec = Math.round(raw.totSec / raw.n);
+      const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
+      sumOkPts += raw.ok * cf.pts;
+      sumMin += Math.max(0.25, raw.totSec / 60);
+      sumN += raw.n;
+      sumSec += raw.totSec;
+      items.push({
+        name: k.slice(prefix.length),
+        tid: '',
+        n: raw.n,
+        ok: raw.ok,
+        acc: acc,
+        avgSec: avgSec,
+        ptsPerMin: ptsPerMin,
+        slowRate: (raw.slow || 0) / raw.n
+      });
     });
-  });
-  const cutSec = Math.min(cf.sec, Math.max(75, Math.round(cf.sec * 0.65 / 15) * 15));
-  if (!items.length) return { total: 0, avgYield: 0, cutSec: cutSec, wins: [], traps: [] };
+  }
+
+  // 2. 兼容老存档：若二级母型尚未满 2 题，则自动按一级考点 (S.cards) 聚合
+  if (!items.length && S.cards) {
+    const byT = {};
+    Object.keys(S.cards).forEach(function (id) {
+      const c = S.cards[id];
+      if (!c || c.s !== subj || !(c.lastSec > 0)) return;
+      const b = byT[c.t] || (byT[c.t] = { n: 0, ok: 0, slow: 0, totSec: 0 });
+      b.n++;
+      if (c.ok > 0 && c.ok >= c.w) b.ok++;
+      if (c.slow) b.slow++;
+      b.totSec += c.lastSec;
+    });
+    Object.keys(byT).forEach(function (tid) {
+      const b = byT[tid];
+      rawN = Math.max(rawN, b.n);
+      if (b.n < 2 || !b.totSec) return;
+      mode = 'topic';
+      const acc = b.ok / b.n;
+      const avgSec = Math.round(b.totSec / b.n);
+      const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
+      sumOkPts += b.ok * cf.pts;
+      sumMin += Math.max(0.25, b.totSec / 60);
+      sumN += b.n;
+      sumSec += b.totSec;
+      items.push({
+        name: topicName(subj, tid).split(' · ')[0],
+        tid: tid,
+        n: b.n,
+        ok: b.ok,
+        acc: acc,
+        avgSec: avgSec,
+        ptsPerMin: ptsPerMin,
+        slowRate: b.slow / b.n
+      });
+    });
+  }
+
+  if (!items.length) {
+    return { total: 0, rawN: rawN, mode: mode, avgYield: 0, avgSecAll: 0, targetYield: targetYield, cutSec: cutSec, wins: [], traps: [] };
+  }
   const wins = items.filter(x => x.acc >= 0.65 && x.avgSec <= cf.sec * 1.15)
     .sort((a, b) => b.ptsPerMin - a.ptsPerMin)
     .slice(0, 3);
   const winSet = new Set(wins.map(x => x.name));
-  const traps = items.filter(x => !winSet.has(x.name) && (x.acc < 0.6 || x.avgSec > cf.sec * 1.15))
+  const traps = items.filter(x => !winSet.has(x.name) && (x.acc < 0.6 || x.avgSec > cf.sec * 1.15 || x.ptsPerMin < targetYield * 0.85))
     .sort((a, b) => a.ptsPerMin - b.ptsPerMin)
     .slice(0, 2);
   return {
     total: items.length,
+    rawN: rawN,
+    mode: mode,
     avgYield: sumMin > 0 ? sumOkPts / sumMin : 0,
+    avgSecAll: sumN > 0 ? Math.round(sumSec / sumN) : 0,
+    targetYield: targetYield,
     cutSec: cutSec,
     wins: wins,
     traps: traps
@@ -1350,27 +1406,110 @@ function calcYieldLedger(subj) {
 }
 
 function renderYieldCard(subj, opts) {
+  const cf = SUBJ[subj];
   const L = calcYieldLedger(subj);
   const hasRows = L.wins.length || L.traps.length;
-  if (!hasRows) {
-    if (opts && opts.hideEmpty) return '';
-    return `<section class="yield-card is-empty">
-      <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span>自动累计</span></div>
-      <div class="yc-empty">同一二级母型刷满 2 题后，自动算清你的「高产抢分区」与「超 ${L.cutSec}s 止损黑洞」，零额外操作。</div>
-    </section>`;
-  }
-  const rowHtml = (x, isTrap) => `<div class="yc-row${isTrap ? ' is-trap' : ''}">
-    <span class="yc-tag">${isTrap ? '止损黑洞' : '高产抢分'}</span>
-    <div class="yc-main">
-      <div class="yc-top"><span class="yc-name">${esc(x.name)}</span><span class="mono yc-val">${x.ptsPerMin.toFixed(2)} 分/分</span></div>
-      <div class="yc-sub">${x.n} 题 · 命中 ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s${isTrap ? ` · 考场卡超 ${L.cutSec}s 果断蒙猜止损` : ' · 考场优先拿稳'}</div>
+  if (!hasRows && opts && opts.hideEmpty) return '';
+
+  const meet = hasRows && L.avgYield >= L.targetYield;
+  const kpiHtml = `<div class="yc-kpis">
+    <div class="yc-kpi">
+      <b class="mono${hasRows ? (meet ? ' ok' : ' bad') : ''}">${hasRows ? L.avgYield.toFixed(2) : '—'}<em>分/分</em></b>
+      <span>目标 ≥ ${L.targetYield.toFixed(2)}</span>
+    </div>
+    <div class="yc-kpi">
+      <b class="mono">${hasRows ? L.avgSecAll + 's' : cf.sec + 's'}</b>
+      <span>${hasRows ? '当前均题耗时' : '考场单题预算'}</span>
+    </div>
+    <div class="yc-kpi">
+      <b class="mono warn">${L.cutSec}s</b>
+      <span>考场止损红线</span>
     </div>
   </div>`;
+
+  if (!hasRows) {
+    const prog = Math.min(100, Math.round(Math.min(L.rawN, 2) / 2 * 100));
+    return `<section class="yield-card is-empty">
+      <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span class="yc-pill">考场配速标尺</span></div>
+      ${kpiHtml}
+      <div class="yc-cold">
+        <div class="yc-cmeta">
+          <span>同一母型刷满 2 题自动点亮「抢分区 / 止损黑洞」</span>
+          <a href="#" class="yc-go" id="ycSpeedTest" data-ycstart="${subj}">5 题测配速 →</a>
+        </div>
+        <div class="yc-prog"><i style="width:${prog}%"></i></div>
+      </div>
+    </section>`;
+  }
+
+  const maxY = Math.max(L.targetYield * 1.6, ...L.wins.concat(L.traps).map(x => x.ptsPerMin), 1.5);
+  const markPct = Math.min(92, Math.max(12, Math.round(L.targetYield / maxY * 100)));
+  const rowHtml = (x, isTrap) => {
+    const pct = Math.min(100, Math.max(6, Math.round(x.ptsPerMin / maxY * 100)));
+    const drillAttr = x.tid
+      ? `data-yctopic="${esc(subj)}|${esc(x.tid)}|${esc(x.name)}"`
+      : `data-ycsub="${esc(subj)}|${esc(x.name)}"`;
+    return `<div class="yc-row${isTrap ? ' is-trap' : ''}">
+      <span class="yc-tag">${isTrap ? '止损黑洞' : '高产抢分'}</span>
+      <div class="yc-main">
+        <div class="yc-top">
+          <span class="yc-name">${esc(x.name)}</span>
+          <span class="mono yc-val">${x.ptsPerMin.toFixed(2)} 分/分</span>
+        </div>
+        <div class="yc-bar" title="竖线为考场目标达标线 ${L.targetYield.toFixed(2)} 分/分">
+          <i style="width:${pct}%"></i>
+          <em style="left:${markPct}%"></em>
+        </div>
+        <div class="yc-sub">
+          <span>${x.n} 题 · 命中 ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s${isTrap ? ` · 超 ${L.cutSec}s 果断蒙猜` : ' · 优先拿稳'}</span>
+          ${isTrap ? `<a href="#" class="yc-drill" ${drillAttr}>提速专练 →</a>` : ''}
+        </div>
+      </div>
+    </div>`;
+  };
+
   return `<section class="yield-card">
-    <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span class="mono">均产出 ${L.avgYield.toFixed(2)} 分/分</span></div>
-    ${L.wins.map(x => rowHtml(x, false)).join('')}
-    ${L.traps.map(x => rowHtml(x, true)).join('')}
+    <div class="yc-h">
+      <b>考场时间账单 · 分/分钟</b>
+      <span class="yc-pill${meet ? ' ok' : ' bad'}">${meet ? '配速达标' : '低于目标配速'}</span>
+    </div>
+    ${kpiHtml}
+    <div class="yc-rows">
+      ${L.wins.map(x => rowHtml(x, false)).join('')}
+      ${L.traps.map(x => rowHtml(x, true)).join('')}
+    </div>
   </section>`;
+}
+function bindYieldCard(root, subj) {
+  if (!root) return;
+  const st = root.querySelector('#ycSpeedTest');
+  if (st) st.onclick = ev => {
+    ev.preventDefault();
+    loadData(subj).then(function (d) {
+      const top = shortestPath(subj);
+      const tids = (top.length ? top : topicsOf(subj)).map(t => t.id);
+      const used = new Set(), ids = [], tags = {};
+      for (let i = 0; ids.length < 5 && i < tids.length * 3; i++) {
+        const q = bestIn(d, subj, tids[i % tids.length], 0.72, used, { real: true }) || bestIn(d, subj, tids[i % tids.length], 0.72, used);
+        if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '配速测验'; }
+      }
+      if (ids.length) startSession({ mode: 'list', subj: subj, ids: ids.slice(0, 5), tags: tags, title: SUBJ[subj].name + ' · 5题测配速' });
+    });
+  };
+  root.querySelectorAll('[data-yctopic]').forEach(a => a.onclick = ev => {
+    ev.preventDefault();
+    const parts = a.dataset.yctopic.split('|');
+    startDyn(parts[0], { mode: 'topic', tid: parts[1], title: parts[2] + ' · 提速专练' });
+  });
+  root.querySelectorAll('[data-ycsub]').forEach(a => a.onclick = ev => {
+    ev.preventDefault();
+    const parts = a.dataset.ycsub.split('|');
+    loadData(parts[0]).then(function (d) {
+      const hit = Object.values(d.subLaws || {}).find(x => x.name === parts[1]);
+      if (hit) startDyn(parts[0], { mode: 'topic', tid: hit.tid, sub: hit.name, title: hit.name + ' · 提速专练' });
+      else startTrain(parts[0]);
+    });
+  });
 }
 
 /* ───────────── 通用渲染 ───────────── */
@@ -1506,9 +1645,17 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = (window.UFILES.v ? '?v=' + window.UFILES.v : '');
+  const v = '?v=26113003';
   const one = (f, done) => { const t = document.createElement('script'); t.src = f + v; t.onload = done; t.onerror = () => toast('写作内容加载失败'); document.head.append(t); };
   one('writing-data.js', () => one('writing.js', cb));
+}
+function loadE2Native(cb) {
+  if (window.renderE2) { cb(); return; }
+  const t = document.createElement('script');
+  t.src = 'e2-native.js?v=26113003';
+  t.onload = cb;
+  t.onerror = () => toast('英语二模块加载失败');
+  document.head.append(t);
 }
 const idle = f => (window.requestIdleCallback || (g => setTimeout(g, 300)))(f);
 let stopGraph = null;
@@ -1797,12 +1944,16 @@ function viewHomeOR() {
 }
 function viewHomeWR() {
   const wr = load('gzb.wr.v1', {}), n = Object.keys(wr.read || {}).length;
+  const hitVals = Object.values(wr.hits || {}).filter(v => typeof v === 'number');
+  const avgHit = hitVals.length ? Math.round(hitVals.reduce((a, b) => a + b, 0) / hitVals.length) : null;
+  const pct = Math.min(100, Math.round(n / 30 * 100));
   html(`<section class="home">
     ${subjSwitch('home', true)}
     <div class="big"><span class="num">${n}</span><span class="of">/ 30 篇</span></div>
-    <div class="cap">管综写作 · 已精读</div>
-    <button class="go" id="go">${wr.last ? '继续精读' : '进入写作真题'}</button>
-    <div class="mode-pills"><a href="#/writing/doc/guide-lz">论效方法</a><a href="#/writing/doc/guide-ls">论说方法</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
+    <div class="cap">管综写作 · 已精练${avgHit != null ? ` · 论证漏洞命中 ${avgHit}%` : ' · 找错定性 / 审题四步'}</div>
+    <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <button class="go" id="go">${wr.last ? '继续写作实战' : '开始写作实战'}</button>
+    <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/doc/cheat">考前一页纸</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
     <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
@@ -2179,6 +2330,122 @@ function mountHomeGraph(canvas, subj, onSelect, onStats) {
   };
 }
 
+function squarifyTreemap(items, x, y, w, h) {
+  const out = [];
+  const list = items.slice().sort((a, b) => b.val - a.val);
+  const total = list.reduce((s, it) => s + it.val, 0);
+  if (!total || w <= 0 || h <= 0) return out;
+  const scale = (w * h) / total;
+  const areas = list.map(it => Object.assign({}, it, { a: it.val * scale }));
+
+  function worst(row, side) {
+    if (!row.length || side <= 0) return Infinity;
+    let sum = 0, mx = 0, mn = Infinity;
+    for (let i = 0; i < row.length; i++) {
+      const a = row[i].a;
+      sum += a;
+      if (a > mx) mx = a;
+      if (a < mn) mn = a;
+    }
+    const s2 = sum * sum, side2 = side * side;
+    return Math.max((side2 * mx) / s2, s2 / (side2 * mn));
+  }
+
+  let rx = x, ry = y, rw = w, rh = h, i = 0;
+  while (i < areas.length) {
+    const horiz = rw >= rh;
+    const side = Math.min(rw, rh);
+    const row = [areas[i++]];
+    while (i < areas.length) {
+      const next = row.concat([areas[i]]);
+      if (worst(next, side) <= worst(row, side)) row.push(areas[i++]);
+      else break;
+    }
+    const rowSum = row.reduce((s, it) => s + it.a, 0);
+    const thick = side > 0 ? rowSum / side : 0;
+    let cur = 0;
+    for (let j = 0; j < row.length; j++) {
+      const len = thick > 0 ? row[j].a / thick : 0;
+      out.push(Object.assign({}, row[j], horiz
+        ? { x: rx, y: ry + cur, w: thick, h: len }
+        : { x: rx + cur, y: ry, w: len, h: thick }));
+      cur += len;
+    }
+    if (horiz) { rx += thick; rw = Math.max(0, rw - thick); }
+    else { ry += thick; rh = Math.max(0, rh - thick); }
+  }
+  return out;
+}
+
+function mountHomeHeatmap(container, subj, onSelect) {
+  if (!container) return () => {};
+  const ts = topicsOf(subj), pts = SUBJ[subj].pts;
+  const wrongCnt = {};
+  Object.keys(S.cards || {}).forEach(id => {
+    const c = S.cards[id];
+    if (c && c.s === subj && c.w > 0 && c.st === 0 && !c.rm && c.kind !== 'slip') {
+      wrongCnt[c.t] = (wrongCnt[c.t] || 0) + 1;
+    }
+  });
+  const topROI = shortestPath(subj);
+  const rawNodes = ts.map(t => {
+    const m = mastery(subj, t.id);
+    const st = stage(subj, t.id).k;
+    const lk = leak(subj, t);
+    const fullPts = Math.round(t.w * pts * 10) / 10;
+    const short = t.name.split(' · ')[0].replace(/与/g, '/').replace(/应用题/, '应用');
+    const L = tpList(subj, t.id);
+    let dm = 0;
+    if (L.length >= 2) {
+      const r0 = L.slice(-5).reduce((s, x) => s + (x.r > 0 ? 1 : 0), 0) / Math.min(5, L.length);
+      const r1 = L.slice(0, Math.max(1, L.length - 3)).reduce((s, x) => s + (x.r > 0 ? 1 : 0), 0) / Math.max(1, L.length - 3);
+      dm = Math.round((r0 - r1) * 100);
+    }
+    return { t, short, m, st, lk, fullPts, wrN: wrongCnt[t.id] || 0, dm, val: Math.max(1.2, fullPts) };
+  });
+
+  const W = 100, H = 64;
+  const rects = squarifyTreemap(rawNodes, 0, 0, W, H);
+  let selId = (topROI[0] && topROI[0].id) || (rects[0] && rects[0].t.id);
+  const byId = {};
+  rects.forEach(r => { byId[r.t.id] = r; });
+
+  container.innerHTML = `<div class="tm-head">
+    <span>试卷分值热力图 · 面积=真题分值</span>
+    <span class="tm-leg"><i class="s1"></i>漏洞<i class="s2"></i>修补<i class="s4"></i>拿稳<i class="s0"></i>未测</span>
+  </div>
+  <div class="tm-board" role="group" aria-label="试卷分值与掌握度热力图">
+    ${rects.map(r => {
+      const area = r.w * r.h;
+      const sz = area >= 420 ? 'lg' : area >= 220 ? 'md' : 'sm';
+      const subTxt = r.st === 0
+        ? (r.fullPts % 1 === 0 ? r.fullPts : r.fullPts.toFixed(1)) + '分'
+        : r.st === 1 ? '+' + fmt(r.lk) + '分' : Math.round(r.m * 100) + '%';
+      return `<button type="button" class="tm-tile s${r.st} sz-${sz}${r.t.id === selId ? ' is-sel' : ''}" data-tid="${esc(r.t.id)}" style="left:${(r.x / W * 100).toFixed(3)}%;top:${(r.y / H * 100).toFixed(3)}%;width:${(r.w / W * 100).toFixed(3)}%;height:${(r.h / H * 100).toFixed(3)}%">
+        <span class="tm-n">${esc(r.short)}</span>
+        <span class="tm-v mono">${esc(subTxt)}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+
+  const selectTile = tid => {
+    const node = byId[tid];
+    if (!node) return;
+    selId = tid;
+    container.querySelectorAll('.tm-tile').forEach(el => el.classList.toggle('is-sel', el.dataset.tid === tid));
+    if (onSelect) onSelect(node);
+  };
+  container.querySelectorAll('.tm-tile').forEach(btn => {
+    btn.onclick = () => selectTile(btn.dataset.tid);
+    btn.ondblclick = () => {
+      const node = byId[btn.dataset.tid];
+      if (node) startDyn(subj, { mode: 'topic', tid: node.t.id, title: node.short });
+    };
+  });
+  if (selId && byId[selId] && onSelect) onSelect(byId[selId]);
+  return () => {};
+}
+
 function viewHome() {
   if (S.homeTab === 'or' && !OFFLINE_MODS.or) return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
@@ -2203,7 +2470,7 @@ function viewHome() {
       </div>
     </div>
     <div class="kg-wrap">
-      <canvas class="kg-canvas" id="kgCanvas" aria-label="3D 弱点与考点关联图"></canvas>
+      <div class="tm-wrap" id="tmHost"></div>
       <div class="kg-tip" id="kgTip"></div>
     </div>
     <button class="go${S.extreme ? ' is-ex' : ''}" id="go">${resume ? (S.extreme ? '继续极限组' : '继续本组') : S.extreme ? '开始极限实战' : '开始刷母题'}</button>
@@ -2217,14 +2484,14 @@ function viewHome() {
 
   const tipEl = $('#kgTip');
   let selTid = (topROI[0] || ts[0]).id, selName = (topROI[0] || ts[0]).name.split(' · ')[0];
-  stopGraph = mountHomeGraph($('#kgCanvas'), subj, (node, nbrs) => {
+  stopGraph = mountHomeHeatmap($('#tmHost'), subj, (node) => {
     selTid = node.t.id; selName = node.short;
     const dmTxt = node.dm ? ` (${node.dm > 0 ? '+' : ''}${node.dm}%)` : '';
-    const stateTxt = node.st === 0 ? '未测'
-      : `掌握 ${Math.round(node.m * 100)}%${dmTxt}${node.wrN ? ' · 错 ' + node.wrN : ''}${node.lk >= 0.4 ? ' · +' + fmt(node.lk) + '分' : ''}`;
-    const nbrTxt = nbrs.length ? ` · 关联 ${nbrs.slice(0, 2).join('/')}` : '';
+    const ptsTxt = `约 ${node.fullPts % 1 === 0 ? node.fullPts : node.fullPts.toFixed(1)} 分`;
+    const stateTxt = node.st === 0 ? `${ptsTxt} · 未测`
+      : `${ptsTxt} · 掌握 ${Math.round(node.m * 100)}%${dmTxt}${node.wrN ? ' · 错 ' + node.wrN : ''}${node.lk >= 0.4 ? ' · 可提 +' + fmt(node.lk) + '分' : ''}`;
     if (tipEl) {
-      tipEl.innerHTML = `<div class="kg-info"><b>${esc(node.short)}</b><span>${esc(stateTxt + nbrTxt)}</span></div><a href="#" class="kg-go" id="kgGo">刷此点 →</a>`;
+      tipEl.innerHTML = `<div class="kg-info"><b>${esc(node.short)}</b><span>${esc(stateTxt)}</span></div><a href="#" class="kg-go" id="kgGo">刷此点 →</a>`;
       const kg = $('#kgGo');
       if (kg) kg.onclick = ev => {
         ev.preventDefault();
@@ -4473,6 +4740,7 @@ function viewBank() {
         const parts = a.dataset.subdrill.split('|');
         startDyn(subj, { mode: 'topic', tid: parts[0], sub: parts[1], title: parts[1] });
       });
+      bindYieldCard(box, subj);
       commitScroll(true);
       return;
     }
@@ -4664,6 +4932,7 @@ function viewMe() {
   <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>`, { async: true });
 
   app.querySelectorAll('a.row-i').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
+  bindYieldCard(app, subj);
   app.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
     S.meTab = b.dataset.mt;
     curScrollKey = routeScrollKey(location.hash);
@@ -4805,7 +5074,7 @@ async function bkFolder(askUser) {
   }
   return root.name === BK_DIR ? root : root.getDirectoryHandle(BK_DIR, { create: true });
 }
-const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1'];
+const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.notes.v1', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1'];
 function packE2() {
   const out = {};
   let has = false;
@@ -5452,36 +5721,17 @@ function viewExtreme(subArg) {
   });
 }
 
-/* ───────────── 嵌入 e2 考研英语二真题站 ───────────── */
-function viewE2(sub, param) {
-  const isYear = sub === 'y' && /^\d{4}$/.test(param || '');
-  const base = sub === 'writing' ? 'e2/writing.html' : sub === 'vocab' ? 'e2/vocab.html' : 'e2/index.html';
-  const cur = sub === 'writing' ? 'writing' : sub === 'vocab' ? 'vocab' : 'index';
-  const ds = document.documentElement.dataset;
-  const dark = ds.theme === 'dark' || (ds.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const st = curStyleId();
-  const q = new URLSearchParams({ v: '26113002', embed: '1', theme: dark ? 'dark' : 'light', style: st });
-  if (isYear) q.set('y', param);
-  const src = base + '?' + q.toString();
-  const openHref = isYear ? `${base}?y=${param}` : base;
-  html(`<div class="e2-shell">
-    <div class="e2-bar">
-      <a href="#/" id="e2Back" class="e2-back">‹ 首页</a>
-      <div class="e2-tabs">
-        <a href="#/e2" class="${cur === 'index' ? 'on' : ''}">真题</a>
-        <a href="#/e2/writing" class="${cur === 'writing' ? 'on' : ''}">作文</a>
-        <a href="#/e2/vocab" class="${cur === 'vocab' ? 'on' : ''}">生词本</a>
-      </div>
-      <a class="e2-open" href="${openHref}" target="_blank" rel="noopener">新窗口</a>
-    </div>
-    <iframe class="e2-frame" src="${src}" title="考研英语二真题站"></iframe>
-  </div>`);
+/* ───────────── 原生考研英语二引擎入口 (#/e2…) ───────────── */
+function viewE2(h) {
+  loadE2Native(() => {
+    if (location.hash.indexOf('#/e2') === 0 && window.renderE2) window.renderE2(h);
+  });
 }
 
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '练习'], ['#/bank', '题库'], ['#/extreme', '速通'], ['#/me', '我的']];
+  const links = [['#/', '练习'], ['#/extreme', '速通'], ['#/bank', '题库'], ['#/me', '我的']];
   const activeHref = (r === 't' || r === 'papers' || r === 'bank') ? '#/bank'
     : r === 'extreme' ? '#/extreme'
     : (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
@@ -5516,8 +5766,8 @@ function route() {
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
-  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
-  document.body.classList.toggle('e2mode', r === 'e2' && !OFFLINE_MODS.e2);
+  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash));
+  document.body.classList.toggle('e2mode', false);
   document.body.classList.toggle('extreme-page', r === 'extreme');
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
@@ -5528,7 +5778,7 @@ function route() {
   else if (r === 's') viewSession();
   else if (r === 'sum') viewSum();
   else if (r === 'extreme') viewExtreme(h[1]);
-  else if (r === 'e2') viewE2(h[1], h[2]);
+  else if (r === 'e2') viewE2(h);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
   else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
   else viewHome();
