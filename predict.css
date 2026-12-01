@@ -1,0 +1,60 @@
+/* avanger · 2027 管综深度预测模块样式 */
+.pr-shell { max-width: 760px; margin: 0 auto; padding: 4px 0 36px; }
+.pr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.pr-head h1 { margin: 0; font-size: 21px; font-weight: 700; color: var(--ink); }
+.pr-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--mute); }
+.pr-msw { flex: none; }
+
+.pr-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.pr-stats > div {
+  padding: 12px 8px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); text-align: center; box-shadow: var(--hi);
+}
+.pr-stats b { display: block; font-size: 19px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pr-stats b em { font-style: normal; font-size: 12px; font-weight: 400; color: var(--mute); margin-left: 2px; }
+.pr-stats span { display: block; margin-top: 4px; font-size: 11.5px; color: var(--mute); }
+
+.pr-flt { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 13px; }
+.pr-flt button {
+  padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--card); color: var(--mute); font-size: 12px; cursor: pointer;
+}
+.pr-flt button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+
+.pr-list { display: flex; flex-direction: column; gap: 10px; }
+.pr-card {
+  padding: 14px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card); box-shadow: var(--hi);
+}
+.pr-ctop { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 11px; }
+.pr-no {
+  flex: none; width: 32px; height: 32px; border-radius: 9px;
+  display: grid; place-items: center;
+  font-family: var(--mono); font-size: 13.5px; font-weight: 700;
+  color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent);
+}
+.pr-cmeta { flex: 1; min-width: 0; }
+.pr-ctitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pr-ctitle b { font-size: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-tier {
+  flex: none; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600;
+  color: var(--soft); background: var(--bg2);
+}
+.pr-tier.t2 { color: var(--acc); background: color-mix(in srgb, var(--acc) 11%, transparent); }
+.pr-tier.t3 { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.pr-tier.t4 { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.pr-cfocus { margin-top: 3px; font-size: 12px; color: var(--mute); }
+
+.pr-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+@media (max-width: 620px) { .pr-acts { grid-template-columns: repeat(2, 1fr); } }
+.pr-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); text-align: left; cursor: pointer;
+  transition: border-color .14s, transform .14s;
+}
+.pr-btn:active { transform: scale(.98); }
+.pr-btn b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.pr-btn span { font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.pr-btn.done { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, var(--bg)); }
+.pr-btn.done span { color: var(--ok); font-weight: 600; }

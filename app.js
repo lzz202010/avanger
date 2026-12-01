@@ -91,6 +91,42 @@ function loadData(subj) {
 }
 function topicsOf(subj) { return META[subj].topics; }
 function secOf(subj, tid) { const t = topicsOf(subj).find(x => x.id === tid); return (t && t.sec) || SUBJ[subj].sec; }
+/* 后台渐进式弹性用时模型：按难度 × 题干阅读量计算弹性基准，并静默学习个人当前节奏逐步收敛至考场标准 */
+function elasticSec(subj, q) {
+  const base = secOf(subj, q && q.t);
+  if (!q) return base;
+  const lv = clamp(Math.round(+q.lv || 2), 1, 4);
+  const lvMul = [0, 0.78, 1.0, 1.28, 1.52][lv] || 1.0;
+  const txt = plainText((q.stem || '') + ' ' + (q.c1 || '') + ' ' + (q.c2 || ''));
+  const readAdd = txt.length > 90 ? Math.min(45, Math.round((txt.length - 90) / 14)) : 0;
+  const tblAdd = (q.stem || '').indexOf('<table') >= 0 ? 18 : 0;
+  const grpAdd = q.grp ? 20 : 0;
+  const condAdd = q.kind === 'cond' ? 8 : 0;
+  return Math.max(35, Math.round(base * lvMul + readAdd + tblAdd + grpAdd + condAdd));
+}
+function targetSecOf(subj, q) {
+  const examStd = elasticSec(subj, q);
+  if (!q) return examStd;
+  const p = S && S.pace && S.pace[subj + '|' + q.t];
+  if (!p || !p.n) return Math.round(examStd * 1.15);
+  // 个人当前偏慢时，目标仅比自身当前均值收紧 8%（渐进收敛，不搞一刀切高压）
+  const factor = p.ratio > 1.04 ? clamp(p.ratio * 0.92, 1.0, 1.55) : 1.0;
+  return Math.round(examStd * factor);
+}
+function learnPace(subj, q, secs, ok) {
+  if (!S || !q || !ok) return;
+  const examStd = elasticSec(subj, q);
+  if (!(secs >= 4 && secs <= examStd * 3.5)) return;
+  S.pace = S.pace || {};
+  const k = subj + '|' + q.t;
+  const prev = S.pace[k] || { ratio: 1.15, n: 0 };
+  const obs = clamp(secs / examStd, 0.45, 2.2);
+  const alpha = prev.n < 3 ? 0.35 : 0.22;
+  S.pace[k] = {
+    ratio: Math.round((prev.ratio * (1 - alpha) + obs * alpha) * 1000) / 1000,
+    n: Math.min(999, prev.n + 1)
+  };
+}
 function topicName(subj, tid) { const t = topicsOf(subj).find(x => x.id === tid); return t ? t.name : tid; }
 
 /* ───────────── 能力模型(Elo / 一参数 IRT)与二级母型同构图 ───────────── */
@@ -939,6 +975,29 @@ function topicROI(subj, t) {
 function shortestPath(subj) {
   return topicsOf(subj).slice().sort((a, b) => topicROI(subj, b) - topicROI(subj, a)).slice(0, 3);
 }
+/* 题目四级难度语义与徽章 */
+const LV_META = {
+  1: { n: 1, label: '基础', cls: 'lv-1' },
+  2: { n: 2, label: '中档', cls: 'lv-2' },
+  3: { n: 3, label: '进阶', cls: 'lv-3' },
+  4: { n: 4, label: '压轴', cls: 'lv-4' }
+};
+function lvMeta(lv) { return LV_META[clamp(Math.round(+lv || 2), 1, 4)] || LV_META[2]; }
+function lvBadge(q) {
+  if (!q) return '';
+  const m = lvMeta(q.lv);
+  return `<span class="lv-pill ${m.cls}">${m.label}</span>`;
+}
+/* 高价值目标考点:优先锁定分值权重高 × 提分空间大 × 易抢分的前 5 核心粮仓 */
+function highValueTopics(subj, count) {
+  const ts = topicsOf(subj);
+  const k = Math.min(ts.length, count || Math.max(4, Math.ceil(ts.length * 0.42)));
+  return ts.slice().sort((a, b) => {
+    const sa = topicROI(subj, a) * (1 + (a.w || 1) / 5) * (stage(subj, a.id).k === 4 ? 0.35 : 1);
+    const sb = topicROI(subj, b) * (1 + (b.w || 1) / 5) * (stage(subj, b.id).k === 4 ? 0.35 : 1);
+    return sb - sa;
+  }).slice(0, k);
+}
 
 /* ───────────── 极简 FSRS 遗忘概率调度 ───────────── */
 const FSRS_LEGACY_S = [0.8, 1.8, 4.0, 9.0, 20.0, 42.0];
@@ -999,7 +1058,8 @@ function flowTarget(cur) {
   let win = 0, lose = 0;
   for (let i = rs.length - 1; i >= 0 && rs[i]; i--) win++;
   for (let i = rs.length - 1; i >= 0 && !rs[i]; i--) lose++;
-  if (S && S.extreme) return lose >= 2 ? 0.74 : win >= 3 ? 0.54 : 0.64;
+  // 高价值目标模式：锚定 0.72–0.84 黄金抢分区（稳拿高分，不强推低产出压轴黑洞）
+  if (S && S.extreme) return lose >= 2 ? 0.84 : win >= 3 ? 0.70 : 0.78;
   return lose >= 2 ? 0.85 : win >= 3 ? 0.62 : 0.72;
 }
 function markShown(subj, ids) {
@@ -1055,28 +1115,35 @@ function bestIn(d, subj, tid, target, used, opt) {
     if (opt.sub && q.sub && q.sub !== opt.sub) return;
     const c = S.cards[q.id];
     if (fresh ? c : (!c || c.due <= now + DAY)) return;
-    if (opt.minLv && q.lv < opt.minLv) return;
+    const qlv = clamp(Math.round(+q.lv || 2), 1, 4);
+    if (opt.minLv && qlv < opt.minLv) return;
+    if (opt.maxLv && qlv > opt.maxLv) return;
+    const exMode = !!(S && S.extreme);
+    // 高价值目标模式：默认屏蔽 L4 压轴黑洞，把火力集中在 L1–L3 高频必拿分
+    if (exMode && !opt.allowBoss && qlv >= 4) return;
     if (opt.real && !q.real) return;
     if (opt.mockOnly && q.real) return;
-    const exMode = !!(S && S.extreme);
     const sp = !S || S.sprint !== false;
     const sk = q.t + '|' + (q.sub || '');
-    const subFreq = (d.subLaws && d.subLaws[sk]) ? Math.min(exMode ? 2.2 : 1.2, d.subLaws[sk].realN * (exMode ? 0.14 : 0.08)) : 0;
+    const realN = (d.subLaws && d.subLaws[sk]) ? d.subLaws[sk].realN : 0;
+    const subFreq = realN ? Math.min(exMode ? 2.8 : 1.2, realN * (exMode ? 0.22 : 0.08)) : 0;
+    const hvLvBoost = exMode ? (qlv === 2 ? 1.35 : qlv === 1 ? 1.05 : qlv === 3 ? 0.35 : -3.0) : 0;
     const stSub = q.sub ? subStat(subj, q.sub) : { n: 0, acc: 0.5, slowRate: 0 };
     const subWeakBoost = stSub.n >= 1
-      ? (stSub.acc < 0.65 ? (1 - stSub.acc) * 2.4 : (stSub.n >= 4 && stSub.acc >= 0.85 && stSub.slowRate < 0.2 ? -1.4 : 0))
-        + (stSub.slowRate > 0.4 ? 0.8 : 0)
+      ? (stSub.acc < 0.65 ? (1 - stSub.acc) * (exMode ? 2.8 : 2.4) : (stSub.n >= 4 && stSub.acc >= 0.85 && stSub.slowRate < 0.2 ? -1.4 : 0))
+        + (stSub.slowRate > 0.35 ? (exMode ? 1.3 : 0.8) : 0)
       : 0;
     const dsBoost = (dsBias && q.kind === 'cond' && q.ans === dsBias.target) ? 1.1 : 0;
     const shownPen = shown.indexOf(q.id) >= 0 ? 4.5 : 0;
     const subPen = (subSet && q.sub && subSet.has(q.sub)) ? 1.6 : 0;
-    const sc = -Math.abs(pWin(subj, q) - target) * 5
-      + (opt.mockOnly ? (!q.real ? 2.0 : 0) : (q.real ? (exMode ? 2.4 : sp ? 1.8 : 0.8) : 0))
+    const sc = -Math.abs(pWin(subj, q) - target) * (exMode ? 4.2 : 5)
+      + (opt.mockOnly ? (!q.real ? 2.0 : 0) : (q.real ? (exMode ? 2.8 : sp ? 1.8 : 0.8) : 0))
       + subFreq
+      + hvLvBoost
       + subWeakBoost
       + dsBoost
       + ((q.y || 2014) - 2010) / (sp ? 20 : 40)
-      + (exMode && q.real && (q.y || 0) >= 2020 ? 0.5 : 0)
+      + (exMode && q.real && (q.y || 0) >= 2018 ? 0.8 : 0)
       - shownPen - subPen
       - (fresh ? 0 : 1 + (now - c.last < (sp ? 3 : 7) * DAY ? 1 : 0));
     cands.push({ q: q, sc: sc });
@@ -1099,6 +1166,7 @@ function bestIn(d, subj, tid, target, used, opt) {
   if (opt.sub) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { sub: null }));
   if (opt.mockOnly) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { mockOnly: false }));
   if (opt.real) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { real: false }));
+  if (S && S.extreme && !opt.allowBoss) return bestIn(d, subj, tid, target, used, Object.assign({}, opt, { allowBoss: true }));
   return null;
 }
 function biasOf(subj, tid) { const b = (S.bias || {})[subj + '|' + tid]; return b && b.until > Date.now() ? b.f : 1; }
@@ -1109,6 +1177,9 @@ function priority(subj, t) {
   return topicROI(subj, t) * spBoost * (1 + 0.8 / Math.sqrt(n + 1)) * Math.pow(0.6, tired) * biasOf(subj, t.id) * weakNeighborBoost(subj, t.id);
 }
 function focusTopics(subj) {
+  if (S && S.extreme) {
+    return highValueTopics(subj, 4).map(t => t.id);
+  }
   const tested = topicsOf(subj).filter(t => tpList(subj, t.id).length);
   const pool = tested.filter(t => biasOf(subj, t.id) > 0.4);
   return (pool.length ? pool : tested).sort((a, b) => priority(subj, b) - priority(subj, a)).slice(0, 2).map(t => t.id);
@@ -1159,28 +1230,39 @@ function chooseNext(cur, d) {
   // 2. 考点/母型专练模式
   if (cur.tid) {
     if (k === cur.n - 1) {
-      const b = bestIn(d, subj, cur.tid, 0.48, used, { sub: cur.sub, minLv: 3, real: true, noReuse: true, usedSubs: usedSubs });
-      if (b) { cur.boss = b.id; return pick(b, '压轴母题'); }
+      const b = S.extreme
+        ? bestIn(d, subj, cur.tid, 0.72, used, { sub: cur.sub, maxLv: 3, real: true, noReuse: true, usedSubs: usedSubs })
+        : bestIn(d, subj, cur.tid, 0.48, used, { sub: cur.sub, minLv: 3, real: true, noReuse: true, usedSubs: usedSubs, allowBoss: true });
+      if (b) { cur.boss = b.id; return pick(b, S.extreme ? '必拿验收' : '压轴母题'); }
     }
     // 专练节奏:先上真题母题,每第 3 题穿插一道同母型模拟例题巩固
     const wantMock = cur.sub && k % 3 === 2;
-    return pick(bestIn(d, subj, cur.tid, tgt, used, { sub: cur.sub, mockOnly: wantMock, usedSubs: usedSubs }), wantMock ? '配套例题' : (cur.sub || '专练'));
+    return pick(bestIn(d, subj, cur.tid, tgt, used, { sub: cur.sub, mockOnly: wantMock, usedSubs: usedSubs }), wantMock ? '配套例题' : (cur.sub || (S.extreme ? '高价值专练' : '专练')));
   }
-  // 3. 待测考点优先补全
-  const scout = topicsOf(subj).filter(t => !tpList(subj, t.id).length && !cur.ids.some(id => d.byId[id].t === t.id))
+  // 3. 待测考点优先补全（高价值模式只摸高分值核心粮仓，给 L1-L2 高频真题）
+  const scoutPool = S.extreme ? highValueTopics(subj, 5) : topicsOf(subj);
+  const scout = scoutPool.filter(t => !tpList(subj, t.id).length && !cur.ids.some(id => d.byId[id].t === t.id))
     .sort((a, b) => b.w - a.w);
   if (scout.length) {
-    const pickScout = scout[Math.floor(Math.random() * Math.min(4, scout.length))];
-    return pick(bestIn(d, subj, pickScout.id, 0.6, used, { real: true, usedSubs: usedSubs }), '待测');
+    const pickScout = S.extreme ? scout[0] : scout[Math.floor(Math.random() * Math.min(4, scout.length))];
+    return pick(bestIn(d, subj, pickScout.id, S.extreme ? 0.78 : 0.6, used, { real: true, maxLv: S.extreme ? 2 : 4, usedSubs: usedSubs }), S.extreme ? '高价值摸底' : '待测');
   }
-  // 4. 到期错题回炉(每 3 题插 1 道)
+  // 4. 到期错题回炉(每 3 题插 1 道; 高价值模式跳过 L4 偏难黑洞)
   if (k % 3 === 1 && (cur.rev || 0) < 3) {
-    const due = dueCards(subj).filter(id => !used.has(id) && d.byId[id]);
-    if (due.length) { cur.rev = (cur.rev || 0) + 1; return pick(d.byId[due[0]], '定期复查'); }
+    const due = dueCards(subj).filter(id => {
+      if (used.has(id) || !d.byId[id]) return false;
+      if (S.extreme && (d.byId[id].lv || 2) >= 4) return false;
+      return true;
+    });
+    if (due.length) { cur.rev = (cur.rev || 0) + 1; return pick(d.byId[due[0]], S.extreme ? '高价值复查' : '定期复查'); }
   }
   const focus = cur.focus && cur.focus.length ? cur.focus : (cur.focus = focusTopics(subj));
-  // 5. 心流保温(极限模式下跳过舒适区)
+  // 5. 心流保温(常规模式) / 限时提速抢分(高价值模式优先提速慢答题)
   const done = cur.ids.filter(id => cur.ans[id]), acc = done.filter(id => cur.ans[id].ok).length / (done.length || 1);
+  if (S.extreme && (k === 3 || k === 6)) {
+    const sl = slowIds(subj).filter(id => !used.has(id) && d.byId[id] && (d.byId[id].lv || 2) <= 3);
+    if (sl.length) { cur.slowHit = 1; return pick(d.byId[sl[0]], '提速抢分'); }
+  }
   if (!S.extreme && (tgt === 0.85 || k === 5 || (done.length >= 4 && acc < 0.6 && k % 2 === 1))) {
     const warm = topicsOf(subj).filter(t => tpList(subj, t.id).length && focus.indexOf(t.id) < 0)
       .sort((a, b) => mastery(subj, b.id) - mastery(subj, a.id)).slice(0, 3);
@@ -1194,28 +1276,38 @@ function chooseNext(cur, d) {
     const sl = slowIds(subj).filter(id => !used.has(id) && d.byId[id]);
     if (sl.length) { cur.slowHit = 1; return pick(d.byId[sl[0]], '提速回炉'); }
   }
-  // 6. 组末压轴真题
+  // 6. 组末收官：常规模式压轴真题 / 高价值模式核心必拿真题验收（不推 L4 黑洞）
   if (k === cur.n - 1) {
-    const sp = !S || S.sprint !== false;
-    const bossTgt = sp ? 0.60 : 0.45;
-    let b = null, bd = 1e9;
-    topicsOf(subj).filter(t => tpList(subj, t.id).length).forEach(function (t) {
-      const q = bestIn(d, subj, t.id, bossTgt, used, { minLv: sp ? 2 : 3, real: true, noReuse: true, usedSubs: usedSubs });
-      if (q && Math.abs(pWin(subj, q) - bossTgt) < bd) { bd = Math.abs(pWin(subj, q) - bossTgt); b = q; }
-    });
-    if (b) { cur.boss = b.id; return pick(b, '压轴真题'); }
+    if (S.extreme) {
+      const hvList = highValueTopics(subj, 4);
+      for (let hi = 0; hi < hvList.length; hi++) {
+        const b = bestIn(d, subj, hvList[hi].id, 0.74, used, { maxLv: 3, real: true, noReuse: true, usedSubs: usedSubs });
+        if (b) { cur.boss = b.id; return pick(b, '核心必拿验收'); }
+      }
+    } else {
+      const sp = !S || S.sprint !== false;
+      const bossTgt = sp ? 0.60 : 0.45;
+      let b = null, bd = 1e9;
+      topicsOf(subj).filter(t => tpList(subj, t.id).length).forEach(function (t) {
+        const q = bestIn(d, subj, t.id, bossTgt, used, { minLv: sp ? 2 : 3, real: true, noReuse: true, usedSubs: usedSubs, allowBoss: true });
+        if (q && Math.abs(pWin(subj, q) - bossTgt) < bd) { bd = Math.abs(pWin(subj, q) - bossTgt); b = q; }
+      });
+      if (b) { cur.boss = b.id; return pick(b, '压轴真题'); }
+    }
   }
   // 7. 主攻高 ROI 考点的真题母题
   const order = focus.length ? focus : topicsOf(subj).map(t => t.id);
-  const t = order[k % 3 === 2 && order[1] ? 1 : 0];
+  const t = S.extreme ? order[k % order.length] : order[k % 3 === 2 && order[1] ? 1 : 0];
   const mq = bestIn(d, subj, t, tgt, used, { real: true, usedSubs: usedSubs }) || bestIn(d, subj, t, tgt, used, { usedSubs: usedSubs }) ||
     topicsOf(subj).map(x => bestIn(d, subj, x.id, tgt, used, { usedSubs: usedSubs })).filter(Boolean)[0] || null;
-  return pick(mq, mq && mq.real ? '高频母题' : '强化例题');
+  return pick(mq, S.extreme ? (mq && mq.real ? '高价值母题' : '高价值例题') : (mq && mq.real ? '高频母题' : '强化例题'));
 }
 
 /* ───────────── 作答记录 ───────────── */
 function record(subj, q, pick, secs) {
-  const ok = pick === q.ans, slow = secs > secOf(subj, q.t) * 1.25;
+  const stdSec = targetSecOf(subj, q);
+  const ok = pick === q.ans, slow = secs > stdSec * 1.25;
+  learnPace(subj, q, secs, ok);
   const r = ok ? (slow ? 0.75 : 1) : 0;
   const c = S.cards[q.id];
   const now = Date.now();
@@ -1228,8 +1320,7 @@ function record(subj, q, pick, secs) {
   if (!c) st = ok ? (slow ? 2 : 4) : 0;
   else st = ok ? Math.min(c.st + 1, 5) : 0;
   const sp = !S || S.sprint !== false;
-  const stdSec = secOf(subj, q.t);
-  const grade = !ok ? 1 : slow ? 2 : (secs > 0 && secs <= stdSec * 0.6) ? 4 : 3;
+  const grade = !ok ? 1 : slow ? 2 : (secs > 0 && secs <= stdSec * 0.65) ? 4 : 3;
   const fs = fsrsNext(c, grade, q.lv, sp, now);
   S.cards[q.id] = {
     s: subj, t: q.t, st: st, due: now + fs.days * DAY, n: (c ? c.n : 0) + 1,
@@ -1430,12 +1521,12 @@ function renderYieldCard(subj, opts) {
   if (!hasRows) {
     const prog = Math.min(100, Math.round(Math.min(L.rawN, 2) / 2 * 100));
     return `<section class="yield-card is-empty">
-      <div class="yc-h"><b>考场时间账单 · 分/分钟</b><span class="yc-pill">考场配速标尺</span></div>
+      <div class="yc-h"><b>时间账单 · 分/分钟</b><span class="yc-pill">考场配速</span></div>
       ${kpiHtml}
       <div class="yc-cold">
         <div class="yc-cmeta">
-          <span>同一母型刷满 2 题自动点亮「抢分区 / 止损黑洞」</span>
-          <a href="#" class="yc-go" id="ycSpeedTest" data-ycstart="${subj}">5 题测配速 →</a>
+          <span>同型满 2 题显示统计</span>
+          <a href="#" class="yc-go" id="ycSpeedTest" data-ycstart="${subj}">5 题测速 →</a>
         </div>
         <div class="yc-prog"><i style="width:${prog}%"></i></div>
       </div>
@@ -1450,19 +1541,19 @@ function renderYieldCard(subj, opts) {
       ? `data-yctopic="${esc(subj)}|${esc(x.tid)}|${esc(x.name)}"`
       : `data-ycsub="${esc(subj)}|${esc(x.name)}"`;
     return `<div class="yc-row${isTrap ? ' is-trap' : ''}">
-      <span class="yc-tag">${isTrap ? '止损黑洞' : '高产抢分'}</span>
+      <span class="yc-tag">${isTrap ? '偏慢' : '高效'}</span>
       <div class="yc-main">
         <div class="yc-top">
           <span class="yc-name">${esc(x.name)}</span>
           <span class="mono yc-val">${x.ptsPerMin.toFixed(2)} 分/分</span>
         </div>
-        <div class="yc-bar" title="竖线为考场目标达标线 ${L.targetYield.toFixed(2)} 分/分">
+        <div class="yc-bar" title="参考线 ${L.targetYield.toFixed(2)} 分/分">
           <i style="width:${pct}%"></i>
           <em style="left:${markPct}%"></em>
         </div>
         <div class="yc-sub">
-          <span>${x.n} 题 · 命中 ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s${isTrap ? ` · 超 ${L.cutSec}s 果断蒙猜` : ' · 优先拿稳'}</span>
-          ${isTrap ? `<a href="#" class="yc-drill" ${drillAttr}>提速专练 →</a>` : ''}
+          <span>${x.n} 题 · ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s</span>
+          ${isTrap ? `<a href="#" class="yc-drill" ${drillAttr}>提速练 →</a>` : ''}
         </div>
       </div>
     </div>`;
@@ -1645,17 +1736,55 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26113003';
+  const v = '?v=26120105';
   const one = (f, done) => { const t = document.createElement('script'); t.src = f + v; t.onload = done; t.onerror = () => toast('写作内容加载失败'); document.head.append(t); };
   one('writing-data.js', () => one('writing.js', cb));
 }
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26113003';
+  t.src = 'e2-native.js?v=26120105';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
+}
+function loadPredict(cb) {
+  if (window.renderPredict) { cb(); return; }
+  const t = document.createElement('script');
+  t.src = 'predict.js?v=26120105';
+  t.onload = cb;
+  t.onerror = () => toast('预测模块加载失败');
+  document.head.append(t);
+}
+function loadSpeedDrill(cb) {
+  if (window.launchFirstStepDrill) { cb(); return; }
+  const t = document.createElement('script');
+  t.src = 'speed-drill.js?v=26120105';
+  t.onload = cb;
+  t.onerror = () => toast('加载失败');
+  document.head.append(t);
+}
+function ensurePredictSessionData(cur, d) {
+  if (!cur || !cur.pid || cur.pid.indexOf('pred-') !== 0) return Promise.resolve();
+  const miss = cur.ids.some(id => !d.byId[id]);
+  if (!miss) return Promise.resolve();
+  const k = cur.pid.slice(-2);
+  const inject = () => {
+    const ps = window.PRED_SETS && window.PRED_SETS[k];
+    const list = ps ? (cur.subj === 'math' ? ps.math : ps.logic) : [];
+    (list || []).forEach(q => {
+      if (!q.sub) q.sub = classifySub(cur.subj, q);
+      d.byId[q.id] = q;
+    });
+  };
+  if (window.PRED_SETS && window.PRED_SETS[k]) { inject(); return Promise.resolve(); }
+  return new Promise(res => {
+    const s = document.createElement('script');
+    s.src = 'predict/p' + k + '.js?v=26120105';
+    s.onload = () => { inject(); res(); };
+    s.onerror = () => res();
+    document.head.append(s);
+  });
 }
 const idle = f => (window.requestIdleCallback || (g => setTimeout(g, 300)))(f);
 let stopGraph = null;
@@ -1954,7 +2083,7 @@ function viewHomeWR() {
     <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
     <button class="go" id="go">${wr.last ? '继续写作实战' : '开始写作实战'}</button>
     <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/doc/cheat">考前一页纸</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
-    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
+    <p class="ai-note">AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
 }
@@ -1983,7 +2112,7 @@ function viewHomeE2() {
     <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
     <button class="go" id="go">${e2.lastY ? `继续 ${e2.lastY} 真题` : `开始 ${targetY} 真题`}</button>
     <div class="mode-pills"><a href="#/e2">全部年份</a><a href="#/e2/writing">作文模板</a><a href="#/e2/vocab"${e2.dueV ? ' class="hot"' : ''}>生词本${e2.dueV ? ` (${e2.dueV})` : ''}</a></div>
-    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
+    <p class="ai-note">AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = '#/e2/y/' + targetY; };
 }
@@ -2018,317 +2147,6 @@ const TOPIC_EDGES = {
     ['g-cs', 'g-pol'], ['g-read', 'g-log'], ['g-data', 'g-read']
   ]
 };
-
-function mountHomeGraph(canvas, subj, onSelect, onStats) {
-  if (!canvas || !canvas.getContext) return () => {};
-  const ctx = canvas.getContext('2d');
-  const ts = topicsOf(subj);
-  const topWeak = new Set(shortestPath(subj).slice(0, 3).map(t => t.id));
-  const groups = [];
-  ts.forEach(t => { if (groups.indexOf(t.group) < 0) groups.push(t.group); });
-
-  const now = Date.now();
-  const hasRecentSum = S.last && S.last.subj === subj && (now - (S.last.at || 0)) < 600000;
-  const recentCardByT = {};
-  Object.values(S.cards || {}).forEach(c => {
-    if (c && c.s === subj && c.last && (now - c.last) < 600000) {
-      recentCardByT[c.t] = Math.max(recentCardByT[c.t] || 0, c.last);
-    }
-  });
-
-  const nodes = ts.map((t, idx) => {
-    const st = stage(subj, t.id).k;
-    const m = mastery(subj, t.id);
-    const doneN = tpList(subj, t.id).length;
-    const lk = leak(subj, t);
-    const wrN = wrongIds(subj, [t.id]).length;
-    const weak = wrN > 0 || st === 1 || (st > 0 && topWeak.has(t.id));
-    const solid = st >= 3 && m >= 0.72 && wrN === 0;
-    const dm = (hasRecentSum && S.last.m0 && S.last.m1 && S.last.m0[t.id] !== undefined)
-      ? Math.round(((S.last.m1[t.id] || m) - S.last.m0[t.id]) * 100)
-      : 0;
-    const justHit = !!recentCardByT[t.id] || Math.abs(dm) >= 1;
-    const gi = groups.indexOf(t.group);
-    const phi = Math.acos(1 - 2 * (idx + 0.5) / ts.length);
-    const theta = (gi * (Math.PI * 2 / Math.max(1, groups.length))) + idx * 2.399963;
-    // Dynamic 3D shell: mastered topics tighten to luminous core, weak topics surface outward
-    const r = solid ? (0.76 + (1 - m) * 0.14)
-      : weak ? (1.04 + Math.min(0.14, wrN * 0.03))
-      : st > 0 ? (0.86 + (1 - m) * 0.14)
-      : 0.94;
-    return {
-      t, st, m, doneN, lk, wrN, weak, solid, dm, justHit,
-      recentAt: recentCardByT[t.id] || 0,
-      short: t.name.split(' · ')[0],
-      ox: r * Math.sin(phi) * Math.cos(theta),
-      oy: r * Math.cos(phi) * 0.82,
-      oz: r * Math.sin(phi) * Math.sin(theta),
-      baseR: 4.2 + Math.min(4.2, (t.w || 1.5) * 1.4) + Math.min(2.4, Math.sqrt(doneN) * 0.5),
-      px: 0, py: 0, pz: 0, ps: 1
-    };
-  });
-
-  const byId = {};
-  nodes.forEach(n => { byId[n.t.id] = n; });
-  const edges = (TOPIC_EDGES[subj] || []).map(([a, b]) => [byId[a], byId[b]]).filter(e => e[0] && e[1]);
-  const nbrsOf = id => edges.filter(e => e[0].t.id === id || e[1].t.id === id)
-    .map(e => (e[0].t.id === id ? e[1] : e[0]).short);
-  const isLitEdge = (a, b) => (a.solid && b.solid) || (a.st >= 2 && b.st >= 2 && a.m >= 0.65 && b.m >= 0.65);
-
-  const litN = nodes.filter(n => n.st > 0).length;
-  const litEdges = edges.filter(([a, b]) => isLitEdge(a, b)).length;
-  if (onStats) onStats({ litN, totalN: nodes.length, litEdges, totalEdges: edges.length });
-
-  const latestHit = nodes.filter(n => n.justHit).sort((a, b) => b.recentAt - a.recentAt || Math.abs(b.dm) - Math.abs(a.dm))[0];
-  let sel = latestHit || byId[(shortestPath(subj)[0] || ts[0]).id] || nodes[0];
-  let rx = -0.22, ry = 0.55, vx = 0, vy = 0.0026;
-  let targetRx = null, targetRy = null;
-  let dragging = false, pointerId = null, startX = 0, startY = 0, lastX = 0, lastY = 0, moved = 0;
-  let raf = 0, tSec = 0, mountAt = performance.now(), alive = true, dpr = 1, W = 320, H = 240;
-
-  const palette = () => {
-    const cs = getComputedStyle(document.documentElement);
-    const get = (k, fb) => (cs.getPropertyValue(k) || '').trim() || fb;
-    return {
-      bg: get('--bg', '#f5f6f8'),
-      acc: get('--acc', '#286e53'), bad: get('--bad', '#c45435'),
-      ok: get('--ok', '#286e53'), ink: get('--ink', '#1a2620'),
-      soft: get('--soft', '#4e6157'), mute: get('--mute', '#7f9287'),
-      line: get('--line', '#dde5de'), card: get('--card', '#ffffff')
-    };
-  };
-
-  const focusNode = node => {
-    if (!node) return;
-    targetRy = -Math.atan2(node.ox, node.oz);
-    const zAfterY = node.ox * Math.sin(-targetRy) + node.oz * Math.cos(-targetRy);
-    targetRx = Math.atan2(node.oy, Math.max(0.25, zAfterY)) * 0.6;
-  };
-  focusNode(sel);
-  if (onSelect && sel) onSelect(sel, nbrsOf(sel.t.id));
-
-  const resize = () => {
-    const r = canvas.getBoundingClientRect();
-    W = Math.max(200, r.width || 320);
-    H = Math.max(180, r.height || 240);
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-  };
-  resize();
-
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let pal = palette();
-
-  const draw = () => {
-    if (!alive) return;
-    tSec += 0.032;
-    if (!dragging) {
-      if (targetRy !== null) {
-        const dy = Math.atan2(Math.sin(targetRy - ry), Math.cos(targetRy - ry));
-        const dx = targetRx - rx;
-        ry += dy * 0.14; rx += dx * 0.14;
-        if (Math.abs(dy) < 0.008 && Math.abs(dx) < 0.008) { targetRy = null; targetRx = null; }
-      } else {
-        ry += vy; rx += vx;
-        rx = Math.max(-0.85, Math.min(0.85, rx));
-        vx *= 0.92;
-        vy = vy * 0.96 + (reduceMotion ? 0 : 0.0011 * 0.04);
-      }
-    }
-
-    const scaleR = Math.min(W, H) * 0.35;
-    const fov = 380, cx = W / 2, cy = H / 2;
-    const cosY = Math.cos(ry), sinY = Math.sin(ry);
-    const cosX = Math.cos(rx), sinX = Math.sin(rx);
-
-    nodes.forEach(n => {
-      const x0 = n.ox * scaleR, y0 = n.oy * scaleR, z0 = n.oz * scaleR;
-      const x1 = x0 * cosY - z0 * sinY;
-      const z1 = x0 * sinY + z0 * cosY;
-      const y2 = y0 * cosX - z1 * sinX;
-      const z2 = y0 * sinX + z1 * cosX;
-      const ps = fov / Math.max(130, fov + z2);
-      n.px = cx + x1 * ps;
-      n.py = cy + y2 * ps;
-      n.pz = z2;
-      n.ps = ps;
-    });
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-
-    const selId = sel ? sel.t.id : '';
-    const nbrSet = new Set(sel ? nbrsOf(selId) : []);
-
-    // Minimal Swiss architectural edges: thin structural hairlines, focus highlights direct neighbors only
-    edges.slice().sort((a, b) => (b[0].pz + b[1].pz) - (a[0].pz + a[1].pz)).forEach(([a, b]) => {
-      const hot = selId && (a.t.id === selId || b.t.id === selId);
-      const lit = isLitEdge(a, b);
-      const depth = 1 - Math.min(1, Math.max(0, ((a.pz + b.pz) * 0.5 + scaleR) / (scaleR * 2.2)));
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(a.px, a.py);
-      ctx.lineTo(b.px, b.py);
-      if (hot) {
-        ctx.strokeStyle = sel.weak ? pal.bad : pal.acc;
-        ctx.globalAlpha = 0.52;
-        ctx.lineWidth = 1.25;
-      } else if (lit) {
-        ctx.strokeStyle = pal.ok;
-        ctx.globalAlpha = (selId ? 0.14 : 0.24) + depth * 0.14;
-        ctx.lineWidth = 0.9;
-      } else {
-        ctx.strokeStyle = pal.mute;
-        ctx.globalAlpha = (selId ? 0.06 : 0.1) + depth * 0.08;
-        ctx.lineWidth = 0.7;
-      }
-      ctx.stroke();
-      ctx.restore();
-    });
-
-    // Pure matte nodes sorted back-to-front (zero plastic highlights or animated distractions)
-    const labelQueue = [];
-    nodes.slice().sort((a, b) => b.pz - a.pz).forEach(n => {
-      const isSel = n === sel;
-      const isNbr = !isSel && nbrSet.has(n.short);
-      const depth = Math.max(0.28, Math.min(1, (scaleR - n.pz * 0.7) / (scaleR * 1.65)));
-      const baseSz = 2.6 + Math.min(2.2, (n.t.w || 1.5) * 0.72) + (n.st > 0 ? 0.7 : 0);
-      const rad = baseSz * n.ps * (isSel ? 1.32 : 1);
-      const col = n.weak ? pal.bad : n.solid ? pal.ok : n.st > 0 ? pal.acc : pal.mute;
-      const dimAlpha = (selId && !isSel && !isNbr && !n.weak) ? 0.52 : 1;
-
-      ctx.save();
-      // Single quiet ring for weak or selected state
-      if (isSel) {
-        ctx.beginPath();
-        ctx.arc(n.px, n.py, rad + 4.5, 0, Math.PI * 2);
-        ctx.strokeStyle = n.weak ? pal.bad : pal.ink;
-        ctx.globalAlpha = 0.65;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      } else if (n.weak) {
-        ctx.beginPath();
-        ctx.arc(n.px, n.py, rad + 3.2, 0, Math.PI * 2);
-        ctx.strokeStyle = pal.bad;
-        ctx.globalAlpha = 0.22 * dimAlpha;
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-      }
-
-      ctx.beginPath();
-      ctx.arc(n.px, n.py, rad, 0, Math.PI * 2);
-      if (n.st === 0 && !isSel) {
-        ctx.fillStyle = pal.bg;
-        ctx.globalAlpha = (0.45 + depth * 0.4) * dimAlpha;
-        ctx.fill();
-        ctx.strokeStyle = pal.mute;
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = col;
-        ctx.globalAlpha = (isSel ? 0.96 : (0.34 + depth * 0.6)) * dimAlpha;
-        ctx.fill();
-      }
-      ctx.restore();
-
-      if (isSel || isNbr || n.weak || n.justHit || depth > 0.62) {
-        const prio = (isSel ? 1000 : 0) + (n.justHit ? 420 : 0) + (n.weak ? 240 : 0) + (isNbr ? 140 : 0) + depth * 40;
-        labelQueue.push({ n, isSel, isNbr, depth, rad, prio });
-      }
-    });
-
-    // Editorial typography labels: max 5 labels, generous spacing, zero bordered capsules
-    labelQueue.sort((a, b) => b.prio - a.prio);
-    const placed = [];
-    for (let li = 0; li < labelQueue.length && placed.length < 5; li++) {
-      const { n, isSel, isNbr, depth, rad } = labelQueue[li];
-      const text = isSel && n.st > 0 ? `${n.short} ${Math.round(n.m * 100)}%` : n.short;
-      ctx.save();
-      ctx.font = (isSel ? '600 12px ' : '500 11px ') + '-apple-system,"PingFang SC",sans-serif';
-      const tw = ctx.measureText(text).width;
-      const lx = Math.max(tw * 0.5 + 10, Math.min(W - tw * 0.5 - 10, n.px));
-      const ly = n.py + rad + 6;
-      if (ly + 16 > H - 4) { ctx.restore(); continue; }
-      const box = [lx - tw * 0.5 - 14, ly - 5, lx + tw * 0.5 + 14, ly + 19];
-      if (!isSel && placed.some(b => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) {
-        ctx.restore();
-        continue;
-      }
-      placed.push(box);
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = pal.bg;
-      ctx.globalAlpha = isSel ? 0.98 : isNbr ? 0.84 : Math.min(0.84, 0.35 + depth * 0.55);
-      ctx.strokeText(text, lx, ly);
-      ctx.fillStyle = n.weak ? pal.bad : (isSel ? pal.ink : pal.soft);
-      ctx.fillText(text, lx, ly);
-      ctx.restore();
-    }
-
-    raf = requestAnimationFrame(draw);
-  };
-  raf = requestAnimationFrame(draw);
-
-  const pickHit = (cx0, cy0) => {
-    const r = canvas.getBoundingClientRect();
-    const x = cx0 - r.left, y = cy0 - r.top;
-    let best = null, bd = 34;
-    nodes.forEach(n => {
-      const d = Math.hypot(n.px - x, n.py - y);
-      if (d < bd) { bd = d; best = n; }
-    });
-    return best;
-  };
-
-  const onDown = e => {
-    dragging = true; pointerId = e.pointerId; targetRy = null; targetRx = null;
-    startX = lastX = e.clientX; startY = lastY = e.clientY; moved = 0;
-    try { canvas.setPointerCapture(pointerId); } catch (_) {}
-  };
-  const onMove = e => {
-    if (!dragging || e.pointerId !== pointerId) return;
-    const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY;
-    moved += Math.hypot(dx, dy);
-    ry += dx * 0.0085;
-    rx = Math.max(-0.9, Math.min(0.9, rx + dy * 0.0085));
-    vy = dx * 0.0045; vx = dy * 0.0045;
-  };
-  const onUp = e => {
-    if (!dragging || e.pointerId !== pointerId) return;
-    dragging = false;
-    try { canvas.releasePointerCapture(pointerId); } catch (_) {}
-    if (moved < 8) {
-      const hit = pickHit(e.clientX, e.clientY);
-      if (hit) {
-        sel = hit;
-        vy = 0; vx = 0;
-        focusNode(hit);
-        if (onSelect) onSelect(hit, nbrsOf(hit.t.id));
-      }
-    }
-  };
-  const onResize = () => { pal = palette(); resize(); };
-  canvas.addEventListener('pointerdown', onDown);
-  canvas.addEventListener('pointermove', onMove);
-  canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', onUp);
-  window.addEventListener('resize', onResize);
-
-  return () => {
-    alive = false;
-    cancelAnimationFrame(raf);
-    canvas.removeEventListener('pointerdown', onDown);
-    canvas.removeEventListener('pointermove', onMove);
-    canvas.removeEventListener('pointerup', onUp);
-    canvas.removeEventListener('pointercancel', onUp);
-    window.removeEventListener('resize', onResize);
-  };
-}
 
 function squarifyTreemap(items, x, y, w, h) {
   const out = [];
@@ -2388,6 +2206,10 @@ function mountHomeHeatmap(container, subj, onSelect) {
     }
   });
   const topROI = shortestPath(subj);
+  const hvList = highValueTopics(subj);
+  const hvRank = {};
+  hvList.forEach((t, idx) => { hvRank[t.id] = idx + 1; });
+  const hvMode = !!S.extreme;
   const rawNodes = ts.map(t => {
     const m = mastery(subj, t.id);
     const st = stage(subj, t.id).k;
@@ -2401,27 +2223,33 @@ function mountHomeHeatmap(container, subj, onSelect) {
       const r1 = L.slice(0, Math.max(1, L.length - 3)).reduce((s, x) => s + (x.r > 0 ? 1 : 0), 0) / Math.max(1, L.length - 3);
       dm = Math.round((r0 - r1) * 100);
     }
-    return { t, short, m, st, lk, fullPts, wrN: wrongCnt[t.id] || 0, dm, val: Math.max(1.2, fullPts) };
+    return { t, short, m, st, lk, fullPts, wrN: wrongCnt[t.id] || 0, dm, hvPos: hvRank[t.id] || 0, val: Math.max(1.2, fullPts) };
   });
+
+  const sortedPts = rawNodes.map(n => n.fullPts).sort((a, b) => a - b);
+  const loCut = sortedPts[Math.floor(sortedPts.length / 3)] || 0;
+  const hiCut = sortedPts[Math.floor(sortedPts.length * 2 / 3)] || 0;
 
   const W = 100, H = 64;
   const rects = squarifyTreemap(rawNodes, 0, 0, W, H);
-  let selId = (topROI[0] && topROI[0].id) || (rects[0] && rects[0].t.id);
+  let selId = (hvMode && hvList[0] && hvList[0].id) || (topROI[0] && topROI[0].id) || (rects[0] && rects[0].t.id);
   const byId = {};
   rects.forEach(r => { byId[r.t.id] = r; });
 
   container.innerHTML = `<div class="tm-head">
-    <span>试卷分值热力图 · 面积=真题分值</span>
-    <span class="tm-leg"><i class="s1"></i>漏洞<i class="s2"></i>修补<i class="s4"></i>拿稳<i class="s0"></i>未测</span>
+    <span>${hvMode ? '高价值视图' : '分值热力图'}</span>
+    <span class="tm-leg"><i class="s1"></i>漏洞<i class="s2"></i>修补<i class="s3"></i>稳定<i class="s4"></i>拿稳<i class="s0"></i>未测</span>
   </div>
-  <div class="tm-board" role="group" aria-label="试卷分值与掌握度热力图">
+  <div class="tm-board${hvMode ? ' is-hv-mode' : ''}" role="group" aria-label="试卷分值与掌握度热力图">
     ${rects.map(r => {
       const area = r.w * r.h;
       const sz = area >= 420 ? 'lg' : area >= 220 ? 'md' : 'sm';
+      const wCls = r.st === 0 ? (r.fullPts >= hiCut ? ' w-hi' : r.fullPts <= loCut ? ' w-lo' : '') : '';
+      const hvCls = hvMode ? (r.hvPos ? ' is-hv' : ' is-dim') : '';
       const subTxt = r.st === 0
         ? (r.fullPts % 1 === 0 ? r.fullPts : r.fullPts.toFixed(1)) + '分'
         : r.st === 1 ? '+' + fmt(r.lk) + '分' : Math.round(r.m * 100) + '%';
-      return `<button type="button" class="tm-tile s${r.st} sz-${sz}${r.t.id === selId ? ' is-sel' : ''}" data-tid="${esc(r.t.id)}" style="left:${(r.x / W * 100).toFixed(3)}%;top:${(r.y / H * 100).toFixed(3)}%;width:${(r.w / W * 100).toFixed(3)}%;height:${(r.h / H * 100).toFixed(3)}%">
+      return `<button type="button" class="tm-tile s${r.st}${wCls}${hvCls} sz-${sz}${r.t.id === selId ? ' is-sel' : ''}" data-tid="${esc(r.t.id)}" style="left:${(r.x / W * 100).toFixed(3)}%;top:${(r.y / H * 100).toFixed(3)}%;width:${(r.w / W * 100).toFixed(3)}%;height:${(r.h / H * 100).toFixed(3)}%">
         <span class="tm-n">${esc(r.short)}</span>
         <span class="tm-v mono">${esc(subTxt)}</span>
       </button>`;
@@ -2436,10 +2264,14 @@ function mountHomeHeatmap(container, subj, onSelect) {
     if (onSelect) onSelect(node);
   };
   container.querySelectorAll('.tm-tile').forEach(btn => {
-    btn.onclick = () => selectTile(btn.dataset.tid);
-    btn.ondblclick = () => {
-      const node = byId[btn.dataset.tid];
-      if (node) startDyn(subj, { mode: 'topic', tid: node.t.id, title: node.short });
+    btn.onclick = () => {
+      const tid = btn.dataset.tid;
+      if (selId === tid) {
+        const node = byId[tid];
+        if (node) startDyn(subj, { mode: 'topic', tid: node.t.id, title: node.short });
+        return;
+      }
+      selectTile(tid);
     };
   });
   if (selId && byId[selId] && onSelect) onSelect(byId[selId]);
@@ -2464,22 +2296,22 @@ function viewHome() {
     ${subjSwitch('home', true)}
     <div class="home-bar">
       <div class="home-score"><span class="num">${metricNum}</span><span class="of">${metricOf}</span></div>
-      <div class="mode-sw" role="tablist" aria-label="刷题模式">
-        <button type="button" class="${!S.extreme ? 'on' : ''}" data-ex="0">常规模式</button>
-        <button type="button" class="${S.extreme ? 'on is-ex' : ''}" data-ex="1">极限模式</button>
+      <div class="mode-sw" role="tablist" aria-label="练习模式">
+        <button type="button" class="${!S.extreme ? 'on' : ''}" data-ex="0">常规</button>
+        <button type="button" class="${S.extreme ? 'on is-ex' : ''}" data-ex="1">高价值</button>
       </div>
     </div>
     <div class="kg-wrap">
       <div class="tm-wrap" id="tmHost"></div>
       <div class="kg-tip" id="kgTip"></div>
     </div>
-    <button class="go${S.extreme ? ' is-ex' : ''}" id="go">${resume ? (S.extreme ? '继续极限组' : '继续本组') : S.extreme ? '开始极限实战' : '开始刷母题'}</button>
-    ${S.extreme ? '<div class="ex-cue">红线倒计时 · 跳过热身 · 错题同型补刀</div>' : ''}
+    <button class="go${S.extreme ? ' is-ex' : ''}" id="go">${resume ? '继续本组' : S.extreme ? '高价值练习' : '开始练习'}</button>
+    ${S.extreme ? '<div class="ex-cue">高频 L1–L3 · 自动避开压轴</div>' : ''}
     <div class="mode-pills">
       ${resume ? '<a href="#" id="newg">换新一组</a>' : '<a href="#" id="goHotReal">高频真题</a>'}
       ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题 (${wrongQ.length})</a>` : ''}
     </div>
-    <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>
+    <p class="ai-note">AI 生成，请谨慎核对</p>
   </section>`);
 
   const tipEl = $('#kgTip');
@@ -2487,11 +2319,12 @@ function viewHome() {
   stopGraph = mountHomeHeatmap($('#tmHost'), subj, (node) => {
     selTid = node.t.id; selName = node.short;
     const dmTxt = node.dm ? ` (${node.dm > 0 ? '+' : ''}${node.dm}%)` : '';
-    const ptsTxt = `约 ${node.fullPts % 1 === 0 ? node.fullPts : node.fullPts.toFixed(1)} 分`;
-    const stateTxt = node.st === 0 ? `${ptsTxt} · 未测`
-      : `${ptsTxt} · 掌握 ${Math.round(node.m * 100)}%${dmTxt}${node.wrN ? ' · 错 ' + node.wrN : ''}${node.lk >= 0.4 ? ' · 可提 +' + fmt(node.lk) + '分' : ''}`;
+    const ptsTxt = `${node.fullPts % 1 === 0 ? node.fullPts : node.fullPts.toFixed(1)} 分`;
+    const hvPrefix = (S.extreme && node.hvPos) ? `#${node.hvPos} · ` : '';
+    const stateTxt = node.st === 0 ? `${hvPrefix}${ptsTxt} · 未测`
+      : `${hvPrefix}${ptsTxt} · ${Math.round(node.m * 100)}%${dmTxt}${node.wrN ? ' · 错 ' + node.wrN : ''}${node.lk >= 0.4 ? ' · +' + fmt(node.lk) + '分' : ''}`;
     if (tipEl) {
-      tipEl.innerHTML = `<div class="kg-info"><b>${esc(node.short)}</b><span>${esc(stateTxt)}</span></div><a href="#" class="kg-go" id="kgGo">刷此点 →</a>`;
+      tipEl.innerHTML = `<div class="kg-info"><b>${esc(node.short)}</b><span>${esc(stateTxt)}</span></div><a href="#" class="kg-go" id="kgGo">练习 →</a>`;
       const kg = $('#kgGo');
       if (kg) kg.onclick = ev => {
         ev.preventDefault();
@@ -2517,40 +2350,8 @@ function viewHome() {
     if (want === !!S.extreme) return;
     setExtreme(want);
     viewHome();
-    toast(S.extreme ? '极限模式已开启 · 红线倒计时 + 一错补刀' : '已切回常规模式');
+    toast(S.extreme ? '已切至高价值模式' : '已切至常规模式');
   });
-  const gw3 = $('#goWarm3');
-  if (gw3) gw3.onclick = ev => {
-    ev.preventDefault();
-    loadData(subj).then(function (d) {
-      const pool = topROI.concat(topicsOf(subj).filter(t => topROI.indexOf(t) < 0));
-      const used = new Set(), ids = [], tags = {};
-      for (let i = 0; i < pool.length && ids.length < 3; i++) {
-        const q = bestIn(d, subj, pool[i].id, 0.82, used, { real: true });
-        if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '热身'; }
-      }
-      startSession({ mode: 'warm3', subj: subj, ids: ids.slice(0, 3), tags: tags, title: '3题热身' });
-    });
-  };
-
-  // 最短提分路径:从 ROI Top3 考点挑选高频真题母题 + 配套模拟例题
-  const gr = $('#goROI');
-  if (gr) gr.onclick = ev => {
-    ev.preventDefault();
-    loadData(subj).then(function (d) {
-      const tids = topROI.map(t => t.id), used = new Set(), ids = [], tags = {};
-      for (let k = 0; ids.length < gN() && k < gN() * 4; k++) {
-        const tid = tids[k % tids.length];
-        const q = bestIn(d, subj, tid, 0.70, used, { real: true }) || bestIn(d, subj, tid, 0.70, used);
-        if (q) {
-          used.add(q.id); pushQ({ ids: ids }, d, q);
-          tags[q.id] = '提分母题';
-        }
-      }
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1, n: ids.length, title: '最短提分 · ' + topROI[0].name.split(' · ')[0] });
-    });
-  };
-
   // 高频真题母题:按二级母型在近 10 年真题的出现频次从高到低抽题
   const gh = $('#goHotReal');
   if (gh) gh.onclick = ev => {
@@ -2635,7 +2436,7 @@ function viewTopic(subj, tid) {
         <div class="sc-l">
           <div class="sc-title"><span>${esc(s.name)}</span><em>真题 ${s.realN} · 例题 ${s.mockN}</em></div>
           <div class="sc-meta">${s.years.length ? '近年考过：' + s.years.slice(0, 5).join(' / ') + ' 年' : '强化储备题型'}${subj === 'math' && s.condN ? ' · 条充 ' + Math.round(s.condN / Math.max(1, s.realN) * 100) + '%' : ''}</div>
-          ${tip ? `<div class="sc-meta" style="color:var(--soft)">破题规律：${esc(tip)}</div>` : ''}
+          ${tip ? `<div class="sc-meta" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
         </div>
         <div class="sc-acts">
           <a href="#" class="pri" data-sub="${esc(s.name)}">刷母题+例题</a>
@@ -2644,14 +2445,44 @@ function viewTopic(subj, tid) {
       </div>`;
       }).join('')}
     </section>
-    <div class="grp-h"><span>全部题目（${done}/${qs.length} 已做）</span></div>
-    <section><ul class="qlist in-card">
-      ${qs.map(q => {
-        const c = S.cards[q.id];
-        return `<li><a href="#" data-one="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i><span>${esc(q.src)}</span>
-        <em>${esc(q.sub || '')}</em>${q.lv >= 4 ? '<em class="lv l4">难</em>' : ''}${q.skip ? '<em>可放弃</em>' : ''}</a></li>`;
-      }).join('')}
-    </ul></section>`);
+    <div class="grp-h"><span>全部题目（${done}/${qs.length} 已做）</span><a href="#" id="tpLvGo" class="hot" hidden>连刷所选难度</a></div>
+    <div class="lv-flt" id="tpLvFlt"></div>
+    <section><ul class="qlist in-card" id="tpQList"></ul></section>`);
+
+    let lvPick = 0;
+    const lvCnt = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    qs.forEach(q => { const n = lvMeta(q.lv).n; lvCnt[n] = (lvCnt[n] || 0) + 1; });
+    const drawTpList = () => {
+      const fltEl = $('#tpLvFlt'), ulEl = $('#tpQList'), goLv = $('#tpLvGo');
+      const filtered = lvPick ? qs.filter(q => lvMeta(q.lv).n === lvPick) : qs;
+      if (fltEl) {
+        fltEl.innerHTML = [[0, '全部', qs.length], [1, '基础', lvCnt[1]], [2, '中档', lvCnt[2]], [3, '进阶', lvCnt[3]], [4, '压轴', lvCnt[4]]]
+          .filter(x => x[0] === 0 || x[2] > 0)
+          .map(x => `<button type="button" class="${lvPick === x[0] ? 'on' : ''}" data-tlv="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
+        fltEl.querySelectorAll('[data-tlv]').forEach(b => b.onclick = () => { lvPick = +b.dataset.tlv; drawTpList(); });
+      }
+      if (goLv) {
+        goLv.hidden = !lvPick || !filtered.length;
+        goLv.textContent = `连刷${lvMeta(lvPick).label} (${Math.min(gN(), filtered.length)})`;
+        goLv.onclick = ev => {
+          ev.preventDefault();
+          startSession({ mode: 'list', subj: subj, ids: filtered.slice(0, gN()).map(q => q.id), title: `${t.name.split(' · ')[0]} · ${lvMeta(lvPick).label}` });
+        };
+      }
+      if (ulEl) {
+        ulEl.innerHTML = filtered.map(q => {
+          const c = S.cards[q.id];
+          return `<li><a href="#" data-one="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i><span>${esc(q.src)}</span>
+          <em>${esc(q.sub || '')}</em>${lvBadge(q)}${q.skip ? '<em>可放弃</em>' : ''}</a></li>`;
+        }).join('') || '<li class="row-i off"><span>该难度暂无题目</span></li>';
+        ulEl.querySelectorAll('[data-one]').forEach(a => a.onclick = function (ev) {
+          ev.preventDefault();
+          const all = filtered.map(q => q.id), k = all.indexOf(a.dataset.one);
+          startSession({ mode: 'list', subj: subj, ids: all.slice(k, k + 30), title: lvPick ? `${t.name.split(' · ')[0]} · ${lvMeta(lvPick).label}` : t.name });
+        });
+      }
+    };
+    drawTpList();
 
     $('#back').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
     $('#drill').onclick = () => startDyn(subj, { mode: 'topic', tid: tid, title: t.name });
@@ -2685,11 +2516,6 @@ function viewTopic(subj, tid) {
         }
       });
       startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1, n: ids.length, title: subName + ' · 年份进化脉络' });
-    });
-    app.querySelectorAll('[data-one]').forEach(a => a.onclick = function (ev) {
-      ev.preventDefault();
-      const all = qs.map(q => q.id), k = all.indexOf(a.dataset.one);
-      startSession({ mode: 'list', subj: subj, ids: all.slice(k, k + 30), title: t.name });
     });
   });
 }
@@ -3522,13 +3348,58 @@ function extractMathAha(q, raw) {
   return `<div class="sol-aha"><b>切入点</b>${esc(cue)}</div>`;
 }
 
+function stripSpoiler(s) {
+  return String(s || '')
+    .replace(/(?:综上|因此|故|所以)?[，,、\s]*(?:正确)?答案(?:为|是|选)?\s*[A-E]\s*项?[。.！!]?/gi, '')
+    .replace(/(?:因此|故|所以)?[，,、\s]*选\s*[A-E]\s*项?[。.！!]?/gi, '')
+    .replace(/[A-E]\s*项(?:正确|错误|当选|入选|为真|为假|最能|符合|排除)/gi, '对应选项')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function extractHint(subj, q) {
+  if (!q) return '';
+  const raw = String(q.sol || '').trim();
+  if (subj === 'math') {
+    if (q.kind === 'cond') {
+      const norm = raw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
+      const re = /(?:^|(?<=[\n。；;]))\s*(?=(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合))/;
+      const parts = norm.split(re).map(x => x.trim()).filter(Boolean);
+      if (parts.length && !/^(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合)/.test(parts[0])) {
+        const clean = stripSpoiler(parts[0]).replace(/不?充分/g, '待判');
+        if (clean.length >= 6) return '先转化等价目标：' + clean;
+      }
+      if (q.sub && SUB_TIPS[q.sub]) return SUB_TIPS[q.sub];
+      return '分别遮住另一条件独立验真(1)(2)，先代 0、负数、分数试反例，双否后再检验联合。';
+    }
+    const lines = splitSafeSentences(raw);
+    if (lines.length && /^(?:<b>)?思路(?:<\/b>)?\s*[：:]/.test(lines[0])) {
+      const rest = stripSpoiler(lines[0].replace(/^(?:<b>)?思路(?:<\/b>)?\s*[：:]\s*/, ''));
+      if (rest.length >= 6) return rest;
+    }
+    const aha = extractMathAha(q, raw);
+    if (aha) return stripSpoiler(plainText(aha).replace(/^切入点/, ''));
+    return (q.sub && SUB_TIPS[q.sub]) || '';
+  }
+  if (subj === 'logic') {
+    const clean = raw.replace(/<[^>]+>/g, '\n').replace(/\n+/g, '\n').trim();
+    const first = clean.split('\n').map(x => x.trim()).find(x => x.length >= 8 && !/^[A-E][\s、.：:]/.test(x) && !/^选\s*[A-E]/.test(x));
+    const sp = stripSpoiler(first || '');
+    if (sp && sp.length >= 8) return sp.length > 96 ? sp.slice(0, 95) + '…' : sp;
+    return (q.sub && SUB_TIPS[q.sub]) || '';
+  }
+  return '';
+}
+
 function formatSol(subj, q, ax) {
   const raw = String((q && q.sol) || '').trim();
   if (!raw) return '';
   try {
     const vizHtml = subj === 'math' ? renderMathViz(q) : '';
-    const gInfo = (ax && !ax.ok) ? analyzeGuess(subj, q) : null;
-    const guessRev = (gInfo && gInfo.specific) ? `<div class="sol-guess"><b>捷径 · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
+    const isSlow = !!(ax && !ax.skip && !ax.peek && ax.t > secOf(subj, q.t) * 1.25);
+    const needBoost = !!(ax && (!ax.ok || isSlow));
+    const isFastOk = !!(ax && ax.ok && !isSlow && !ax.peek);
+    const gInfo = needBoost ? analyzeGuess(subj, q) : null;
+    const guessRev = (gInfo && gInfo.specific) ? `<div class="sol-guess"><b>${ax && ax.ok ? '提速捷径' : '捷径'} · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
     if (subj === 'math') {
       const COND_MEAN = {
         A: '仅(1)充分',
@@ -3578,12 +3449,19 @@ function formatSol(subj, q, ax) {
               : (no ? '<span class="sol-badge is-no">✗ 不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 充分</span>' : '');
             return `<div class="sol-step"><span class="sol-tag">${tag}</span>${badge}<div class="sol-body">${body}</div></div>`;
           }).join('');
-          const tip = (ax && !ax.ok && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+          const tip = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
           const takeaway = tip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>` : '';
-          return diffHtml + matrixHtml + vizHtml + preHtml + stepsHtml + guessRev + takeaway;
+          const detailHtml = vizHtml + preHtml + stepsHtml;
+          if (isFastOk) {
+            return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开条件验算</summary><div class="sol-fold-in">${detailHtml}</div></details>`;
+          }
+          return diffHtml + matrixHtml + detailHtml + guessRev + takeaway;
         }
-        const tip0 = (ax && !ax.ok && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+        const tip0 = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
         const takeaway0 = tip0 ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip0)}</div>` : '';
+        if (isFastOk) {
+          return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-line">${raw}</div></div></details>`;
+        }
         return matrixHtml + vizHtml + `<div class="sol-line">${raw}</div>` + guessRev + takeaway0;
       }
       const lines = splitSafeSentences(raw);
@@ -3602,10 +3480,13 @@ function formatSol(subj, q, ax) {
       const bodyHtml = lines.length >= 2
         ? `<ol class="sol-steps">${lines.map(x => `<li>${x}</li>`).join('')}</ol>`
         : (lines.length ? `<div class="sol-line">${lines.join('<br>')}</div>` : '');
-      const tip = (ax && !ax.ok && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+      const tip = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
       const takeaway = tip && (!ahaHtml || ahaHtml.indexOf(tip.slice(0, 8)) < 0)
         ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>`
         : '';
+      if (isFastOk && (lines.length >= 2 || plainText(bodyHtml).length > 80)) {
+        return ahaHtml + endHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整推演</summary><div class="sol-fold-in">${vizHtml}${bodyHtml}</div></details>`;
+      }
       return ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway;
     }
     if (subj === 'logic') {
@@ -3680,7 +3561,7 @@ function formatSol(subj, q, ax) {
 
       // 3. 按节归档：识别 破题关键 / 识别形式 / 考场秒杀 / 推理前提结论 / 选项 / 步骤
       let prem = '', conc = '', explTarget = '';
-      let ahaText = '', ahaLabel = '破题靶点';
+      let ahaText = '', ahaLabel = '切入点';
       const allOpts = [], seenOptCode = new Set();
       const stepRows = [], flowCands = [], slotCands = [], endLines = [];
       let secMode = '';
@@ -3696,7 +3577,7 @@ function formatSol(subj, q, ax) {
         if (/^巧妙办法$/.test(pt)) { secMode = 'trick'; return; }
 
         if (secMode === 'key' && !ahaText && pt.length <= 130) {
-          ahaText = r; ahaLabel = '破题关键';
+          ahaText = r; ahaLabel = '切入点';
           if (pt.length > 5 && pt.length < 95) { secMode = 'steps'; return; }
         }
         if (secMode === 'form' && !ahaText && pt.length <= 90) {
@@ -4011,7 +3892,11 @@ function formatSol(subj, q, ax) {
       flushProse();
       flushOpts();
       if (endLine && !hasKeyOpt) blocks.push(`<div class="sol-end">${endLine}</div>`);
-      return ahaHtml + blocks.join('') + guessRev;
+      const logicBody = blocks.join('');
+      if (isFastOk && blocks.length >= 2) {
+        return (ahaHtml || '') + `<details class="sol-fold"><summary>展开完整解析</summary><div class="sol-fold-in">${logicBody}</div></details>`;
+      }
+      return ahaHtml + logicBody + guessRev;
     }
   } catch (e) { /* 解析容错:原样兜底 */ }
   return raw;
@@ -4021,7 +3906,7 @@ let tick = null;
 function viewSession() {
   const cur = S.cur;
   if (!cur) { location.replace('#/'); return; }
-  loadData(cur.subj).then(function (d) {
+  loadData(cur.subj).then(d => ensurePredictSessionData(cur, d).then(() => d)).then(function (d) {
     if (cur.mode === 'paper' && !cur.done && Date.now() > cur.dl) { submitPaper(); return; }
     const rg = pageRange(cur, d, cur.i), ps = rg[0], pe = rg[1];
     cur.i = ps;
@@ -4040,7 +3925,7 @@ function viewSession() {
       ? `<span class="pace-goal">目标 &lt;${mmss(secOf(cur.subj, q.t))}${prevCard && prevCard.lastSec ? ' · 上次 ' + mmss(prevCard.lastSec) : ''}</span>`
       : '';
 
-    const isSpecialTag = /例题|验收|压轴|提速|补刀|复查/.test(qTag);
+    const isSpecialTag = /例题|验收|压轴|提速|补刀|复查|高价值|必拿|抢分/.test(qTag);
     const head = `<div class="qhead">
       <a class="x" href="#" id="quit" title="离开(进度保留)">✕</a>
       <div class="dots${(cur.combo || 0) >= 3 ? ' on-fire' : ''}">${cur.ids.map((x, k) => {
@@ -4104,9 +3989,11 @@ function viewSession() {
     let bodyL, bodyR;
     const canSwap = !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
     const gPre = (!multi && !reveal) ? analyzeGuess(cur.subj, q) : null;
+    const hPre = (!multi && !reveal && cur.mode !== 'paper') ? extractHint(cur.subj, q) : '';
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${reveal ? subBadge(q) : ''}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
-      ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>考场蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${hPre ? '<a href="#" class="cp hbtn" id="togHint">思路</a>' : ''}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
+      ${hPre ? `<div class="hint-box" id="hintBox" hidden><b>思路</b><div>${hPre}</div></div>` : ''}
+      ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}`;
@@ -4117,7 +4004,7 @@ function viewSession() {
       <div class="stem">${shared}</div>`;
       bodyR = `${pids.map((x, k) => {
         const qx = d.byId[x];
-        return `<section class="sub"><div class="subh"><b>第 ${k + 1} 问</b>${tools(x)}</div>
+        return `<section class="sub"><div class="subh"><b>第 ${k + 1} 问</b>${lvBadge(qx)}${tools(x)}</div>
           <div class="stem ask">${qx.ask}</div>${optsOf(x, qx, cur.ans[x])}${verdictOf(x, qx, cur.ans[x])}</section>`;
       }).join('')}`;
     }
@@ -4157,8 +4044,16 @@ function viewSession() {
       const qid = btn.dataset.kind, nk = toggleKind(cur.subj, qid), ks = kindState(cur.subj, qid);
       btn.textContent = ks.label;
       btn.className = 'kind-pill ' + (ks.slip ? 'slip' : 'gap');
-      toast(nk === 'slip' ? '已标为「手滑失误」：不进错题本，3 天后快速复查' : '已标为「知识漏洞」：进错题本，下一题立即调用同型例题');
+      toast(nk === 'slip' ? '已标为手滑' : '已标为漏洞');
     });
+    const tgH = $('#togHint'), hBox = $('#hintBox');
+    if (tgH && hBox) {
+      tgH.onclick = ev => {
+        ev.preventDefault();
+        hBox.hidden = !hBox.hidden;
+        tgH.textContent = hBox.hidden ? '思路' : '收起思路';
+      };
+    }
     const tgG = $('#togGuess'), gBox = $('#guessBox');
     if (tgG && gBox) {
       tgG.onclick = ev => {
@@ -4190,7 +4085,7 @@ function viewSession() {
       cur.n = Math.max(cur.n || cur.ids.length, cur.ids.length);
       save();
       a.textContent = '已插到下一题 ✓';
-      toast('已将「' + cq.src + '」插入下一题，点「下一题」即可开练');
+      toast('已加入下一题');
     });
     // 一键连刷本母型 5 题（真题 + 模拟例题混编）
     app.querySelectorAll('[data-pack5]').forEach(a => a.onclick = function (ev) {
@@ -4335,7 +4230,7 @@ function viewSession() {
       S.quick30 = !S.quick30;
       save();
       viewSession();
-      toast(S.quick30 ? '30s 快判开启 · 到时自动亮出切入点（不记错题）' : '已回到标准倒计时');
+      toast(S.quick30 ? '30s 快判已开' : '已恢复弹性用时');
     };
     $('#quit').onclick = ev => { ev.preventDefault(); clearDsTimers(); leaveSession(cur.mode === 'review' || cur.mode === 'one'); };
     const sub = $('#sub');
@@ -4357,16 +4252,16 @@ function viewSession() {
       const pf = $('#paceFill');
       if (pageDone) { el.textContent = ''; if (pf) pf.style.width = '0%'; return; }
       const s = (Date.now() - cur.qt) / 1000;
-      const std = secOf(cur.subj, q.t);
+      const std = targetSecOf(cur.subj, q);
       if (S.extreme) {
         const lim = S.quick30 ? 30 : std;
         const rem = lim - s;
-        el.textContent = rem >= 0 ? mmss(rem) : '止损-' + mmss(-rem);
-        const low = rem <= lim * 0.2;
-        el.className = 'clock mono' + (low ? ' over' : '');
+        el.textContent = rem >= 0 ? mmss(rem) : '+' + mmss(-rem);
+        const low = rem <= lim * 0.18;
+        el.className = 'clock mono' + (rem < 0 ? ' over' : '');
         if (pf) {
           pf.style.width = Math.min(100, Math.round(s / lim * 100)) + '%';
-          pf.className = low ? 'over' : rem <= lim * 0.45 ? 'warn' : '';
+          pf.className = rem < 0 ? 'over' : low ? 'warn' : '';
         }
         if (rem <= 0 && cur._redlineSk !== sk) {
           cur._redlineSk = sk;
@@ -4374,25 +4269,16 @@ function viewSession() {
             clearInterval(tick);
             pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: s, skip: 1, peek: 1 }; });
             cur.qt = 0; save(); viewSession();
-            toast('30s 到 · 核对切入点');
             return;
-          }
-          const gb = $('#guessBox'), tg = $('#togGuess');
-          if (gb && gb.hidden) {
-            gb.hidden = false;
-            if (tg) tg.textContent = '收起蒙猜';
-            toast('超时红线 · 已展开止损捷径');
-          } else {
-            toast('超时红线 · 考场直接止损');
           }
         }
         return;
       }
       el.textContent = mmss(s);
-      el.className = 'clock mono' + (s > std ? ' over' : '');
+      el.className = 'clock mono' + (s > std * 1.25 ? ' over' : '');
       if (pf) {
         pf.style.width = Math.min(100, Math.round(s / std * 100)) + '%';
-        pf.className = s > std ? 'over' : s > std * 0.75 ? 'warn' : '';
+        pf.className = s > std * 1.25 ? 'over' : s > std * 0.85 ? 'warn' : '';
       }
     };
     upd(); tick = setInterval(upd, 1000);
@@ -4421,7 +4307,7 @@ function answer(p, id) {
   const r = record(cur.subj, q, p, secs);
   const dEst = est(cur.subj) - estBefore;
   try { navigator.vibrate && navigator.vibrate(r.ok ? 10 : [16, 28, 16]); } catch (e) { /* ignore */ }
-  if (prevSlow && r.ok && !r.slow) toast('提速达标！已移出超时列表');
+  if (prevSlow && r.ok && !r.slow) toast('用时达标');
   cur.combo = r.ok ? cur.combo + 1 : 0;
   cur.best = Math.max(cur.best, cur.combo);
   cur.ans[id] = { p: p, ok: r.ok, t: secs, at: Date.now(), prevW: prevW, prevSlow: prevSlow, prevSec: prevSec, combo: cur.combo, dEst: dEst };
@@ -4478,6 +4364,11 @@ function next() {
 function finish() {
   const cur = S.cur;
   const okN = cur.ids.filter(id => (cur.ans[id] || {}).ok).length;
+  if (cur.pid && cur.pid.indexOf('pred-') === 0 && cur.mode !== 'paper') {
+    const sc = okN * SUBJ[cur.subj].pts;
+    const r = S.papers[cur.pid] || { best: 0, n: 0 };
+    S.papers[cur.pid] = { best: Math.max(r.best, sc), n: r.n + 1, last: sc, at: Date.now() };
+  }
   const sum = {
     subj: cur.subj, mode: cur.mode, title: cur.title, ids: cur.ids, ans: cur.ans,
     est0: cur.est0, est1: est(cur.subj), lv0: cur.lv0, m0: cur.m0 || {}, m1: masterySnap(cur.subj),
@@ -4576,7 +4467,7 @@ function viewSum() {
       <div class="cap">${s.mode === 'paper' ? '得分 · 对 ' + ok + '/' + n : '对 ' + ok + '/' + n} · 均时 ${avgSec}s${peekN ? ' · 看拆解 ' + peekN : ''}${skipN ? ' · 未答 ' + skipN : ''}</div>
       <div class="sum-wrap">
         ${s.exPassed ? `<div class="ex-pass-badge">✓ 已通关「${esc(s.exSub)}」</div>` : ''}
-        ${s.extreme && answered.length ? `<div class="ex-combat-bar">红线内 <b>${inLimN}/${answered.length}</b> · 时间净值 <b class="${netSaved >= 0 ? 'ok' : 'hot'}">${netSaved >= 0 ? '+' : ''}${Math.round(netSaved)}s</b></div>` : ''}
+        ${s.extreme && answered.length ? `<div class="ex-combat-bar">高价值达标 <b>${inLimN}/${answered.length}</b> · 时间净值 <b class="${netSaved >= 0 ? 'ok' : 'hot'}">${netSaved >= 0 ? '+' : ''}${Math.round(netSaved)}s</b></div>` : ''}
         <div class="sum-qstrip">${s.ids.map((id, k) => {
           const a = s.ans[id] || {}, q = d.byId[id];
           const slow = a.ok && q && a.t > secOf(s.subj, q.t) * 1.25;
@@ -4679,7 +4570,7 @@ function viewBank() {
               <div class="tier-main">
                 <div class="tm-top"><span class="tm-name">${esc(t.name)}</span><span class="mono hot">可提 +${fmt(leak(subj, t))} 分</span></div>
                 <div class="tm-sub">年均考 ${t.w} 题 · 掌握 ${Math.round(mastery(subj, t.id) * 100)}% · 头号母型：${esc(topSub ? topSub.name : '核心真题')}（真题 ${L.realN} + 例题 ${L.mockN}）</div>
-                ${tip ? `<div class="tm-sub" style="color:var(--soft)">破题规律：${esc(tip)}</div>` : ''}
+                ${tip ? `<div class="tm-sub" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
               </div>
               <a href="#/t/${subj}/${t.id}" class="tier-go">攻克</a>
             </div>`;
@@ -4697,7 +4588,7 @@ function viewBank() {
             <div class="tier-main">
               <div class="tm-top"><span class="tm-name">${esc(s.name)}</span><span class="mono dim">真题考过 ${s.realN} 次</span></div>
               <div class="tm-sub">${esc(topicName(subj, s.tid).split(' · ')[0])} · 配套例题 ${s.mockN} 道${s.years.length ? ' · 近考 ' + s.years.slice(0, 3).join('/') + '年' : ''}</div>
-              ${tip ? `<div class="tm-sub" style="color:var(--soft)">破题规律：${esc(tip)}</div>` : ''}
+              ${tip ? `<div class="tm-sub" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
             </div>
             <a href="#" class="tier-go" data-subdrill="${s.tid}|${esc(s.name)}">刷此型</a>
           </div>`;
@@ -4777,15 +4668,17 @@ function viewBank() {
     // tab === 'search'
     box.innerHTML = `<input id="bkQ" class="dlg-in bk-sin" type="search" placeholder="搜${SUBJ[subj].name}母题类型、题干、年份…" value="${esc(S.bankQ || '')}">
       <div class="seg bk-seg" id="bkFlt"></div>
+      <div class="lv-flt" id="bkLvFlt"></div>
       <div class="bk-sbar" id="bkSbar"></div>
       <section class="papers"><ul class="qlist in-card" id="bkRes"></ul></section>`;
-    const inp = $('#bkQ'), fltBox = $('#bkFlt'), barBox = $('#bkSbar'), resBox = $('#bkRes');
+    const inp = $('#bkQ'), fltBox = $('#bkFlt'), lvBox = $('#bkLvFlt'), barBox = $('#bkSbar'), resBox = $('#bkRes');
     let flt = ['all', 'real', 'mock', 'undone', 'wrong'].indexOf(S.bankFlt) >= 0 ? S.bankFlt : 'all';
+    let lvFlt = [0, 1, 2, 3, 4].indexOf(+S.bankLv) >= 0 ? (+S.bankLv || 0) : 0;
     const drawSearch = function () {
       const kw = (inp.value || '').trim().toLowerCase();
-      S.bankQ = inp.value; S.bankFlt = flt;
+      S.bankQ = inp.value; S.bankFlt = flt; S.bankLv = lvFlt;
       const kws = kw.split(/\s+/).filter(Boolean);
-      const hits = d.qs.filter(function (q) {
+      const baseHits = d.qs.filter(function (q) {
         if (q.skip) return false;
         if (flt === 'real' && !q.real) return false;
         if (flt === 'mock' && q.real) return false;
@@ -4795,19 +4688,27 @@ function viewBank() {
         const txt = (q.src + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' + (q.tag || '') + ' ' + q.stem + ' ' + (q.c1 || '') + ' ' + (q.c2 || '') + ' ' + (q.opts || []).join(' ')).replace(/<[^>]+>/g, ' ').toLowerCase();
         return kws.every(k => txt.indexOf(k) >= 0);
       });
+      const lvCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      baseHits.forEach(q => { const n = lvMeta(q.lv).n; lvCounts[n] = (lvCounts[n] || 0) + 1; });
+      const hits = lvFlt ? baseHits.filter(q => lvMeta(q.lv).n === lvFlt) : baseHits;
       const flts = [['all', '全部'], ['real', '真题母题'], ['mock', '模拟例题'], ['undone', '未做'], ['wrong', '错题']];
       fltBox.innerHTML = flts.map(x => `<button class="${flt === x[0] ? 'on' : ''}" data-bf="${x[0]}">${x[1]}</button>`).join('');
       fltBox.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { flt = b.dataset.bf; drawSearch(); });
+      if (lvBox) {
+        lvBox.innerHTML = [[0, '全部难度', baseHits.length], [1, '基础', lvCounts[1]], [2, '中档', lvCounts[2]], [3, '进阶', lvCounts[3]], [4, '压轴', lvCounts[4]]]
+          .map(x => `<button type="button" class="${lvFlt === x[0] ? 'on' : ''}" data-blv="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
+        lvBox.querySelectorAll('[data-blv]').forEach(b => b.onclick = () => { lvFlt = +b.dataset.blv; drawSearch(); });
+      }
       barBox.innerHTML = `<span>共 ${hits.length} 题${hits.length > 60 ? ' · 显示前 60' : ''}</span>
         ${hits.length ? `<span class="acts"><a href="#" id="bkGoHit" class="hot">连刷前 ${Math.min(15, hits.length)} 题</a><a href="#" id="bkPrHit">打印</a></span>` : ''}`;
       const goBtn = $('#bkGoHit'), prBtn = $('#bkPrHit');
-      if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); startSession({ mode: 'list', subj: subj, ids: hits.slice(0, 15).map(q => q.id), title: (kw || '筛选') + ' · 专练' }); };
+      if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); startSession({ mode: 'list', subj: subj, ids: hits.slice(0, 15).map(q => q.id), title: (kw || (lvFlt ? lvMeta(lvFlt).label : '筛选')) + ' · 专练' }); };
       if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + (kw || '精选题组'), false); };
       const slice = hits.slice(0, 60);
       resBox.innerHTML = slice.length ? slice.map(function (q) {
         const c = S.cards[q.id];
-        const stemTxt = plainText(q.stem).slice(0, 40);
-        return `<li><a href="#" data-qgo="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : 'n') : ''}"></i><span>${esc(q.src)} · ${esc(stemTxt)}</span><em>${esc(q.sub || '')}</em></a></li>`;
+        const stemTxt = plainText(q.stem).slice(0, 38);
+        return `<li><a href="#" data-qgo="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : 'n') : ''}"></i><span>${esc(q.src)} · ${esc(stemTxt)}</span><em>${esc(q.sub || '')}</em>${lvBadge(q)}</a></li>`;
       }).join('') : '<li class="row-i off"><span>没有符合条件的题目</span></li>';
       resBox.querySelectorAll('[data-qgo]').forEach(el => el.onclick = function (ev) {
         ev.preventDefault();
@@ -4886,6 +4787,8 @@ function viewMe() {
 
   const row = (id, label, val, cls) => `<a href="#" class="row-i${cls ? ' ' + cls : ''}" id="${id}"><span>${label}</span><span class="v">${val || ''}</span></a>`;
 
+  const needBk = done >= 10 && (!S.lastBackup || (now - S.lastBackup > 7 * DAY));
+  const bkVal = S.lastBackup ? (needBk ? '建议备份 · ' + ago(S.lastBackup) : ago(S.lastBackup)) : (done >= 10 ? '建议首次备份' : '从未');
   html(`<section class="slim">${subjSwitch('me')}</section>
   <section class="stats-grid">
     <div><b>${fmt(est(subj))}</b><span>预估分（目标 ${S.target[subj]}）</span></div>
@@ -4918,18 +4821,22 @@ function viewMe() {
     ${row('styleRow', '界面风格', styleName(), 'chev')}
     ${row('fontRow', '题面字体', prefLabel(FONTS, curPref('next.font', FONTS, 'sans')), 'chev')}
     ${row('sizeRow', '阅读字号', prefLabel(SIZES, curPref('next.size', SIZES, 'md')), 'chev')}
-    ${row('sprint', '极限模式', S.extreme ? '已开启 · 高频母题强推/冷酷止损' : '关闭（常规模式）', 'chev')}
+    ${row('sprint', '高价值模式', S.extreme ? '开启（高频 L1–L3）' : '关闭（全难度）', 'chev')}
     <label class="row-i"><span>数学目标分</span><span class="v"><input type="number" inputmode="numeric" id="tm" min="20" max="75" value="${S.target.math}"> / 75</span></label>
     <label class="row-i"><span>逻辑目标分</span><span class="v"><input type="number" inputmode="numeric" id="tl" min="20" max="60" value="${S.target.logic}"> / 60</span></label>
     ${OFFLINE_MODS.gk ? '' : `<label class="row-i"><span>公考目标分</span><span class="v"><input type="number" inputmode="numeric" id="tg" min="30" max="135" value="${S.target.gk}"> / 135</span></label>`}
   </div>
 
-  <div class="grp-h"><span>备份与恢复（兼容 Ultimate 备份文件）</span></div>
-  <div class="grp">${row('ex', '导出备份 (.json)', S.lastBackup ? ago(S.lastBackup) : '从未', 'chev')}${row('im', '从备份文件恢复', '', 'chev')}</div>
-  <div class="grp-h"><span>本机自动快照（保留最近 7 天）</span></div>
+  <div class="grp-h"><span>备份与定期清理（兼容 Ultimate 备份文件）</span></div>
+  <div class="grp">
+    ${row('ex', '导出备份 (.json)', bkVal, needBk ? 'chev hot' : 'chev')}
+    ${row('im', '从备份文件恢复', '', 'chev')}
+    ${row('cleanBk', '清理旧快照与冗余缓存', '约 ' + storageKB() + ' KB', 'chev')}
+  </div>
+  <div class="grp-h"><span>本机自动快照（自动清理 14 天前旧档，最多留 7 份）</span></div>
   <div class="grp" id="snaps"><div class="row-i off"><span>读取中…</span></div></div>
   <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>
-  <p class="ai-note">部分解析与辅助内容为 AI 生成，请谨慎核对</p>`, { async: true });
+  <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
   app.querySelectorAll('a.row-i').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
   bindYieldCard(app, subj);
@@ -4952,7 +4859,7 @@ function viewMe() {
   $('#sprint').onclick = () => {
     setExtreme(!S.extreme);
     viewMe();
-    toast(S.extreme ? '极限模式已开启' : '已切回常规模式');
+    toast(S.extreme ? '已切至高价值模式' : '已切至常规模式');
   };
 
   const ad = $('#actDrill'), ap = $('#actPrint');
@@ -5033,6 +4940,7 @@ function viewMe() {
 
   $('#ex').onclick = exportBackup;
   $('#im').onclick = importBackup;
+  $('#cleanBk').onclick = manualCleanup;
   fillSnaps();
   $('#rs').onclick = () => ask('清空全部做题记录?不可恢复(建议先导出备份)。', { ok: '清空', danger: true }).then(y => { if (y) { S = fresh(); save(); route(); } });
 }
@@ -5058,6 +4966,86 @@ const kvDo = (mode, f) => idb().then(db => new Promise(ok => {
 const kvGet = k => kvDo('readonly', st => st.get(k));
 const kvSet = (k, v) => kvDo('readwrite', st => st.put(v, k));
 const kvDel = k => kvDo('readwrite', st => st.delete(k));
+const kvKeys = () => kvDo('readonly', st => st.getAllKeys ? st.getAllKeys() : null);
+
+function storageKB() {
+  let bytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i), v = localStorage.getItem(k) || '';
+      bytes += (k.length + v.length) * 2;
+    }
+  } catch (e) {}
+  return Math.max(1, Math.round(bytes / 1024));
+}
+function pruneState() {
+  if (!S) return 0;
+  let removed = 0;
+  const now = Date.now();
+  // 1. 清理 365 天前的打卡日志
+  if (S.days) {
+    Object.keys(S.days).forEach(k => {
+      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(k);
+      if (m && now - new Date(+m[1], +m[2] - 1, +m[3]).getTime() > 365 * DAY) { delete S.days[k]; removed++; }
+    });
+  }
+  // 2. 限制临时历史队列长度，防止无限膨胀
+  if (Array.isArray(S.dsErr) && S.dsErr.length > 30) { removed += S.dsErr.length - 30; S.dsErr = S.dsErr.slice(-30); }
+  if (S.recentShown) {
+    Object.keys(S.recentShown).forEach(k => {
+      if (Array.isArray(S.recentShown[k]) && S.recentShown[k].length > 60) {
+        removed += S.recentShown[k].length - 60;
+        S.recentShown[k] = S.recentShown[k].slice(-60);
+      }
+    });
+  }
+  if (S.pend) {
+    Object.keys(S.pend).forEach(k => {
+      const arr = S.pend[k];
+      if (!Array.isArray(arr)) return;
+      const keep = arr.filter(x => x && (!x.at || now - x.at < 30 * DAY)).slice(-30);
+      removed += arr.length - keep.length;
+      S.pend[k] = keep;
+    });
+  }
+  if (S.cards) {
+    Object.keys(S.cards).forEach(id => {
+      const c = S.cards[id];
+      if (!c || !c.s || !c.t) { delete S.cards[id]; removed++; }
+    });
+  }
+  if (removed > 0) save();
+  return removed;
+}
+async function pruneSnaps(maxDays, maxKeep) {
+  if (!window.indexedDB) return 0;
+  const cut = Date.now() - (maxDays || 14) * DAY;
+  const keepN = maxKeep || 7;
+  let delCnt = 0;
+  try {
+    const allKeys = (await kvKeys()) || [];
+    const snapKeys = allKeys.filter(k => typeof k === 'string' && k.indexOf('snap:') === 0);
+    const entries = (await Promise.all(snapKeys.map(k => kvGet(k).then(v => ({ k, name: k.slice(5), at: (v && v.at) || 0 })))));
+    entries.sort((a, b) => b.at - a.at);
+    const keepList = [];
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (i < keepN && (i === 0 || e.at >= cut)) keepList.push(e.name);
+      else { await kvDel(e.k); delCnt++; }
+    }
+    await kvSet('snaps', keepList);
+  } catch (e) {}
+  return delCnt;
+}
+async function manualCleanup(ev) {
+  if (ev) ev.preventDefault();
+  const ok = await ask('清理 3 天前的旧快照（保留最新 2 份）及过期临时队列？\n所有做题进度、错题本、英语二与写作记录均 100% 保留。', { ok: '立即清理' });
+  if (!ok) return;
+  const rState = pruneState();
+  const rSnaps = await pruneSnaps(3, 2);
+  toast(`清理完成：移除了 ${rSnaps} 份旧快照与 ${rState} 条过期缓存（当前 ${storageKB()} KB）`);
+  if (location.hash === '#/me') viewMe();
+}
 
 async function bkFolder(askUser) {
   let root = await kvGet('bkRoot');
@@ -5096,13 +5084,21 @@ function unpackE2(obj) {
 }
 async function exportBackup(ev) {
   if (ev) ev.preventDefault();
-  const name = bkName(), json = JSON.stringify({ app: 'ultimate', at: new Date().toISOString(), S: S, OR: load('ult.or.v1', null), WR: load('gzb.wr.v1', null), E2: packE2() });
+  pruneState();
+  const name = bkName(), json = JSON.stringify({ app: 'ultimate', at: new Date().toISOString(), S: S, OR: load('ult.or.v1', null), WR: load('gzb.wr.v1', null), E2: packE2(), PR: load('ult.predict.v1', null) });
   const done = msg => { S.lastBackup = Date.now(); save(); if (msg) toast(msg); if (location.hash === '#/me') viewMe(); };
   try {
     if (window.showDirectoryPicker) {
       const dir = await bkFolder(true);
       const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
       await w.write(json); await w.close();
+      // 目录内自动清理：只保留最新 10 份 Ultimate备份_*.json
+      try {
+        const files = [];
+        for await (const [fn, fh] of dir.entries()) if (fh.kind === 'file' && /^Ultimate备份_.*\.json$/.test(fn)) files.push(fn);
+        files.sort().reverse();
+        for (const old of files.slice(10)) await dir.removeEntry(old);
+      } catch (e) {}
       return done('已存到「' + BK_DIR + '」:' + name);
     }
     const file = new File([json], name, { type: 'application/json' });
@@ -5150,17 +5146,16 @@ function applyBackup(text, name) {
   const n = Object.keys(d.S.cards || {}).length;
   const e2Note = d.E2 ? '（含英语二真题与生词本）' : '';
   ask('用「' + name + '」恢复?\n备份时间 ' + new Date(d.at).toLocaleString('zh-CN') + '，共做过 ' + n + ' 题' + e2Note + '。\n当前记录将被覆盖。', { ok: '恢复' })
-    .then(y => { if (y) { if (d.OR) store('ult.or.v1', d.OR); if (d.WR) store('gzb.wr.v1', d.WR); if (d.E2) unpackE2(d.E2); restoreS(d.S); toast('已成功恢复记录'); } });
+    .then(y => { if (y) { if (d.OR) store('ult.or.v1', d.OR); if (d.WR) store('gzb.wr.v1', d.WR); if (d.E2) unpackE2(d.E2); if (d.PR) store('ult.predict.v1', d.PR); restoreS(d.S); toast('已成功恢复记录'); } });
 }
 async function autoSnap() {
+  pruneState();
   const e2Pack = packE2();
   if (!window.indexedDB || (!Object.keys(S.cards).length && !e2Pack)) return;
   try {
-    const k = dayKey(), list = (await kvGet('snaps')) || [];
+    const k = dayKey();
     await kvSet('snap:' + k, { at: Date.now(), n: Object.keys(S.cards).length, S: JSON.parse(JSON.stringify(Object.assign({}, S, { cur: null }))), E2: e2Pack });
-    if (list.indexOf(k) < 0) list.unshift(k);
-    for (const old of list.splice(7)) await kvDel('snap:' + old);
-    await kvSet('snaps', list);
+    await pruneSnaps(14, 7);
   } catch (e) { /* ignore */ }
 }
 async function fillSnaps() {
@@ -5432,8 +5427,8 @@ function viewExtreme(subArg) {
     html(`<div class="ex-toprow">${subjSwitch('extreme')}<span class="ex-cnt mono">${doneN}/4 · ${Object.keys(wr.read || {}).length}/30</span></div>
     <section class="ex-card ex-mission${done ? ' is-done' : ''}">
       <div class="ex-eyebrow">
-        <span>第 ${fi + 1}/4 步 · ${!done && fi === firstUndone ? '现在先打这个' : done ? '已通关' : '定向突破'}</span>
-        <button type="button" class="ex-done-pill${done ? ' on' : ''}" data-done="${fi}">${done ? '✓ 已通' : '标为已通'}</button>
+        <span>第 ${fi + 1}/4 步 · ${!done && fi === firstUndone ? '当前优先' : done ? '已完成' : '专项'}</span>
+        <button type="button" class="ex-done-pill${done ? ' on' : ''}" data-done="${fi}">${done ? '✓ 已完成' : '标记完成'}</button>
       </div>
       <h2>${esc(m.title)}</h2>
       <div class="ex-diag">${esc(m.pts)}</div>
@@ -5452,7 +5447,7 @@ function viewExtreme(subArg) {
         return `<button type="button" class="ex-prow${i === fi ? ' on' : ''}${d0 ? ' done' : ''}" data-focus="${i}">
           <span class="ex-pno">${d0 ? '✓' : i + 1}</span>
           <span class="ex-pname">${esc(it.title)}</span>
-          <span class="ex-pmeta">${d0 ? '已通' : esc(it.pts.split(' · ')[0])}</span>
+          <span class="ex-pmeta">${d0 ? '已完成' : esc(it.pts.split(' · ')[0])}</span>
         </button>`;
       }).join('')}
     </div>`);
@@ -5570,46 +5565,50 @@ function viewExtreme(subArg) {
     const condPct = curSub.condN ? Math.round(curSub.condN / Math.max(1, curSub.realN) * 100) : 0;
     const realTrainCnt = realQs.length || subQs.length;
     const fastCnt = Math.min(8, Math.max(3, subQs.length));
-    const stepRole = !done && fi === firstUndone ? '现在先打这个' : done ? '已通关' : '定向突破';
+    const stepRole = !done && fi === firstUndone ? '当前优先' : done ? '已完成' : '专项';
     const ssCur = curSub._ss || subStat(subj, curSub.name);
     const stdSecCur = secOf(subj, curSub.tid);
     const dsBiasCur = (subj === 'math' && condPct >= 40) ? dsBiasAns() : null;
     const personalLead = (curSub._wr > 0 || (ssCur.n >= 1 && ssCur.acc < 0.7))
       ? `命中 ${Math.round(ssCur.acc * 100)}%${curSub._wr ? ' · 错' + curSub._wr : ''}`
       : (ssCur.n >= 1 && ssCur.avgSec > stdSecCur * 1.15)
-        ? `超时 +${Math.max(1, Math.round(ssCur.avgSec - stdSecCur))}s`
+        ? `偏慢 +${Math.max(1, Math.round(ssCur.avgSec - stdSecCur))}s`
         : ssCur.n >= 3 && ssCur.acc >= 0.8
           ? `稳健 ${Math.round(ssCur.acc * 100)}%`
-          : '高产盲区';
+          : '待测';
     const diagLine = `${personalLead} · 近5年 ${recent5} 题 · 真题 ${curSub.realN}${subj === 'math' && curSub.condN ? ` · 条充${condPct}%` : ''}${dsBiasCur ? ` · ${dsBiasCur.label}` : ''} · ${subDone}/${subQs.length}`;
 
     html(`<div class="ex-toprow">
       ${subjSwitch('extreme')}
-      <span class="ex-cnt mono">${doneN}/${stages.length} 已通</span>
+      <span class="ex-cnt mono">${doneN}/${stages.length}</span>
     </div>
     <section class="ex-card ex-mission${done ? ' is-done' : ''}">
       <div class="ex-eyebrow">
-        <span>第 ${fi + 1}/${stages.length} 步 · ${stepRole}</span>
-        <button type="button" class="ex-done-pill${done ? ' on' : ''}" id="exToggleDone">${done ? '✓ 已通' : '标为已通'}</button>
+        <span>第 ${fi + 1}/${stages.length} 关 · ${stepRole}</span>
+        <button type="button" class="ex-done-pill${done ? ' on' : ''}" id="exToggleDone">${done ? '✓ 已完成' : '标记完成'}</button>
       </div>
       <h2>${esc(curSub.name)}</h2>
       <div class="ex-diag">${esc(diagLine)}</div>
       <div class="ex-deep">
         <div><b>考法</b><span>${esc(deep.what)}</span></div>
-        <div class="is-trap"><b>死穴</b><span>${esc(deep.trap)}</span></div>
+        <div class="is-trap"><b>易错</b><span>${esc(deep.trap)}</span></div>
       </div>
-      <button type="button" class="go ex-cta" id="exDrillReal">开始本关真题通刷（${Math.min(25, realTrainCnt)} 题）</button>
+      <div class="ex-btn-pair">
+        <button type="button" class="go ex-cta" id="exFirstStep">首步决策（8 题）</button>
+        <button type="button" class="ghost ex-cta-sec" id="exLadder">3 题阶梯验收</button>
+      </div>
       <div class="ex-sublinks">
-        ${samplePool.length ? `<a href="#" id="exToggleSample">看例题拆解 (${(si % samplePool.length) + 1}/${samplePool.length}) ▾</a><span>·</span>` : ''}
-        <a href="#" id="exDrillFast">${fastCnt}题速穿</a><span>·</span><a href="#" id="exGuessDrill">蒙猜</a>
+        <a href="#" id="exDrillReal">真题通刷 (${Math.min(25, realTrainCnt)})</a><span>·</span>
+        ${samplePool.length ? `<a href="#" id="exToggleSample">例题拆解 (${(si % samplePool.length) + 1}/${samplePool.length}) ▾</a><span>·</span>` : ''}
+        <a href="#" id="exGuessDrill">蒙猜</a>
       </div>
       <div id="exSampleWrap" hidden></div>
     </section>
-    <div class="ex-plan-h">按你的弱点 × 近5年考频排序 · 共 ${stages.length} 关</div>
+    <div class="ex-plan-h">${stages.length} 关 · 按弱点与考频排序</div>
     <div class="ex-plan">
       ${stages.map((it, i) => {
         const d0 = !!(S.exDone && S.exDone[keyOf(it)]);
-        const mTxt = d0 ? '已通' : it._wr ? `错${it._wr}` : `近5年 ${it._rec} 题`;
+        const mTxt = d0 ? '已完成' : it._wr ? `错${it._wr}` : `近5年 ${it._rec} 题`;
         return `<button type="button" class="ex-prow${i === fi ? ' on' : ''}${d0 ? ' done' : ''}" data-focus="${i}">
           <span class="ex-pno">${d0 ? '✓' : i + 1}</span>
           <span class="ex-pname">${esc(it.name)}</span>
@@ -5680,18 +5679,22 @@ function viewExtreme(subArg) {
       });
     };
 
+    const fsBtn = $('#exFirstStep');
+    if (fsBtn) fsBtn.onclick = () => {
+      const topicPool = d.qs.filter(q => !q.skip && q.t === curSub.tid);
+      const prefPool = subQs.length >= 6 ? subQs : topicPool;
+      loadSpeedDrill(() => window.launchFirstStepDrill(subj, d, prefPool, curSub.name + ' · 首步决策', exKey));
+    };
+    const ladBtn = $('#exLadder');
+    if (ladBtn) ladBtn.onclick = () => {
+      const pool = subQs.length >= 3 ? subQs : d.qs.filter(q => !q.skip && q.t === curSub.tid);
+      loadSpeedDrill(() => window.launchLadderTest(subj, d, pool, curSub.name, exKey));
+    };
     const drReal = $('#exDrillReal');
-    if (drReal) drReal.onclick = () => {
+    if (drReal) drReal.onclick = ev => {
+      ev.preventDefault();
       const pool = realQs.length ? realQs : subQs;
       launchBatch(pool, 25, '真题通刷', Math.min(8, Math.ceil(Math.min(25, pool.length) * 0.65)));
-    };
-    const drFast = $('#exDrillFast');
-    if (drFast) drFast.onclick = ev => {
-      ev.preventDefault();
-      const sampleQ = samplePool[si % Math.max(1, samplePool.length)];
-      let pool = subQs.filter(q => !sampleQ || q.id !== sampleQ.id);
-      if (pool.length < 3) pool = subQs;
-      launchBatch(pool, fastCnt, fastCnt + '题速穿', Math.ceil(Math.min(fastCnt, pool.length) * 0.7));
     };
 
     const gd = $('#exGuessDrill');
@@ -5731,9 +5734,10 @@ function viewE2(h) {
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '练习'], ['#/extreme', '速通'], ['#/bank', '题库'], ['#/me', '我的']];
+  const links = [['#/', '练习'], ['#/extreme', '速通'], ['#/predict', '预测'], ['#/bank', '题库'], ['#/me', '我的']];
   const activeHref = (r === 't' || r === 'papers' || r === 'bank') ? '#/bank'
     : r === 'extreme' ? '#/extreme'
+    : r === 'predict' ? '#/predict'
     : (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
   nav.innerHTML = links.map(([href, lbl]) =>
     `<a href="${href}" class="${href === activeHref ? 'on' : ''}">${lbl}</a>`).join('');
@@ -5766,7 +5770,7 @@ function route() {
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
-  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash));
+  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash) || /^#\/predict\/write\//.test(location.hash));
   document.body.classList.toggle('e2mode', false);
   document.body.classList.toggle('extreme-page', r === 'extreme');
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
@@ -5778,6 +5782,7 @@ function route() {
   else if (r === 's') viewSession();
   else if (r === 'sum') viewSum();
   else if (r === 'extreme') viewExtreme(h[1]);
+  else if (r === 'predict') loadPredict(() => { if (location.hash.indexOf('#/predict') === 0 && window.renderPredict) window.renderPredict(h); });
   else if (r === 'e2') viewE2(h);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
   else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
