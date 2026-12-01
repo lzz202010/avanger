@@ -808,12 +808,14 @@ function isSlipC(c) { return c.w > 0 && c.kind === 'slip' && !c.rm; }
 /* 为任意题目动态检索「同源模拟例题(mocks)」与「历年同源真题(reals)」 */
 function getLinkedCases(d, subj, q) {
   indexBank(d, subj);
+  if (!q.sub) q.sub = classifySub(subj, q);
+  if (!q._toks) q._toks = extractTokens(q);
   const sk = q.t + '|' + q.sub;
   const SL = d.subLaws[sk];
   const sim = function (x) {
     let sc = x.sub === q.sub ? 6 : 0;
     if (x.kind === q.kind) sc += 1.5;
-    q._toks.forEach(t => { if (x._toks && x._toks.has(t)) sc += 1.8; });
+    if (q._toks) q._toks.forEach(t => { if (x._toks && x._toks.has(t)) sc += 1.8; });
     if (!x.real && /决胜200|1000题|思维定势|冲点/.test(x.src || '')) sc += 0.8;
     sc -= Math.abs((x.lv || 2) - (q.lv || 2)) * 0.6;
     if (S.cards[x.id] && isWrongC(S.cards[x.id])) sc += 1.2;
@@ -1736,14 +1738,14 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120105';
+  const v = '?v=26120106';
   const one = (f, done) => { const t = document.createElement('script'); t.src = f + v; t.onload = done; t.onerror = () => toast('写作内容加载失败'); document.head.append(t); };
   one('writing-data.js', () => one('writing.js', cb));
 }
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120105';
+  t.src = 'e2-native.js?v=26120106';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1751,7 +1753,7 @@ function loadE2Native(cb) {
 function loadPredict(cb) {
   if (window.renderPredict) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'predict.js?v=26120105';
+  t.src = 'predict.js?v=26120106';
   t.onload = cb;
   t.onerror = () => toast('预测模块加载失败');
   document.head.append(t);
@@ -1759,7 +1761,7 @@ function loadPredict(cb) {
 function loadSpeedDrill(cb) {
   if (window.launchFirstStepDrill) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'speed-drill.js?v=26120105';
+  t.src = 'speed-drill.js?v=26120106';
   t.onload = cb;
   t.onerror = () => toast('加载失败');
   document.head.append(t);
@@ -1780,7 +1782,7 @@ function ensurePredictSessionData(cur, d) {
   if (window.PRED_SETS && window.PRED_SETS[k]) { inject(); return Promise.resolve(); }
   return new Promise(res => {
     const s = document.createElement('script');
-    s.src = 'predict/p' + k + '.js?v=26120105';
+    s.src = 'predict/p' + k + '.js?v=26120106';
     s.onload = () => { inject(); res(); };
     s.onerror = () => res();
     document.head.append(s);
@@ -2236,21 +2238,26 @@ function mountHomeHeatmap(container, subj, onSelect) {
   const byId = {};
   rects.forEach(r => { byId[r.t.id] = r; });
 
-  container.innerHTML = `<div class="tm-head">
-    <span>${hvMode ? '高价值视图' : '分值热力图'}</span>
-    <span class="tm-leg"><i class="s1"></i>漏洞<i class="s2"></i>修补<i class="s3"></i>稳定<i class="s4"></i>拿稳<i class="s0"></i>未测</span>
-  </div>
-  <div class="tm-board${hvMode ? ' is-hv-mode' : ''}" role="group" aria-label="试卷分值与掌握度热力图">
+  const compactTileName = (tid, full) => ({
+    'm-solid': '立体', 'm-plane': '平几', 'm-ana': '解几', 'm-move': '行程', 'm-work': '工程',
+    'm-stat': '统计', 'm-comb': '排组', 'm-prob': '概率', 'm-seq': '数列', 'm-real': '实数',
+    'm-alg': '整式', 'm-ineq': '不等式', 'm-ratio': '比例', 'm-avg': '容斥', 'm-eqapp': '方程',
+    'l-cond': '假言', 'l-truth': '真假', 'l-order': '排序', 'l-match': '匹配', 'l-num': '数量',
+    'l-weak': '削弱', 'l-sup': '支持', 'l-assm': '假设', 'l-expl': '解释', 'l-struct': '结构', 'l-infer': '推论'
+  }[tid] || full);
+
+  container.innerHTML = `<div class="tm-board${hvMode ? ' is-hv-mode' : ''}" role="group" aria-label="考点分值热力图">
     ${rects.map(r => {
       const area = r.w * r.h;
       const sz = area >= 420 ? 'lg' : area >= 220 ? 'md' : 'sm';
       const wCls = r.st === 0 ? (r.fullPts >= hiCut ? ' w-hi' : r.fullPts <= loCut ? ' w-lo' : '') : '';
       const hvCls = hvMode ? (r.hvPos ? ' is-hv' : ' is-dim') : '';
+      const dispName = (sz === 'sm' || r.w < 22) ? compactTileName(r.t.id, r.short) : r.short;
       const subTxt = r.st === 0
         ? (r.fullPts % 1 === 0 ? r.fullPts : r.fullPts.toFixed(1)) + '分'
         : r.st === 1 ? '+' + fmt(r.lk) + '分' : Math.round(r.m * 100) + '%';
       return `<button type="button" class="tm-tile s${r.st}${wCls}${hvCls} sz-${sz}${r.t.id === selId ? ' is-sel' : ''}" data-tid="${esc(r.t.id)}" style="left:${(r.x / W * 100).toFixed(3)}%;top:${(r.y / H * 100).toFixed(3)}%;width:${(r.w / W * 100).toFixed(3)}%;height:${(r.h / H * 100).toFixed(3)}%">
-        <span class="tm-n">${esc(r.short)}</span>
+        <span class="tm-n">${esc(dispName)}</span>
         <span class="tm-v mono">${esc(subTxt)}</span>
       </button>`;
     }).join('')}

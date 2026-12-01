@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const V_TAG = '26120105';
+  const V_TAG = '26120106';
   const PKEY = 'ult.predict.v1';
   const FALLACIES = ['误用条件关系', '偷换概念', '以偏概全', '强加因果', '推不出', '绝对化', '不当类比', '自相矛盾'];
   const pState = Object.assign({ tier: 'all', mode: 'instant', wrDone: {}, wrHits: {}, wrPicks: {}, wrMarks: {}, wrDrafts: {}, wrNotes: {} }, load(PKEY, {}));

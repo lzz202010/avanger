@@ -15,6 +15,13 @@
 .pr-stats span { display: block; margin-top: 4px; font-size: 11.5px; color: var(--mute); }
 
 .pr-flt { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 13px; }
+@media (max-width: 620px) {
+  .pr-head { align-items: center; gap: 8px; }
+  .pr-head h1 { font-size: 19px; }
+  .pr-flt { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .pr-flt::-webkit-scrollbar { display: none; }
+  .pr-flt button { flex: none; white-space: nowrap; }
+}
 .pr-flt button {
   padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line);
   background: var(--card); color: var(--mute); font-size: 12px; cursor: pointer;

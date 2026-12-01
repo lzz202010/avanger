@@ -226,8 +226,9 @@ html[data-style="forest"] .home .num, html[data-style="ink"] .home .num { font-w
 .qlist { list-style: none; margin: 0; padding: 0; }
 .qlist li a, .qlist .li { display: flex; align-items: center; gap: 12px; padding: 11px 15px; font-size: 14px; color: var(--soft); position: relative; min-width: 0; }
 .qlist li + li a::before { content: ""; position: absolute; left: 15px; right: 0; top: 0; border-top: 1px solid var(--line); }
-.qlist span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.qlist em { font-style: normal; font-size: 12px; color: var(--mute); flex: none; }
+.qlist span:not(.lv-pill) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.qlist .lv-pill { flex: 0 0 auto; width: auto; }
+.qlist em { font-style: normal; font-size: 12px; color: var(--mute); flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line); flex: none; }
 .dot.y { background: var(--ok); } .dot.n { background: var(--bad); } .dot.s { background: var(--mute); }
 .lv.l4 { color: var(--acc) !important; font-weight: 500; }
@@ -1879,32 +1880,32 @@ html[data-theme="dark"] .ex-cue { color: #fbbf24; }
 .tm-tile:hover { filter: brightness(0.97); z-index: 3; opacity: 1; }
 .tm-tile:active { transform: scale(.985); }
 
-/* 未测按试卷分值权重分层冷灰，一眼识别高分值主力块 */
-.tm-tile.s0 { background: #edf0f5; color: #526074; }
-.tm-tile.s0.w-hi { background: #dfe5f0; color: #2b384c; }
-.tm-tile.s0.w-lo { background: #f4f6f9; color: #718096; }
-/* 四档已测语义色阶：朱红漏洞 → 琥珀修补 → 钴蓝稳定 → 翠绿拿稳 */
-.tm-tile.s1 { background: #fee2e2; color: #991b1b; }
-.tm-tile.s2 { background: #fef3c7; color: #92400e; }
-.tm-tile.s3 { background: #dbeafe; color: #1e40af; }
-.tm-tile.s4 { background: #d1fae5; color: #065f46; }
+/* 未测按试卷分值权重分层冷灰，低饱和不抢眼 */
+.tm-tile.s0 { background: #eef1f5; color: #546174; }
+.tm-tile.s0.w-hi { background: #e3e8f0; color: #2d3a4b; }
+.tm-tile.s0.w-lo { background: #f5f7fa; color: #748296; }
+/* 四档已测低饱和克制纸感色阶（保持阅读专注度，不刺眼） */
+.tm-tile.s1 { background: #f9e4e4; color: #942929; }
+.tm-tile.s2 { background: #f8efd9; color: #8a5314; }
+.tm-tile.s3 { background: #e3edf9; color: #244f8f; }
+.tm-tile.s4 { background: #dff2ea; color: #165e46; }
 
-/* 深色模式独立精调，保证清晰对比度 */
-html[data-theme="dark"] .tm-tile.s0 { background: #1e2430; color: #94a3b8; }
-html[data-theme="dark"] .tm-tile.s0.w-hi { background: #262f40; color: #cbd5e1; }
-html[data-theme="dark"] .tm-tile.s0.w-lo { background: #171c26; color: #64748b; }
-html[data-theme="dark"] .tm-tile.s1 { background: rgba(220, 38, 38, .28); color: #fca5a5; }
-html[data-theme="dark"] .tm-tile.s2 { background: rgba(217, 119, 6, .26); color: #fcd34d; }
-html[data-theme="dark"] .tm-tile.s3 { background: rgba(37, 99, 235, .26); color: #93c5fd; }
-html[data-theme="dark"] .tm-tile.s4 { background: rgba(5, 150, 105, .26); color: #6ee7b7; }
+/* 深色模式独立精调，克制柔和护眼 */
+html[data-theme="dark"] .tm-tile.s0 { background: #1d222d; color: #94a3b8; }
+html[data-theme="dark"] .tm-tile.s0.w-hi { background: #252c3b; color: #cbd5e1; }
+html[data-theme="dark"] .tm-tile.s0.w-lo { background: #161a23; color: #64748b; }
+html[data-theme="dark"] .tm-tile.s1 { background: rgba(205, 68, 68, .22); color: #f2a3a3; }
+html[data-theme="dark"] .tm-tile.s2 { background: rgba(196, 128, 36, .20); color: #ebd08a; }
+html[data-theme="dark"] .tm-tile.s3 { background: rgba(66, 124, 214, .21); color: #9ec0f2; }
+html[data-theme="dark"] .tm-tile.s4 { background: rgba(34, 146, 108, .20); color: #85d4b6; }
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) .tm-tile.s0 { background: #1e2430; color: #94a3b8; }
-  html:not([data-theme="light"]) .tm-tile.s0.w-hi { background: #262f40; color: #cbd5e1; }
-  html:not([data-theme="light"]) .tm-tile.s0.w-lo { background: #171c26; color: #64748b; }
-  html:not([data-theme="light"]) .tm-tile.s1 { background: rgba(220, 38, 38, .28); color: #fca5a5; }
-  html:not([data-theme="light"]) .tm-tile.s2 { background: rgba(217, 119, 6, .26); color: #fcd34d; }
-  html:not([data-theme="light"]) .tm-tile.s3 { background: rgba(37, 99, 235, .26); color: #93c5fd; }
-  html:not([data-theme="light"]) .tm-tile.s4 { background: rgba(5, 150, 105, .26); color: #6ee7b7; }
+  html:not([data-theme="light"]) .tm-tile.s0 { background: #1d222d; color: #94a3b8; }
+  html:not([data-theme="light"]) .tm-tile.s0.w-hi { background: #252c3b; color: #cbd5e1; }
+  html:not([data-theme="light"]) .tm-tile.s0.w-lo { background: #161a23; color: #64748b; }
+  html:not([data-theme="light"]) .tm-tile.s1 { background: rgba(205, 68, 68, .22); color: #f2a3a3; }
+  html:not([data-theme="light"]) .tm-tile.s2 { background: rgba(196, 128, 36, .20); color: #ebd08a; }
+  html:not([data-theme="light"]) .tm-tile.s3 { background: rgba(66, 124, 214, .21); color: #9ec0f2; }
+  html:not([data-theme="light"]) .tm-tile.s4 { background: rgba(34, 146, 108, .20); color: #85d4b6; }
 }
 
 /* 高价值目标模式：高亮 Top 高 ROI 抢分块，低优先级块柔和退后 */
@@ -1953,32 +1954,38 @@ html[data-theme="dark"] .tm-tile.s4 { background: rgba(5, 150, 105, .26); color:
 .tm-tile.sz-sm .tm-n { font-size: 10.5px; font-weight: 500; }
 .tm-tile.sz-sm .tm-v { font-size: 9.5px; }
 
-/* ───── 题目四级难度标签 (.lv-pill) 与难度筛选条 (.lv-flt) ───── */
+/* ───── 题目四级难度标签 (.lv-pill · 专注低干扰风格) ───── */
 .lv-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1.5px 6px;
+  padding: 1px 6px;
   border-radius: 5px;
   font-size: 11px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: 500;
+  line-height: 1.4;
   letter-spacing: .01em;
   white-space: nowrap;
-  flex: none;
+  flex: 0 0 auto;
+  width: auto;
+  background: var(--bg2);
+  color: var(--soft);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
 }
-.lv-pill.lv-1 { background: #d1fae5; color: #065f46; }
-.lv-pill.lv-2 { background: #e0f2fe; color: #075985; }
-.lv-pill.lv-3 { background: #fef3c7; color: #92400e; }
-.lv-pill.lv-4 { background: #fee2e2; color: #991b1b; }
-html[data-theme="dark"] .lv-pill.lv-1 { background: rgba(5, 150, 105, .24); color: #6ee7b7; }
-html[data-theme="dark"] .lv-pill.lv-2 { background: rgba(14, 165, 233, .22); color: #7dd3fc; }
-html[data-theme="dark"] .lv-pill.lv-3 { background: rgba(217, 119, 6, .24); color: #fcd34d; }
-html[data-theme="dark"] .lv-pill.lv-4 { background: rgba(220, 38, 38, .25); color: #fca5a5; }
+.lv-pill.lv-1 { color: #2b6b52; background: color-mix(in srgb, #2b6b52 7%, var(--card)); border-color: color-mix(in srgb, #2b6b52 18%, var(--line)); }
+.lv-pill.lv-2 { color: var(--soft); background: var(--bg2); border-color: var(--line); }
+.lv-pill.lv-3 { color: #8c5a18; background: color-mix(in srgb, #b45309 7%, var(--card)); border-color: color-mix(in srgb, #b45309 20%, var(--line)); }
+.lv-pill.lv-4 { color: #9e3232; background: color-mix(in srgb, #b91c1c 8%, var(--card)); border-color: color-mix(in srgb, #b91c1c 22%, var(--line)); }
+/* 刷题阅读态进一步降噪，保证视线聚焦在题干正文 */
+.meta .lv-pill, .subh .lv-pill, .sd-meta .lv-pill { background: transparent; border-color: var(--line); }
+html[data-theme="dark"] .lv-pill.lv-1 { color: #82cbb0; background: rgba(52, 211, 153, .08); border-color: rgba(52, 211, 153, .18); }
+html[data-theme="dark"] .lv-pill.lv-2 { color: #94a3b8; background: var(--bg2); border-color: var(--line); }
+html[data-theme="dark"] .lv-pill.lv-3 { color: #e2be72; background: rgba(245, 158, 11, .09); border-color: rgba(245, 158, 11, .20); }
+html[data-theme="dark"] .lv-pill.lv-4 { color: #e89b9b; background: rgba(248, 113, 113, .10); border-color: rgba(248, 113, 113, .22); }
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) .lv-pill.lv-1 { background: rgba(5, 150, 105, .24); color: #6ee7b7; }
-  html:not([data-theme="light"]) .lv-pill.lv-2 { background: rgba(14, 165, 233, .22); color: #7dd3fc; }
-  html:not([data-theme="light"]) .lv-pill.lv-3 { background: rgba(217, 119, 6, .24); color: #fcd34d; }
-  html:not([data-theme="light"]) .lv-pill.lv-4 { background: rgba(220, 38, 38, .25); color: #fca5a5; }
+  html:not([data-theme="light"]) .lv-pill.lv-1 { color: #82cbb0; background: rgba(52, 211, 153, .08); border-color: rgba(52, 211, 153, .18); }
+  html:not([data-theme="light"]) .lv-pill.lv-2 { color: #94a3b8; background: var(--bg2); border-color: var(--line); }
+  html:not([data-theme="light"]) .lv-pill.lv-3 { color: #e2be72; background: rgba(245, 158, 11, .09); border-color: rgba(245, 158, 11, .20); }
+  html:not([data-theme="light"]) .lv-pill.lv-4 { color: #e89b9b; background: rgba(248, 113, 113, .10); border-color: rgba(248, 113, 113, .22); }
 }
 .lv-flt {
   display: flex;
@@ -2448,11 +2455,29 @@ html[data-theme="dark"] .lv-pill.lv-4 { background: rgba(220, 38, 38, .25); colo
 .sol-fold[open] summary::after { content: "▴"; }
 .sol-fold-in { padding: 4px 12px 12px; border-top: 1px solid var(--line); }
 
-/* ───── 全站质感精修：玻璃顶栏、安静卡片层次与速通双操作列 ───── */
-.top {
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: saturate(160%) blur(14px);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
+/* ───── 全站质感精修：桌面玻璃顶栏、安静卡片层次、iOS 主屏适配与速通双操作列 ───── */
+@media (min-width: 701px) {
+  .top {
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: saturate(160%) blur(14px);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+  }
+}
+@media (max-width: 700px) {
+  main { padding: calc(56px + env(safe-area-inset-top)) 14px calc(78px + env(safe-area-inset-bottom)); }
+  .home { min-height: calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .tm-board { height: clamp(238px, 36dvh, 290px); }
+  .sd-card { padding: 14px 15px; border-radius: 14px; }
+  .sd-stem { font-size: 15px; line-height: 1.72; }
+  .sd-opt { padding: 12px 13px; font-size: 14px; outline: none; }
+  .sd-opt:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  .sd-dots i { flex: 1; max-width: 24px; width: auto; }
+  .ex-diag { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qlist li a { gap: 8px; padding: 11px 12px; }
+  .qlist em { max-width: 76px; font-size: 11.5px; }
+  .lv-flt { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .lv-flt::-webkit-scrollbar { display: none; }
+  .lv-flt button { flex: none; white-space: nowrap; }
 }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tm-board {
