@@ -24,7 +24,7 @@ function sanitizeActiveState() {
   if (!SUBJ[S.subj] || OFFLINE_MODS[S.subj]) S.subj = fallback;
   if (S.exSubj && S.exSubj !== 'wr' && (!SUBJ[S.exSubj] || OFFLINE_MODS[S.exSubj])) S.exSubj = fallback;
   if (S.homeTab && OFFLINE_MODS[S.homeTab]) S.homeTab = '';
-  if (S.cur && (!SUBJ[S.cur.subj] || OFFLINE_MODS[S.cur.subj])) S.cur = null;
+  if (S.cur && (!SUBJ[S.cur.subj] || OFFLINE_MODS[S.cur.subj] || (S.cur.pid && String(S.cur.pid).indexOf('pred-') === 0))) S.cur = null;
 }
 const IV = [1, 3, 7, 16, 35];
 const IV_SPRINT = [1, 2, 4, 7, 10];
@@ -45,23 +45,50 @@ function fresh() {
     subj: 'math', cards: {}, tp: {}, days: {}, goal: 20,
     target: { math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt },
     papers: {}, hist: [], cur: null, fav: {}, sprint: true, dsErr: [],
-    recentShown: {}, exDone: {}, subStats: {}, extreme: false, quick30: false
+    recentShown: {}, exDone: {}, subStats: {}, extreme: false, quick30: false, realOnly: true
   };
 }
 let S;
 try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = fresh(); }
 if (S.sprint === undefined) S.sprint = true;
+if (S.realOnly === undefined) S.realOnly = true;
 S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
 S.fav = S.fav || {};
 S.dsErr = Array.isArray(S.dsErr) ? S.dsErr : [];
 S.recentShown = S.recentShown || {};
 S.exDone = S.exDone || {};
 S.subStats = S.subStats || {};
-S.extreme = !!S.extreme;
-S.quick30 = !!S.quick30;
-if (S.extreme) S.sprint = true;
+S.extreme = false;
+S.quick30 = false;
+if (typeof document !== 'undefined') document.documentElement.dataset.extreme = '';
 sanitizeActiveState();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 隐私模式 */ } }
+
+function qNoOf(q, fallback) {
+  const m = q && q.src && String(q.src).match(/第\s*(\d+)\s*题/);
+  return m ? +m[1] : (fallback || 0);
+}
+function buildAllPapers(d, subj) {
+  const base = (d.papers || []).map(p => Object.assign({}, p, { n: p.n || (p.ids ? p.ids.length : 0) }));
+  if (subj === 'logic') {
+    const hasId = new Set(base.map(p => p.id));
+    [2019, 2018, 2017].forEach(yr => {
+      const id = 'l' + yr;
+      if (hasId.has(id)) return;
+      const list = d.qs.filter(q => (q.src || '').startsWith(yr + ' 管理类真题'))
+        .sort((a, b) => qNoOf(a) - qNoOf(b));
+      if (list.length) base.push({ id, name: yr + ' 年逻辑真题', y: yr, min: 55, n: list.length, ids: list.map(q => q.id) });
+    });
+    [2026, 2025, 2024, 2023, 2022, 2021, 2020].forEach(yr => {
+      const id = 'le' + yr;
+      if (hasId.has(id)) return;
+      const list = d.qs.filter(q => (q.src || '').startsWith(yr + ' 经济类真题'))
+        .sort((a, b) => qNoOf(a) - qNoOf(b));
+      if (list.length) base.push({ id, name: yr + ' 年经济类逻辑真题', y: yr, min: 40, n: list.length, ids: list.map(q => q.id) });
+    });
+  }
+  return base;
+}
 
 const META = window.UMETA;
 const DATA = window.UDATA = window.UDATA || {};
@@ -76,12 +103,20 @@ function loadData(subj) {
       if (!d || !Array.isArray(d.qs)) {
         delete loading[subj]; s.remove(); fail(new Error('题库数据异常：' + subj)); return;
       }
+      // 按 id 去重（保留解析更完整的一条，避免数据重复项出现在考点与搜题列表）
+      const seenMap = new Map();
+      d.qs.forEach(function (q) {
+        const prev = seenMap.get(q.id);
+        if (!prev || (q.sol || '').length > (prev.sol || '').length) seenMap.set(q.id, q);
+      });
+      if (seenMap.size < d.qs.length) d.qs = Array.from(seenMap.values());
       d.byId = {};
       d.qs.forEach(function (q) { d.byId[q.id] = q; });
       d.grp = {};
       d.qs.forEach(function (q) { if (q.grp) (d.grp[q.grp] = d.grp[q.grp] || []).push(q.id); });
       d.topic = {};
       d.topics.forEach(function (t) { d.topic[t.id] = t; });
+      d.allPapers = buildAllPapers(d, subj);
       indexBank(d, subj);
       ok(d);
     };
@@ -985,11 +1020,7 @@ const LV_META = {
   4: { n: 4, label: '压轴', cls: 'lv-4' }
 };
 function lvMeta(lv) { return LV_META[clamp(Math.round(+lv || 2), 1, 4)] || LV_META[2]; }
-function lvBadge(q) {
-  if (!q) return '';
-  const m = lvMeta(q.lv);
-  return `<span class="lv-pill ${m.cls}">${m.label}</span>`;
-}
+function lvBadge() { return ''; }
 /* 高价值目标考点:优先锁定分值权重高 × 提分空间大 × 易抢分的前 5 核心粮仓 */
 function highValueTopics(subj, count) {
   const ts = topicsOf(subj);
@@ -1204,24 +1235,29 @@ function chooseNext(cur, d) {
     cur.n = Math.max(cur.n, cur.ids.length + 1);
     return pick(iq, iq.real ? '同源真题' : '调用例题');
   }
-  // 1. 刚答错真题 → 优先调用同母型例题/真题立即补刀
+  // 1. 刚答错真题 → 优先调用同母型例题/真题立即补刀（若 cur.realOnly 则严格只补真题，绝不混入模拟题）
   if (cur.pendVar) {
     const t = cur.pendVar, q0 = cur.pendQ && d.byId[cur.pendQ], isKill = !!cur.killLoop;
     cur.pendVar = null; cur.pendQ = null; cur.killLoop = 0;
-    const tagKill = '补刀 · ' + ((q0 && q0.sub) || '同型');
+    const tagKill = '同型 · ' + ((q0 && q0.sub) || '巩固');
     if (q0 && d._indexed) {
       const linked = getLinkedCases(d, subj, q0);
-      const mockHit = linked.mocks.find(x => !used.has(x.id) && !S.cards[x.id]) || linked.mocks.find(x => !used.has(x.id))
-        || linked.reals.find(x => !used.has(x.id) && !S.cards[x.id]);
-      if (mockHit) {
+      const hit = cur.realOnly
+        ? (linked.reals.find(x => !used.has(x.id) && !S.cards[x.id]) || linked.reals.find(x => !used.has(x.id)))
+        : (linked.mocks.find(x => !used.has(x.id) && !S.cards[x.id]) || linked.mocks.find(x => !used.has(x.id))
+          || linked.reals.find(x => !used.has(x.id) && !S.cards[x.id]));
+      if (hit) {
         cur.n++;
-        if (!isKill) cur.verifySub = { t: t, sub: q0.sub, after: k + 2 };
-        return pick(mockHit, isKill ? tagKill : ('同型例题 · ' + (q0.sub || '变式')));
+        if (!isKill && !cur.realOnly) cur.verifySub = { t: t, sub: q0.sub, after: k + 2 };
+        return pick(hit, isKill ? tagKill : (hit.real ? '同型真题' : ('同型例题 · ' + (q0.sub || '变式'))));
       }
     }
-    const v = bestIn(d, subj, t, isKill ? 0.72 : 0.84, used, { sub: q0 && q0.sub, mockOnly: !isKill, noReuse: true, usedSubs: usedSubs })
-      || bestIn(d, subj, t, isKill ? 0.72 : 0.84, used, { noReuse: true, usedSubs: usedSubs });
-    if (v) { cur.n++; return pick(v, isKill ? tagKill : '同型例题'); }
+    const vOpt = cur.realOnly
+      ? { sub: q0 && q0.sub, real: true, noReuse: true, usedSubs: usedSubs }
+      : { sub: q0 && q0.sub, mockOnly: !isKill, noReuse: true, usedSubs: usedSubs };
+    const v = bestIn(d, subj, t, isKill ? 0.72 : 0.84, used, vOpt)
+      || (!cur.realOnly ? bestIn(d, subj, t, isKill ? 0.72 : 0.84, used, { noReuse: true, usedSubs: usedSubs }) : null);
+    if (v && (!cur.realOnly || v.real)) { cur.n++; return pick(v, isKill ? tagKill : (v.real ? '同型真题' : '同型例题')); }
   }
   // 1b. 做完同型模拟例题隔 1 题后:用一道同母型真题验收闭环
   if (cur.verifySub && k >= cur.verifySub.after) {
@@ -1399,213 +1435,6 @@ function dsDiagnosis() {
 }
 
 /* ───────────── 单位时间得分率（分/分钟）与考场止损账单 ───────────── */
-function calcYieldLedger(subj) {
-  const cf = SUBJ[subj];
-  const cutSec = cf ? Math.min(cf.sec, Math.max(75, Math.round(cf.sec * 0.65 / 15) * 15)) : 90;
-  const tgtPts = (S && S.target && S.target[subj]) || (cf ? cf.tgt : 60);
-  const examMin = cf ? (cf.per * cf.sec / 60) : 60;
-  const targetYield = examMin > 0 ? tgtPts / examMin : 1.0;
-  if (!cf || !S) return { total: 0, rawN: 0, mode: 'sub', avgYield: 0, avgSecAll: 0, targetYield: targetYield, cutSec: cutSec, wins: [], traps: [] };
-
-  const prefix = subj + '|';
-  let items = [], sumOkPts = 0, sumMin = 0, sumN = 0, sumSec = 0, rawN = 0, mode = 'sub';
-
-  // 1. 优先读取二级母型精确计时 (S.subStats)
-  if (S.subStats) {
-    Object.keys(S.subStats).forEach(function (k) {
-      if (k.indexOf(prefix) !== 0) return;
-      const raw = S.subStats[k];
-      if (!raw || !raw.n) return;
-      rawN += raw.n;
-      if (raw.n < 2 || !raw.totSec) return;
-      const acc = raw.ok / raw.n;
-      const avgSec = Math.round(raw.totSec / raw.n);
-      const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
-      sumOkPts += raw.ok * cf.pts;
-      sumMin += Math.max(0.25, raw.totSec / 60);
-      sumN += raw.n;
-      sumSec += raw.totSec;
-      items.push({
-        name: k.slice(prefix.length),
-        tid: '',
-        n: raw.n,
-        ok: raw.ok,
-        acc: acc,
-        avgSec: avgSec,
-        ptsPerMin: ptsPerMin,
-        slowRate: (raw.slow || 0) / raw.n
-      });
-    });
-  }
-
-  // 2. 兼容老存档：若二级母型尚未满 2 题，则自动按一级考点 (S.cards) 聚合
-  if (!items.length && S.cards) {
-    const byT = {};
-    Object.keys(S.cards).forEach(function (id) {
-      const c = S.cards[id];
-      if (!c || c.s !== subj || !(c.lastSec > 0)) return;
-      const b = byT[c.t] || (byT[c.t] = { n: 0, ok: 0, slow: 0, totSec: 0 });
-      b.n++;
-      if (c.ok > 0 && c.ok >= c.w) b.ok++;
-      if (c.slow) b.slow++;
-      b.totSec += c.lastSec;
-    });
-    Object.keys(byT).forEach(function (tid) {
-      const b = byT[tid];
-      rawN = Math.max(rawN, b.n);
-      if (b.n < 2 || !b.totSec) return;
-      mode = 'topic';
-      const acc = b.ok / b.n;
-      const avgSec = Math.round(b.totSec / b.n);
-      const ptsPerMin = (acc * cf.pts) / Math.max(0.25, avgSec / 60);
-      sumOkPts += b.ok * cf.pts;
-      sumMin += Math.max(0.25, b.totSec / 60);
-      sumN += b.n;
-      sumSec += b.totSec;
-      items.push({
-        name: topicName(subj, tid).split(' · ')[0],
-        tid: tid,
-        n: b.n,
-        ok: b.ok,
-        acc: acc,
-        avgSec: avgSec,
-        ptsPerMin: ptsPerMin,
-        slowRate: b.slow / b.n
-      });
-    });
-  }
-
-  if (!items.length) {
-    return { total: 0, rawN: rawN, mode: mode, avgYield: 0, avgSecAll: 0, targetYield: targetYield, cutSec: cutSec, wins: [], traps: [] };
-  }
-  const wins = items.filter(x => x.acc >= 0.65 && x.avgSec <= cf.sec * 1.15)
-    .sort((a, b) => b.ptsPerMin - a.ptsPerMin)
-    .slice(0, 3);
-  const winSet = new Set(wins.map(x => x.name));
-  const traps = items.filter(x => !winSet.has(x.name) && (x.acc < 0.6 || x.avgSec > cf.sec * 1.15 || x.ptsPerMin < targetYield * 0.85))
-    .sort((a, b) => a.ptsPerMin - b.ptsPerMin)
-    .slice(0, 2);
-  return {
-    total: items.length,
-    rawN: rawN,
-    mode: mode,
-    avgYield: sumMin > 0 ? sumOkPts / sumMin : 0,
-    avgSecAll: sumN > 0 ? Math.round(sumSec / sumN) : 0,
-    targetYield: targetYield,
-    cutSec: cutSec,
-    wins: wins,
-    traps: traps
-  };
-}
-
-function renderYieldCard(subj, opts) {
-  const cf = SUBJ[subj];
-  const L = calcYieldLedger(subj);
-  const hasRows = L.wins.length || L.traps.length;
-  if (!hasRows && opts && opts.hideEmpty) return '';
-
-  const meet = hasRows && L.avgYield >= L.targetYield;
-  const kpiHtml = `<div class="yc-kpis">
-    <div class="yc-kpi">
-      <b class="mono${hasRows ? (meet ? ' ok' : ' bad') : ''}">${hasRows ? L.avgYield.toFixed(2) : '—'}<em>分/分</em></b>
-      <span>目标 ≥ ${L.targetYield.toFixed(2)}</span>
-    </div>
-    <div class="yc-kpi">
-      <b class="mono">${hasRows ? L.avgSecAll + 's' : cf.sec + 's'}</b>
-      <span>${hasRows ? '当前均题耗时' : '考场单题预算'}</span>
-    </div>
-    <div class="yc-kpi">
-      <b class="mono warn">${L.cutSec}s</b>
-      <span>考场止损红线</span>
-    </div>
-  </div>`;
-
-  if (!hasRows) {
-    const prog = Math.min(100, Math.round(Math.min(L.rawN, 2) / 2 * 100));
-    return `<section class="yield-card is-empty">
-      <div class="yc-h"><b>时间账单 · 分/分钟</b><span class="yc-pill">考场配速</span></div>
-      ${kpiHtml}
-      <div class="yc-cold">
-        <div class="yc-cmeta">
-          <span>同型满 2 题显示统计</span>
-          <a href="#" class="yc-go" id="ycSpeedTest" data-ycstart="${subj}">5 题测速 →</a>
-        </div>
-        <div class="yc-prog"><i style="width:${prog}%"></i></div>
-      </div>
-    </section>`;
-  }
-
-  const maxY = Math.max(L.targetYield * 1.6, ...L.wins.concat(L.traps).map(x => x.ptsPerMin), 1.5);
-  const markPct = Math.min(92, Math.max(12, Math.round(L.targetYield / maxY * 100)));
-  const rowHtml = (x, isTrap) => {
-    const pct = Math.min(100, Math.max(6, Math.round(x.ptsPerMin / maxY * 100)));
-    const drillAttr = x.tid
-      ? `data-yctopic="${esc(subj)}|${esc(x.tid)}|${esc(x.name)}"`
-      : `data-ycsub="${esc(subj)}|${esc(x.name)}"`;
-    return `<div class="yc-row${isTrap ? ' is-trap' : ''}">
-      <span class="yc-tag">${isTrap ? '偏慢' : '高效'}</span>
-      <div class="yc-main">
-        <div class="yc-top">
-          <span class="yc-name">${esc(x.name)}</span>
-          <span class="mono yc-val">${x.ptsPerMin.toFixed(2)} 分/分</span>
-        </div>
-        <div class="yc-bar" title="参考线 ${L.targetYield.toFixed(2)} 分/分">
-          <i style="width:${pct}%"></i>
-          <em style="left:${markPct}%"></em>
-        </div>
-        <div class="yc-sub">
-          <span>${x.n} 题 · ${Math.round(x.acc * 100)}% · 均 ${x.avgSec}s</span>
-          ${isTrap ? `<a href="#" class="yc-drill" ${drillAttr}>提速练 →</a>` : ''}
-        </div>
-      </div>
-    </div>`;
-  };
-
-  return `<section class="yield-card">
-    <div class="yc-h">
-      <b>考场时间账单 · 分/分钟</b>
-      <span class="yc-pill${meet ? ' ok' : ' bad'}">${meet ? '配速达标' : '低于目标配速'}</span>
-    </div>
-    ${kpiHtml}
-    <div class="yc-rows">
-      ${L.wins.map(x => rowHtml(x, false)).join('')}
-      ${L.traps.map(x => rowHtml(x, true)).join('')}
-    </div>
-  </section>`;
-}
-function bindYieldCard(root, subj) {
-  if (!root) return;
-  const st = root.querySelector('#ycSpeedTest');
-  if (st) st.onclick = ev => {
-    ev.preventDefault();
-    loadData(subj).then(function (d) {
-      const top = shortestPath(subj);
-      const tids = (top.length ? top : topicsOf(subj)).map(t => t.id);
-      const used = new Set(), ids = [], tags = {};
-      for (let i = 0; ids.length < 5 && i < tids.length * 3; i++) {
-        const q = bestIn(d, subj, tids[i % tids.length], 0.72, used, { real: true }) || bestIn(d, subj, tids[i % tids.length], 0.72, used);
-        if (q) { used.add(q.id); pushQ({ ids: ids }, d, q); tags[q.id] = '配速测验'; }
-      }
-      if (ids.length) startSession({ mode: 'list', subj: subj, ids: ids.slice(0, 5), tags: tags, title: SUBJ[subj].name + ' · 5题测配速' });
-    });
-  };
-  root.querySelectorAll('[data-yctopic]').forEach(a => a.onclick = ev => {
-    ev.preventDefault();
-    const parts = a.dataset.yctopic.split('|');
-    startDyn(parts[0], { mode: 'topic', tid: parts[1], title: parts[2] + ' · 提速专练' });
-  });
-  root.querySelectorAll('[data-ycsub]').forEach(a => a.onclick = ev => {
-    ev.preventDefault();
-    const parts = a.dataset.ycsub.split('|');
-    loadData(parts[0]).then(function (d) {
-      const hit = Object.values(d.subLaws || {}).find(x => x.name === parts[1]);
-      if (hit) startDyn(parts[0], { mode: 'topic', tid: hit.tid, sub: hit.name, title: hit.name + ' · 提速专练' });
-      else startTrain(parts[0]);
-    });
-  });
-}
-
-/* ───────────── 通用渲染 ───────────── */
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function typeset(node) {
   if (window.renderMathInElement) {
@@ -1665,13 +1494,6 @@ function mountStyleBtn() {
   top.append(btn);
 }
 applyStyle(curStyleId());
-function setExtreme(on) {
-  S.extreme = !!on;
-  if (S.extreme) S.sprint = true;
-  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
-  save();
-}
-if (S.extreme && typeof document !== 'undefined') document.documentElement.dataset.extreme = '1';
 const FONTS = [['sans', '清晰黑体'], ['serif', '试卷宋体']];
 const SIZES = [['sm', '紧凑'], ['md', '标准'], ['lg', '大字']];
 function curPref(key, list, def) {
@@ -1708,7 +1530,7 @@ applyFont(curPref('next.font', FONTS, 'sans'));
 applySize(curPref('next.size', SIZES, 'md'));
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountStyleBtn);
 else mountStyleBtn();
-function subjectTabs() { const a = el('a', 'back wr-back', '‹ 练习'); a.href = '#/'; a.onclick = () => { S.homeTab = 'wr'; save(); }; return a; }
+function subjectTabs() { const a = el('a', 'back wr-back', '‹ 考点'); a.href = '#/'; a.onclick = () => { S.homeTab = 'wr'; save(); }; return a; }
 function render() { route(); }
 function animateNum(el) {
   if (!el) return;
@@ -1738,65 +1560,88 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120106';
+  const v = '?v=26120312';
   const one = (f, done) => { const t = document.createElement('script'); t.src = f + v; t.onload = done; t.onerror = () => toast('写作内容加载失败'); document.head.append(t); };
   one('writing-data.js', () => one('writing.js', cb));
 }
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120106';
+  t.src = 'e2-native.js?v=26120312';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
 }
-function loadPredict(cb) {
-  if (window.renderPredict) { cb(); return; }
+function loadMathFormulas(cb) {
+  if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'predict.js?v=26120106';
-  t.onload = cb;
-  t.onerror = () => toast('预测模块加载失败');
+  t.src = 'data-math-formulas.js?v=26120312';
+  t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
+  t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
 }
-function loadSpeedDrill(cb) {
-  if (window.launchFirstStepDrill) { cb(); return; }
+function loadLogicNotes(cb) {
+  if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'speed-drill.js?v=26120106';
-  t.onload = cb;
-  t.onerror = () => toast('加载失败');
+  t.src = 'logic-notes-index.js?v=26120312';
+  t.onload = () => cb(window.LOGIC_NOTES || {});
+  t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
 }
-function ensurePredictSessionData(cur, d) {
-  if (!cur || !cur.pid || cur.pid.indexOf('pred-') !== 0) return Promise.resolve();
-  const miss = cur.ids.some(id => !d.byId[id]);
-  if (!miss) return Promise.resolve();
-  const k = cur.pid.slice(-2);
-  const inject = () => {
-    const ps = window.PRED_SETS && window.PRED_SETS[k];
-    const list = ps ? (cur.subj === 'math' ? ps.math : ps.logic) : [];
-    (list || []).forEach(q => {
-      if (!q.sub) q.sub = classifySub(cur.subj, q);
-      d.byId[q.id] = q;
-    });
-  };
-  if (window.PRED_SETS && window.PRED_SETS[k]) { inject(); return Promise.resolve(); }
-  return new Promise(res => {
-    const s = document.createElement('script');
-    s.src = 'predict/p' + k + '.js?v=26120106';
-    s.onload = () => { inject(); res(); };
-    s.onerror = () => res();
-    document.head.append(s);
+function renderLogicNotesHtml(subj, qid) {
+  if (subj !== 'logic' || !window.LOGIC_NOTES) return '';
+  const imgs = window.LOGIC_NOTES[qid];
+  if (!imgs || !imgs.length) return '';
+  return `<div class="ln-wrap">${imgs.map((src, i) =>
+    `<figure class="ln-fig"><img class="ln-img" src="${esc(src)}" alt="手写笔记" loading="lazy" data-lnzoom="${esc(src)}"><figcaption class="ln-cap">手写笔记${imgs.length > 1 ? ' (' + (i + 1) + '/' + imgs.length + ')' : ''} · 点图放大</figcaption></figure>`
+  ).join('')}</div>`;
+}
+function openNoteLightbox(src) {
+  if (!src) return;
+  const m = el('div', 'modal ln-lb');
+  m.innerHTML = `<button type="button" class="ln-lb-x" aria-label="关闭">✕</button><div class="ln-lb-in"><img class="ln-lb-img" src="${esc(src)}" alt="手写笔记大图"></div>`;
+  const close = layer(m);
+  m.onclick = e => { if (e.target === m || e.target.classList.contains('ln-lb-in')) close(); };
+  $('.ln-lb-x', m).onclick = () => close();
+}
+function openFormulaDrawer(initTid) {
+  loadMathFormulas(function (F) {
+    const keys = Object.keys(F);
+    let cur = (initTid && F[initTid]) ? initTid : keys[0];
+    const mods = TOPIC_MODULES.math || [];
+    const selOpts = mods.map(m => `<optgroup label="${esc(m.name)}">${m.ids.filter(id => F[id]).map(id =>
+      `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(F[id].title)}</option>`).join('')}</optgroup>`).join('');
+    const d = sheet('数学公式', `<div class="fm-bar"><select id="fmSel" class="fm-sel" aria-label="选择考点">${selOpts}</select></div><div class="fm-body" id="fmBody"></div>`, '');
+    const dlg = $('.sheet.dlg', d.node);
+    if (dlg) dlg.classList.add('fm-dlg');
+    const sel = $('#fmSel', d.node), body = $('#fmBody', d.node);
+    const draw = tid => {
+      const sec = F[tid];
+      if (!sec || !body) return;
+      body.innerHTML = sec.groups.map(g => `<section class="fm-sec">
+        <div class="fm-sh">${esc(g.name)}</div>
+        <div class="fm-items">${g.items.map(it => `<div class="fm-item">
+          <div class="fm-k">${esc(it.k)}</div>
+          <div class="fm-f">${it.f}</div>
+          ${it.n ? `<div class="fm-n">${it.n}</div>` : ''}
+        </div>`).join('')}</div>
+      </section>`).join('');
+      typeset(body);
+      body.scrollTop = 0;
+    };
+    sel.onchange = () => { cur = sel.value; draw(cur); };
+    draw(cur);
   });
 }
 const idle = f => (window.requestIdleCallback || (g => setTimeout(g, 300)))(f);
-let stopGraph = null;
 const SCROLL_POS = {};
 let curScrollKey = '', prevHash = '', pendingScrollY = null, restoringScroll = false;
 function routeScrollKey(hStr) {
   const h = String(hStr || location.hash || '#/').split('?')[0].replace(/\/+$/, '') || '#/';
-  if (h === '#/bank' || h === '#/papers') return '#/bank|' + S.subj + '|' + (S.bankTab || 'radar');
+  if (h === '#/' || h === '#') return '#/home|' + (S.homeTab || S.subj);
+  if (h === '#/papers') return '#/papers|' + S.subj;
+  if (h === '#/search' || h === '#/bank') return '#/search|' + S.subj;
   if (h === '#/me' || h === '#/wrongs') return '#/me|' + S.subj + '|' + (S.meTab || 'gap');
-  if (h === '#/extreme') return '#/extreme|' + (S.exSubj || S.subj);
   return h;
 }
 function routeDepth(hStr) {
@@ -1804,7 +1649,7 @@ function routeDepth(hStr) {
   const r = h[0] || 'home';
   if (r === 's' || r === 'sum') return 2;
   if (r === 'or' && h[1] === 'q' && h.length >= 3) return 2;
-  if (r === 't' || (r === 'or' && h.length >= 2) || (r === 'writing' && h.length >= 2) || (r === 'e2' && h.length >= 2)) return 1;
+  if (r === 't' || r === 'paper' || (r === 'or' && h.length >= 2) || (r === 'writing' && h.length >= 2) || (r === 'e2' && h.length >= 2)) return 1;
   return 0;
 }
 function saveCurScroll() {
@@ -1832,9 +1677,60 @@ function commitScroll(ready) {
 window.__commitScroll = commitScroll;
 window.__hasPendingScroll = () => pendingScrollY != null;
 window.addEventListener('scroll', saveCurScroll, { passive: true });
+const SEG_PREV = {};
+let navAnimDir = '';
+function segKeyOf(seg) {
+  const btns = Array.from(seg.querySelectorAll('button'));
+  return (seg.className || '').replace(/\bhas-thumb\b/g, '').trim() + '|' +
+    btns.map(b => b.textContent.replace(/\s*\(\d+\)\s*$/, '').trim()).join(',');
+}
+function syncSegThumbs(root) {
+  const list = (root || document).querySelectorAll('.seg');
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  list.forEach(seg => {
+    const on = seg.querySelector('button.on');
+    if (!on) return;
+    seg.classList.add('has-thumb');
+    let thumb = seg.querySelector(':scope > .seg-thumb');
+    if (!thumb) {
+      thumb = document.createElement('i');
+      thumb.className = 'seg-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      seg.prepend(thumb);
+    }
+    const x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
+    if (!w) return;
+    const k = segKeyOf(seg), prev = SEG_PREV[k];
+    const changed = prev && (Math.abs(prev.x - x) > 1 || Math.abs(prev.w - w) > 1 || Math.abs(prev.y - y) > 1);
+    if (changed && !reduced) {
+      thumb.style.transition = 'none';
+      thumb.style.width = prev.w + 'px';
+      thumb.style.height = prev.h + 'px';
+      thumb.style.transform = `translate3d(${prev.x}px,${prev.y}px,0)`;
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+    } else {
+      thumb.style.transition = 'none';
+      requestAnimationFrame(() => { if (thumb) thumb.style.transition = ''; });
+    }
+    thumb.style.width = w + 'px';
+    thumb.style.height = h + 'px';
+    thumb.style.transform = `translate3d(${x}px,${y}px,0)`;
+    SEG_PREV[k] = { x, y, w, h };
+  });
+}
+window.addEventListener('resize', () => syncSegThumbs(app));
+
 function html(s, opt) {
-  if (stopGraph) { stopGraph(); stopGraph = null; }
   app.innerHTML = s; typeset(app);
+  syncSegThumbs(app);
+  if (navAnimDir && !(opt && opt.keepScroll)) {
+    const dir = navAnimDir;
+    navAnimDir = '';
+    app.classList.remove('nav-fwd', 'nav-back', 'nav-tab');
+    void app.offsetWidth;
+    app.classList.add(dir);
+  }
   if (opt && opt.keepScroll) return;
   if (pendingScrollY == null) {
     if (!(opt && opt.async)) window.scrollTo(0, 0);
@@ -2025,7 +1921,7 @@ function fmt(n, d) { return n.toFixed(d === undefined ? 1 : d); }
 function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function subjSwitch(route, withExtra) {
   const tab = withExtra && route === 'home' ? S.homeTab : '';
-  const active = route === 'extreme' ? (S.exSubj || S.subj) : S.subj;
+  const active = S.subj;
   if (route === 'home') {
     const items = [
       ['math', '数学'], ['logic', '逻辑'], ['wr', '写作'],
@@ -2037,8 +1933,7 @@ function subjSwitch(route, withExtra) {
     }).join('') + '</div>';
   }
   return '<div class="seg">' + ACTIVE_SUBJS().map(k =>
-    `<button class="${active === k ? 'on' : ''}" data-subj="${k}" data-route="${route}">${SUBJ[k].name}</button>`).join('')
-    + (route === 'extreme' ? `<button class="${active === 'wr' ? 'on' : ''}" data-subj="wr" data-route="extreme">写作</button>` : '') + '</div>';
+    `<button class="${active === k ? 'on' : ''}" data-subj="${k}" data-route="${route}">${SUBJ[k].name}</button>`).join('') + '</div>';
 }
 function bar(m, k) { return `<span class="bar k${k}"><i style="width:${k ? Math.round(m * 100) : 0}%"></i></span>`; }
 
@@ -2084,7 +1979,7 @@ function viewHomeWR() {
     <div class="cap">管综写作 · 已精练${avgHit != null ? ` · 论证漏洞命中 ${avgHit}%` : ' · 找错定性 / 审题四步'}</div>
     <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
     <button class="go" id="go">${wr.last ? '继续写作实战' : '开始写作实战'}</button>
-    <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/doc/cheat">考前一页纸</a><a href="#/extreme/wr" class="hot">4h 速通</a></div>
+    <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/doc/cheat">考前一页纸</a></div>
     <p class="ai-note">AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
@@ -2150,386 +2045,407 @@ const TOPIC_EDGES = {
   ]
 };
 
-function squarifyTreemap(items, x, y, w, h) {
+const TOPIC_MODULES = {
+  math: [
+    { name: '算术与应用题', ids: ['m-ratio', 'm-work', 'm-move', 'm-avg', 'm-eqapp'] },
+    { name: '代数与数列', ids: ['m-real', 'm-alg', 'm-ineq', 'm-seq'] },
+    { name: '几何', ids: ['m-plane', 'm-ana', 'm-solid'] },
+    { name: '数据分析', ids: ['m-comb', 'm-prob', 'm-stat'] }
+  ],
+  logic: [
+    { name: '形式逻辑', ids: ['l-cond', 'l-truth'] },
+    { name: '综合推理', ids: ['l-order', 'l-match', 'l-num'] },
+    { name: '论证逻辑', ids: ['l-weak', 'l-sup', 'l-assm', 'l-expl', 'l-struct', 'l-infer'] }
+  ]
+};
+
+function orderedModulesOf(subj, ts) {
+  const base = TOPIC_MODULES[subj] || [{ name: '全部考点', ids: ts.map(t => t.id) }];
+  const saved = S.modOrder && Array.isArray(S.modOrder[subj]) ? S.modOrder[subj] : null;
+  if (!saved || !saved.length) return base.slice();
+  const byName = {};
+  base.forEach(m => { byName[m.name] = m; });
   const out = [];
-  const list = items.slice().sort((a, b) => b.val - a.val);
-  const total = list.reduce((s, it) => s + it.val, 0);
-  if (!total || w <= 0 || h <= 0) return out;
-  const scale = (w * h) / total;
-  const areas = list.map(it => Object.assign({}, it, { a: it.val * scale }));
-
-  function worst(row, side) {
-    if (!row.length || side <= 0) return Infinity;
-    let sum = 0, mx = 0, mn = Infinity;
-    for (let i = 0; i < row.length; i++) {
-      const a = row[i].a;
-      sum += a;
-      if (a > mx) mx = a;
-      if (a < mn) mn = a;
-    }
-    const s2 = sum * sum, side2 = side * side;
-    return Math.max((side2 * mx) / s2, s2 / (side2 * mn));
-  }
-
-  let rx = x, ry = y, rw = w, rh = h, i = 0;
-  while (i < areas.length) {
-    const horiz = rw >= rh;
-    const side = Math.min(rw, rh);
-    const row = [areas[i++]];
-    while (i < areas.length) {
-      const next = row.concat([areas[i]]);
-      if (worst(next, side) <= worst(row, side)) row.push(areas[i++]);
-      else break;
-    }
-    const rowSum = row.reduce((s, it) => s + it.a, 0);
-    const thick = side > 0 ? rowSum / side : 0;
-    let cur = 0;
-    for (let j = 0; j < row.length; j++) {
-      const len = thick > 0 ? row[j].a / thick : 0;
-      out.push(Object.assign({}, row[j], horiz
-        ? { x: rx, y: ry + cur, w: thick, h: len }
-        : { x: rx + cur, y: ry, w: len, h: thick }));
-      cur += len;
-    }
-    if (horiz) { rx += thick; rw = Math.max(0, rw - thick); }
-    else { ry += thick; rh = Math.max(0, rh - thick); }
-  }
+  saved.forEach(n => { if (byName[n]) { out.push(byName[n]); delete byName[n]; } });
+  base.forEach(m => { if (byName[m.name]) out.push(m); });
   return out;
 }
 
-function mountHomeHeatmap(container, subj, onSelect) {
-  if (!container) return () => {};
-  const ts = topicsOf(subj), pts = SUBJ[subj].pts;
-  const wrongCnt = {};
-  Object.keys(S.cards || {}).forEach(id => {
-    const c = S.cards[id];
-    if (c && c.s === subj && c.w > 0 && c.st === 0 && !c.rm && c.kind !== 'slip') {
-      wrongCnt[c.t] = (wrongCnt[c.t] || 0) + 1;
-    }
-  });
-  const topROI = shortestPath(subj);
-  const hvList = highValueTopics(subj);
-  const hvRank = {};
-  hvList.forEach((t, idx) => { hvRank[t.id] = idx + 1; });
-  const hvMode = !!S.extreme;
-  const rawNodes = ts.map(t => {
-    const m = mastery(subj, t.id);
-    const st = stage(subj, t.id).k;
-    const lk = leak(subj, t);
-    const fullPts = Math.round(t.w * pts * 10) / 10;
-    const short = t.name.split(' · ')[0].replace(/与/g, '/').replace(/应用题/, '应用');
-    const L = tpList(subj, t.id);
-    let dm = 0;
-    if (L.length >= 2) {
-      const r0 = L.slice(-5).reduce((s, x) => s + (x.r > 0 ? 1 : 0), 0) / Math.min(5, L.length);
-      const r1 = L.slice(0, Math.max(1, L.length - 3)).reduce((s, x) => s + (x.r > 0 ? 1 : 0), 0) / Math.max(1, L.length - 3);
-      dm = Math.round((r0 - r1) * 100);
-    }
-    return { t, short, m, st, lk, fullPts, wrN: wrongCnt[t.id] || 0, dm, hvPos: hvRank[t.id] || 0, val: Math.max(1.2, fullPts) };
-  });
+function bindModDrag(modsEl, subj, onOrderChanged) {
+  const grips = modsEl.querySelectorAll('.tp-grip');
+  grips.forEach(grip => {
+    grip.onpointerdown = ev => {
+      if (ev.button && ev.button !== 0) return;
+      const card = grip.closest('.tp-mod');
+      if (!card) return;
+      ev.preventDefault();
+      grip.setPointerCapture && grip.setPointerCapture(ev.pointerId);
+      const startY = ev.clientY;
+      let lastTop = card.getBoundingClientRect().top;
+      card.classList.add('is-dragging');
+      document.body.classList.add('is-mod-dragging');
 
-  const sortedPts = rawNodes.map(n => n.fullPts).sort((a, b) => a - b);
-  const loCut = sortedPts[Math.floor(sortedPts.length / 3)] || 0;
-  const hiCut = sortedPts[Math.floor(sortedPts.length * 2 / 3)] || 0;
+      const onMove = me => {
+        const dy = me.clientY - startY;
+        const curRect = card.getBoundingClientRect();
+        const midY = curRect.top + curRect.height / 2;
+        const siblings = Array.from(modsEl.children).filter(el => el !== card && el.classList.contains('tp-mod'));
+        let moved = false;
+        for (let i = 0; i < siblings.length; i++) {
+          const s = siblings[i];
+          const sr = s.getBoundingClientRect();
+          const sMid = sr.top + sr.height / 2;
+          if (midY < sMid && card.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_PRECEDING) {
+            modsEl.insertBefore(card, s);
+            moved = true;
+            break;
+          }
+          if (midY > sMid && card.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) {
+            modsEl.insertBefore(card, s.nextSibling);
+            moved = true;
+            break;
+          }
+        }
+        if (moved) {
+          const newTop = card.getBoundingClientRect().top - (parseFloat(card.dataset.dy) || 0);
+          const adj = lastTop - newTop;
+          const nextDy = (parseFloat(card.dataset.dy) || 0) + adj;
+          card.dataset.dy = String(nextDy);
+          card.style.transform = `translate3d(0,${nextDy}px,0)`;
+          lastTop = card.getBoundingClientRect().top;
+        } else {
+          const prevOffset = parseFloat(card.dataset.baseShift) || 0;
+          const curDy = dy + prevOffset;
+          card.dataset.dy = String(curDy);
+          card.style.transform = `translate3d(0,${curDy}px,0)`;
+        }
+      };
 
-  const W = 100, H = 64;
-  const rects = squarifyTreemap(rawNodes, 0, 0, W, H);
-  let selId = (hvMode && hvList[0] && hvList[0].id) || (topROI[0] && topROI[0].id) || (rects[0] && rects[0].t.id);
-  const byId = {};
-  rects.forEach(r => { byId[r.t.id] = r; });
-
-  const compactTileName = (tid, full) => ({
-    'm-solid': '立体', 'm-plane': '平几', 'm-ana': '解几', 'm-move': '行程', 'm-work': '工程',
-    'm-stat': '统计', 'm-comb': '排组', 'm-prob': '概率', 'm-seq': '数列', 'm-real': '实数',
-    'm-alg': '整式', 'm-ineq': '不等式', 'm-ratio': '比例', 'm-avg': '容斥', 'm-eqapp': '方程',
-    'l-cond': '假言', 'l-truth': '真假', 'l-order': '排序', 'l-match': '匹配', 'l-num': '数量',
-    'l-weak': '削弱', 'l-sup': '支持', 'l-assm': '假设', 'l-expl': '解释', 'l-struct': '结构', 'l-infer': '推论'
-  }[tid] || full);
-
-  container.innerHTML = `<div class="tm-board${hvMode ? ' is-hv-mode' : ''}" role="group" aria-label="考点分值热力图">
-    ${rects.map(r => {
-      const area = r.w * r.h;
-      const sz = area >= 420 ? 'lg' : area >= 220 ? 'md' : 'sm';
-      const wCls = r.st === 0 ? (r.fullPts >= hiCut ? ' w-hi' : r.fullPts <= loCut ? ' w-lo' : '') : '';
-      const hvCls = hvMode ? (r.hvPos ? ' is-hv' : ' is-dim') : '';
-      const dispName = (sz === 'sm' || r.w < 22) ? compactTileName(r.t.id, r.short) : r.short;
-      const subTxt = r.st === 0
-        ? (r.fullPts % 1 === 0 ? r.fullPts : r.fullPts.toFixed(1)) + '分'
-        : r.st === 1 ? '+' + fmt(r.lk) + '分' : Math.round(r.m * 100) + '%';
-      return `<button type="button" class="tm-tile s${r.st}${wCls}${hvCls} sz-${sz}${r.t.id === selId ? ' is-sel' : ''}" data-tid="${esc(r.t.id)}" style="left:${(r.x / W * 100).toFixed(3)}%;top:${(r.y / H * 100).toFixed(3)}%;width:${(r.w / W * 100).toFixed(3)}%;height:${(r.h / H * 100).toFixed(3)}%">
-        <span class="tm-n">${esc(dispName)}</span>
-        <span class="tm-v mono">${esc(subTxt)}</span>
-      </button>`;
-    }).join('')}
-  </div>`;
-
-  const selectTile = tid => {
-    const node = byId[tid];
-    if (!node) return;
-    selId = tid;
-    container.querySelectorAll('.tm-tile').forEach(el => el.classList.toggle('is-sel', el.dataset.tid === tid));
-    if (onSelect) onSelect(node);
-  };
-  container.querySelectorAll('.tm-tile').forEach(btn => {
-    btn.onclick = () => {
-      const tid = btn.dataset.tid;
-      if (selId === tid) {
-        const node = byId[tid];
-        if (node) startDyn(subj, { mode: 'topic', tid: node.t.id, title: node.short });
-        return;
-      }
-      selectTile(tid);
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        card.classList.remove('is-dragging');
+        card.style.transform = '';
+        delete card.dataset.dy;
+        delete card.dataset.baseShift;
+        document.body.classList.remove('is-mod-dragging');
+        const names = Array.from(modsEl.querySelectorAll('.tp-mod')).map(el => el.dataset.mod);
+        S.modOrder = S.modOrder || {};
+        S.modOrder[subj] = names;
+        save();
+        if (onOrderChanged) onOrderChanged();
+      };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
     };
   });
-  if (selId && byId[selId] && onSelect) onSelect(byId[selId]);
-  return () => {};
 }
 
+function orderTopicQs(list) {
+  return list.slice().sort((a, b) =>
+    (b.real ? 1 : 0) - (a.real ? 1 : 0) ||
+    (b.y || 0) - (a.y || 0) ||
+    qNoOf(a) - qNoOf(b) ||
+    (a.lv || 0) - (b.lv || 0)
+  );
+}
+
+/* ───────────── 考点主页 (#/ · 大纲模块 + 进度总览 + 一键续刷) ───────────── */
 function viewHome() {
   if (S.homeTab === 'or' && !OFFLINE_MODS.or) return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
   if (S.homeTab === 'e2' && !OFFLINE_MODS.e2) return viewHomeE2();
   sanitizeActiveState();
-  const subj = S.subj, cf = SUBJ[subj], maxPts = cf.per * cf.pts;
-  const ts = topicsOf(subj), tested = ts.filter(t => stage(subj, t.id).k).length, all = ts.length;
-  const resume = S.cur && S.cur.subj === subj;
-  const wrongQ = wrongIds(subj, []);
-  const topROI = shortestPath(subj);
-  const curEst = est(subj);
-  const metricNum = tested < all ? tested : fmt(curEst);
-  const metricOf = tested < all ? `/ ${all} 考点` : `/ ${maxPts} 分`;
+  const subj = S.subj;
+  const onlyReal = S.realOnly !== false;
+  const resume = S.cur && S.cur.subj === subj && !S.cur.done;
+  const resDone = resume ? Object.keys(S.cur.ans || {}).length : 0;
 
-  html(`<section class="home">
+  html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="home-bar">
-      <div class="home-score"><span class="num">${metricNum}</span><span class="of">${metricOf}</span></div>
-      <div class="mode-sw" role="tablist" aria-label="练习模式">
-        <button type="button" class="${!S.extreme ? 'on' : ''}" data-ex="0">常规</button>
-        <button type="button" class="${S.extreme ? 'on is-ex' : ''}" data-ex="1">高价值</button>
+    <div class="tp-card" id="tpSummary">
+      <div class="tp-top">
+        <div class="tp-stat" id="tpStat"><span class="dim">加载中…</span></div>
+        <div class="seg sm2 tp-sw" role="tablist" aria-label="题源范围">
+          <button type="button" class="${onlyReal ? 'on' : ''}" data-ro="1">仅真题</button>
+          <button type="button" class="${!onlyReal ? 'on' : ''}" data-ro="0">全部</button>
+        </div>
       </div>
+      <div class="tp-mbar"><i id="tpMbarFill" style="width:0%"></i></div>
+      <div class="tp-cta-row" id="tpCtaRow"></div>
     </div>
-    <div class="kg-wrap">
-      <div class="tm-wrap" id="tmHost"></div>
-      <div class="kg-tip" id="kgTip"></div>
-    </div>
-    <button class="go${S.extreme ? ' is-ex' : ''}" id="go">${resume ? '继续本组' : S.extreme ? '高价值练习' : '开始练习'}</button>
-    ${S.extreme ? '<div class="ex-cue">高频 L1–L3 · 自动避开压轴</div>' : ''}
-    <div class="mode-pills">
-      ${resume ? '<a href="#" id="newg">换新一组</a>' : '<a href="#" id="goHotReal">高频真题</a>'}
-      ${wrongQ.length ? `<a href="#" id="goWrong" class="hot">错题 (${wrongQ.length})</a>` : ''}
-    </div>
-    <p class="ai-note">AI 生成，请谨慎核对</p>
-  </section>`);
+  </section>
+  <div id="tpMods"></div>
+  <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
-  const tipEl = $('#kgTip');
-  let selTid = (topROI[0] || ts[0]).id, selName = (topROI[0] || ts[0]).name.split(' · ')[0];
-  stopGraph = mountHomeHeatmap($('#tmHost'), subj, (node) => {
-    selTid = node.t.id; selName = node.short;
-    const dmTxt = node.dm ? ` (${node.dm > 0 ? '+' : ''}${node.dm}%)` : '';
-    const ptsTxt = `${node.fullPts % 1 === 0 ? node.fullPts : node.fullPts.toFixed(1)} 分`;
-    const hvPrefix = (S.extreme && node.hvPos) ? `#${node.hvPos} · ` : '';
-    const stateTxt = node.st === 0 ? `${hvPrefix}${ptsTxt} · 未测`
-      : `${hvPrefix}${ptsTxt} · ${Math.round(node.m * 100)}%${dmTxt}${node.wrN ? ' · 错 ' + node.wrN : ''}${node.lk >= 0.4 ? ' · +' + fmt(node.lk) + '分' : ''}`;
-    if (tipEl) {
-      tipEl.innerHTML = `<div class="kg-info"><b>${esc(node.short)}</b><span>${esc(stateTxt)}</span></div><a href="#" class="kg-go" id="kgGo">练习 →</a>`;
-      const kg = $('#kgGo');
-      if (kg) kg.onclick = ev => {
-        ev.preventDefault();
-        startDyn(subj, { mode: 'topic', tid: selTid, title: selName });
-      };
-    }
-  });
-
-  idle(() => loadData(subj));
-  $('#go').onclick = () => { if (resume) { S.cur.from = '#/'; S.cur.pushed = true; save(); location.hash = '#/s'; } else startTrain(subj); };
-  const ng = $('#newg');
-  if (ng) ng.onclick = ev => {
-    ev.preventDefault();
-    if (S.cur && S.cur.ids && S.cur.ids.length) markShown(subj, S.cur.ids);
-    if (S.cur && S.cur.focus) {
-      S.recentFocus = S.recentFocus || {};
-      S.recentFocus[subj] = [S.cur.focus].concat(S.recentFocus[subj] || []).slice(0, 2);
-    }
-    S.cur = null; save(); startTrain(subj);
-  };
-  app.querySelectorAll('[data-ex]').forEach(btn => btn.onclick = () => {
-    const want = btn.dataset.ex === '1';
-    if (want === !!S.extreme) return;
-    setExtreme(want);
+  app.querySelectorAll('[data-ro]').forEach(btn => btn.onclick = () => {
+    const want = btn.dataset.ro === '1';
+    if (want === onlyReal) return;
+    S.realOnly = want;
+    save();
     viewHome();
-    toast(S.extreme ? '已切至高价值模式' : '已切至常规模式');
   });
-  // 高频真题母题:按二级母型在近 10 年真题的出现频次从高到低抽题
-  const gh = $('#goHotReal');
-  if (gh) gh.onclick = ev => {
-    ev.preventDefault();
-    loadData(subj).then(function (d) {
-      const pool = d.qs.filter(q => !q.skip && q.real && (q.y || 0) >= 2018);
-      pool.sort((a, b) => {
-        const fa = (d.subLaws[a.t + '|' + a.sub] || {}).realN || 0;
-        const fb = (d.subLaws[b.t + '|' + b.sub] || {}).realN || 0;
-        const ca = S.cards[a.id], cb = S.cards[b.id];
-        const wa = ca ? (isWrongC(ca) ? 2 : 0) : 1, wb = cb ? (isWrongC(cb) ? 2 : 0) : 1;
-        return (wb - wa) || (fb - fa) || ((b.y || 0) - (a.y || 0));
+
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const statEl = $('#tpStat'), fillEl = $('#tpMbarFill');
+    const ctaEl = $('#tpCtaRow'), modsEl = $('#tpMods');
+    if (!modsEl) return;
+
+    const ts = topicsOf(subj);
+    const tMap = {};
+    ts.forEach(t => { tMap[t.id] = t; });
+    const statsByT = {};
+    let totAll = 0, doneAll = 0, wrongAll = 0;
+
+    ts.forEach(t => {
+      const scoped = orderTopicQs(d.qs.filter(q => q.t === t.id && (!onlyReal || q.real)));
+      let done = 0, wr = 0;
+      scoped.forEach(q => {
+        const c = S.cards[q.id];
+        if (c) { done++; if (isWrongC(c)) wr++; }
       });
-      const ids = [], used = new Set(), tags = {};
-      for (let i = 0; i < pool.length && ids.length < gN(); i++) {
-        const q = pool[i];
-        if (!used.has(q.id)) {
-          used.add(q.id); pushQ({ ids: ids }, d, q);
-          tags[q.id] = '高频真题';
+      statsByT[t.id] = { t, scoped, tot: scoped.length, done, wr, undone: scoped.filter(q => !S.cards[q.id]) };
+      totAll += scoped.length;
+      doneAll += done;
+      wrongAll += wr;
+    });
+
+    const allPct = totAll ? Math.round(doneAll / totAll * 100) : 0;
+    if (statEl) {
+      statEl.innerHTML = `<span>${onlyReal ? '真题' : '全部'} <b class="mono">${doneAll}</b> / ${totAll}</span><span class="tp-pct mono">${allPct}%</span>${wrongAll ? `<a href="#/me" class="tp-wr">错 ${wrongAll}</a>` : ''}${subj === 'math' ? '<a href="#" class="tp-fm-lnk" id="homeFm">公式</a>' : ''}`;
+      const hf = $('#homeFm');
+      if (hf) hf.onclick = ev => { ev.preventDefault(); openFormulaDrawer((S.lastTopic && S.lastTopic.math) || 'm-ratio'); };
+    }
+    if (fillEl) fillEl.style.width = allPct + '%';
+
+    const lastTid = (S.lastTopic && S.lastTopic[subj]) || '';
+    const renderMods = () => {
+      const modDefs = orderedModulesOf(subj, ts);
+      const orderedIds = modDefs.reduce((acc, m) => acc.concat(m.ids), []);
+      const nextTopic = (lastTid && statsByT[lastTid] && statsByT[lastTid].undone.length ? statsByT[lastTid] : null)
+        || orderedIds.map(id => statsByT[id]).find(x => x && x.undone.length > 0)
+        || statsByT[orderedIds[0] || ts[0].id];
+
+      if (ctaEl) {
+        if (resume) {
+          ctaEl.innerHTML = `<button type="button" class="tp-cta" id="tpGoMain"><span>继续：${esc(S.cur.title || '未完题目')}（${resDone}/${S.cur.ids.length}）</span><em>→</em></button><button type="button" class="tp-res-x" id="tpResX" aria-label="清除未完记录">×</button>`;
+          $('#tpGoMain').onclick = () => { S.cur.from = '#/'; S.cur.pushed = true; save(); location.hash = '#/s'; };
+          $('#tpResX').onclick = () => { S.cur = null; save(); viewHome(); };
+        } else if (nextTopic) {
+          const sn = nextTopic.t.name.split(' · ')[0];
+          const hasUnd = nextTopic.undone.length > 0;
+          const lbl = nextTopic.done > 0 && hasUnd
+            ? `继续：${sn}（${nextTopic.done}/${nextTopic.tot}）`
+            : hasUnd ? `开始：${sn}（${nextTopic.done}/${nextTopic.tot}）` : `重做：${sn}`;
+          ctaEl.innerHTML = `<button type="button" class="tp-cta" id="tpGoMain"><span>${esc(lbl)}</span><em>→</em></button>`;
+          $('#tpGoMain').onclick = () => {
+            const pool = hasUnd ? nextTopic.undone : nextTopic.scoped;
+            const ids = [];
+            pool.slice(0, 20).forEach(q => { if (ids.indexOf(q.id) < 0) pushQ({ ids }, d, q); });
+            S.lastTopic = S.lastTopic || {};
+            S.lastTopic[subj] = nextTopic.t.id;
+            startSession({ mode: 'list', subj: subj, tid: nextTopic.t.id, ids: ids, realOnly: onlyReal ? 1 : 0, title: sn });
+          };
         }
       }
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, title: '高频必考真题母题' });
-    });
-  };
 
-  // 错题+同构模拟例题成对攻坚:1道原错题 + 1道最相似的模拟例题,彻底打通
-  const gw = $('#goWrong');
-  if (gw) gw.onclick = ev => {
-    ev.preventDefault();
-    loadData(subj).then(function (d) {
-      const ids = [], used = new Set(), tags = {};
-      wrongQ.forEach(function (wid) {
-        if (ids.length >= gN() || used.has(wid) || !d.byId[wid]) return;
-        const wq = d.byId[wid];
-        used.add(wid); pushQ({ ids: ids }, d, wq);
-        tags[wid] = '原错母题';
-        if (ids.length < gN()) {
-          const linked = getLinkedCases(d, subj, wq);
-          const pair = linked.mocks.find(x => !used.has(x.id)) || linked.reals.find(x => !used.has(x.id));
-          if (pair) {
-            used.add(pair.id); pushQ({ ids: ids }, d, pair);
-            tags[pair.id] = '配套例题';
-          }
+      modsEl.innerHTML = modDefs.map((m, idx) => {
+        const items = m.ids.map(id => statsByT[id]).filter(Boolean);
+        const mDone = items.reduce((acc, x) => acc + x.done, 0);
+        const mTot = items.reduce((acc, x) => acc + x.tot, 0);
+        return `<div class="tp-mod" data-mod="${esc(m.name)}">
+          <div class="tp-mod-h">
+            <span class="tp-mod-l">${modDefs.length > 1 ? '<span class="tp-grip" title="按住拖动排序" aria-label="拖动排序">⋮⋮</span>' : ''}<b>${esc(m.name)}</b></span>
+            <span class="tp-mod-r">
+              <span class="mono">${mDone} / ${mTot}</span>
+              ${idx > 0 ? `<button type="button" class="tp-pin" data-pin="${esc(m.name)}">置顶</button>` : ''}
+            </span>
+          </div>
+          <div class="tp-grid">
+            ${items.map(x => {
+              const pct = x.tot ? Math.round(x.done / x.tot * 100) : 0;
+              const isFull = x.tot > 0 && x.done >= x.tot;
+              const isLast = lastTid === x.t.id;
+              return `<a class="tp-cell${isFull ? ' is-full' : ''}${isLast ? ' is-last' : ''}" href="#/t/${subj}/${x.t.id}">
+                <div class="tp-cname">${esc(x.t.name)}</div>
+                <div class="tp-cmeta">
+                  <span class="mono">${x.done}/${x.tot}</span>
+                  ${x.wr ? `<em class="hot">错 ${x.wr}</em>` : isLast ? '<em class="tp-last-tag">上次</em>' : ''}
+                </div>
+                <span class="tp-cbar"><i style="width:${pct}%"></i></span>
+              </a>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('');
+
+      modsEl.querySelectorAll('[data-pin]').forEach(btn => btn.onclick = () => {
+        const name = btn.dataset.pin;
+        const curNames = orderedModulesOf(subj, ts).map(m => m.name);
+        const nextNames = [name].concat(curNames.filter(n => n !== name));
+        S.modOrder = S.modOrder || {};
+        S.modOrder[subj] = nextNames;
+        save();
+        renderMods();
+        const firstMod = modsEl.querySelector('.tp-mod');
+        if (firstMod) {
+          firstMod.classList.add('is-pinned-flash');
+          setTimeout(() => firstMod.classList.remove('is-pinned-flash'), 420);
         }
       });
-      startSession({ mode: 'redo', subj: subj, title: '错题+同型例题攻坚', ids: ids, tags: tags });
-    });
-  };
+      if (modDefs.length > 1) bindModDrag(modsEl, subj, renderMods);
+    };
+    renderMods();
+
+    commitScroll(true);
+  });
 }
 
-/* ───────────── 考点详情页:二级母题图谱 + 出题规律 + 题目列表 ───────────── */
+/* ───────────── 考点详情页 (#/t/:subj/:tid · 零冗余，母型收拢为筛选条直达题目) ───────────── */
 function viewTopic(subj, tid) {
-  loadData(subj).then(function (d) {
-    const t = d.topic[tid], m = mastery(subj, tid), st = stage(subj, tid), L = tpList(subj, tid);
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const t = d.topic[tid];
+    if (!t) { location.replace('#/'); return; }
+    const onlyReal = S.realOnly !== false;
     const law = d.laws[tid] || { realN: 0, mockN: 0, condN: 0, subs: {} };
-    const subs = Object.values(law.subs || {}).sort((a, b) => (b.realN * 2 + b.mockN) - (a.realN * 2 + a.mockN));
-    const qs = d.qs.filter(q => q.t === tid).sort((a, b) => (b.real || 0) - (a.real || 0) || (b.y || 0) - (a.y || 0) || a.lv - b.lv);
-    const done = qs.filter(q => S.cards[q.id]).length;
-    const condPct = law.realN ? Math.round(law.condN / law.realN * 100) : 0;
+    const allTopicQs = orderTopicQs(d.qs.filter(q => q.t === tid));
+    const scopedQs = onlyReal ? allTopicQs.filter(q => q.real) : allTopicQs;
+    const done = scopedQs.filter(q => S.cards[q.id]).length;
+    const pct = scopedQs.length ? Math.round(done / scopedQs.length * 100) : 0;
+    const shortTitle = t.name.split(' · ')[0];
 
-    html(`<a class="back" href="#/bank" id="back">← 题库与规律</a>
-    <section class="hero slim">
-      <h1>${esc(t.name)}</h1>
-      <div class="kv">
-        <span>${st.k ? '掌握 ' + Math.round(m * 100) + '%' : '未测'}</span>
-        <span class="hot">年均考 ${t.w} 题（可提 ${fmt(leak(subj, t))} 分）</span>
-        <span>真题 ${law.realN} · 模拟例题 ${law.mockN}</span>
-        ${subj === 'math' && law.realN ? `<span>条充占 ${condPct}%</span>` : ''}
+    const subs = Object.values(law.subs || {})
+      .map(s => {
+        const list = scopedQs.filter(q => q.sub === s.name);
+        const sDone = list.filter(q => S.cards[q.id]).length;
+        return { name: s.name, list, sDone, realN: s.realN };
+      })
+      .filter(s => s.list.length > 0)
+      .sort((a, b) => (b.realN - a.realN) || (b.list.length - a.list.length));
+
+    html(`<div class="tp-head-bar">
+      <a class="back" href="#/" id="back">← 考点</a>
+      <div class="seg sm2 tp-sw" role="tablist" aria-label="题源范围">
+        <button type="button" class="${onlyReal ? 'on' : ''}" data-ro="1">仅真题</button>
+        <button type="button" class="${!onlyReal ? 'on' : ''}" data-ro="0">全部</button>
       </div>
-      ${L.length ? `<div class="spark">${L.slice(-20).map(x => `<i class="${x.r >= 1 ? 'y' : x.r > 0 ? 'm' : 'n'}"></i>`).join('')}</div>` : ''}
-      <div class="row">
-        <button class="go sm" id="drill">母题+例题专练 · ${gN()} 题</button>
-        <button class="ghost" id="drillReal">只刷真题</button>
+    </div>
+    <section class="tp-dh">
+      <div class="tp-dh-top">
+        <h1>${esc(t.name)}</h1>
+        <span class="tp-dprog mono">${done} / ${scopedQs.length}</span>
+      </div>
+      <div class="tp-mbar"><i style="width:${pct}%"></i></div>
+      <div class="tp-dh-acts">
+        <button class="go sm" id="drillSeq"></button>
+        ${subj === 'math' ? '<button class="ghost" id="tpFm">公式</button>' : ''}
         <button class="ghost" id="pr">打印</button>
       </div>
     </section>
-    <div class="grp-h"><span>二级命题母型（按历年真题考频排序）</span><span>共 ${subs.length} 类</span></div>
-    <section class="sub-cards">
-      ${subs.map(s => {
-        const tip = subTip(subj, tid, s.name);
-        return `<div class="sub-card">
-        <div class="sc-l">
-          <div class="sc-title"><span>${esc(s.name)}</span><em>真题 ${s.realN} · 例题 ${s.mockN}</em></div>
-          <div class="sc-meta">${s.years.length ? '近年考过：' + s.years.slice(0, 5).join(' / ') + ' 年' : '强化储备题型'}${subj === 'math' && s.condN ? ' · 条充 ' + Math.round(s.condN / Math.max(1, s.realN) * 100) + '%' : ''}</div>
-          ${tip ? `<div class="sc-meta" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
-        </div>
-        <div class="sc-acts">
-          <a href="#" class="pri" data-sub="${esc(s.name)}">刷母题+例题</a>
-          ${s.realN >= 2 ? `<a href="#" data-evo="${esc(s.name)}" title="按早年原型到近年变形的年份顺序刷透">进化刷</a>` : ''}
-        </div>
-      </div>`;
-      }).join('')}
-    </section>
-    <div class="grp-h"><span>全部题目（${done}/${qs.length} 已做）</span><a href="#" id="tpLvGo" class="hot" hidden>连刷所选难度</a></div>
-    <div class="lv-flt" id="tpLvFlt"></div>
-    <section><ul class="qlist in-card" id="tpQList"></ul></section>`);
+    ${subs.length > 1 ? '<div class="lv-flt tp-sub-bar" id="tpSubBar"></div>' : ''}
+    <div class="tp-qbar">
+      <div class="lv-flt" id="tpStFlt"></div>
+    </div>
+    <section class="papers"><ul class="qlist bk-qlist in-card" id="tpQList"></ul></section>`);
 
-    let lvPick = 0;
-    const lvCnt = { 1: 0, 2: 0, 3: 0, 4: 0 };
-    qs.forEach(q => { const n = lvMeta(q.lv).n; lvCnt[n] = (lvCnt[n] || 0) + 1; });
-    const drawTpList = () => {
-      const fltEl = $('#tpLvFlt'), ulEl = $('#tpQList'), goLv = $('#tpLvGo');
-      const filtered = lvPick ? qs.filter(q => lvMeta(q.lv).n === lvPick) : qs;
-      if (fltEl) {
-        fltEl.innerHTML = [[0, '全部', qs.length], [1, '基础', lvCnt[1]], [2, '中档', lvCnt[2]], [3, '进阶', lvCnt[3]], [4, '压轴', lvCnt[4]]]
-          .filter(x => x[0] === 0 || x[2] > 0)
-          .map(x => `<button type="button" class="${lvPick === x[0] ? 'on' : ''}" data-tlv="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
-        fltEl.querySelectorAll('[data-tlv]').forEach(b => b.onclick = () => { lvPick = +b.dataset.tlv; drawTpList(); });
+    app.querySelectorAll('[data-ro]').forEach(btn => btn.onclick = () => {
+      const want = btn.dataset.ro === '1';
+      if (want === onlyReal) return;
+      S.realOnly = want;
+      save();
+      viewTopic(subj, tid);
+    });
+
+    const launchOrdered = (pool, startIdx, title, subName) => {
+      if (!pool.length) { toast('暂无可刷题目'); return; }
+      const ids = [];
+      const end = Math.min(pool.length, startIdx + 20);
+      for (let i = startIdx; i < end; i++) {
+        if (ids.indexOf(pool[i].id) < 0) pushQ({ ids }, d, pool[i]);
       }
-      if (goLv) {
-        goLv.hidden = !lvPick || !filtered.length;
-        goLv.textContent = `连刷${lvMeta(lvPick).label} (${Math.min(gN(), filtered.length)})`;
-        goLv.onclick = ev => {
-          ev.preventDefault();
-          startSession({ mode: 'list', subj: subj, ids: filtered.slice(0, gN()).map(q => q.id), title: `${t.name.split(' · ')[0]} · ${lvMeta(lvPick).label}` });
-        };
+      S.lastTopic = S.lastTopic || {};
+      S.lastTopic[subj] = tid;
+      startSession({ mode: 'list', subj: subj, tid: tid, sub: subName || '', ids: ids, realOnly: onlyReal ? 1 : 0, title: title });
+    };
+
+    let stPick = 'all', subPick = '';
+    const drawTp = () => {
+      const subBar = $('#tpSubBar');
+      const stEl = $('#tpStFlt');
+      const ulEl = $('#tpQList'), seqBtn = $('#drillSeq');
+
+      if (subBar) {
+        subBar.innerHTML = `<button type="button" class="${!subPick ? 'on' : ''}" data-subp="">全部<em>${scopedQs.length}</em></button>`
+          + subs.map(s => `<button type="button" class="${subPick === s.name ? 'on' : ''}" data-subp="${esc(s.name)}">${esc(s.name)}<em>${s.sDone}/${s.list.length}</em></button>`).join('');
+        subBar.querySelectorAll('[data-subp]').forEach(b => b.onclick = () => {
+          subPick = b.dataset.subp;
+          drawTp();
+        });
       }
+
+      const subScoped = subPick ? scopedQs.filter(q => q.sub === subPick) : scopedQs;
+      const filtered = subScoped.filter(q => {
+        const c = S.cards[q.id];
+        if (stPick === 'undone' && c) return false;
+        if (stPick === 'wrong' && !(c && isWrongC(c))) return false;
+        return true;
+      });
+
+      if (stEl) {
+        const uCnt = subScoped.filter(q => !S.cards[q.id]).length;
+        const wCnt = subScoped.filter(q => S.cards[q.id] && isWrongC(S.cards[q.id])).length;
+        const items = [['all', '全部', subScoped.length], ['undone', '未做', uCnt], ['wrong', '错题', wCnt]];
+        stEl.innerHTML = items.map(x => `<button type="button" class="${stPick === x[0] ? 'on' : ''}" data-tst="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
+        stEl.querySelectorAll('[data-tst]').forEach(b => b.onclick = () => { stPick = b.dataset.tst; drawTp(); });
+      }
+
+      const und = filtered.filter(q => !S.cards[q.id]);
+      const seqPool = und.length ? und : filtered;
+      const lbl = [shortTitle, subPick].filter(Boolean).join(' · ');
+      if (seqBtn) {
+        seqBtn.disabled = !seqPool.length;
+        seqBtn.textContent = !seqPool.length ? '暂无题目'
+          : und.length ? `${done > 0 ? '继续做题' : '开始做题'}（${Math.min(20, und.length)}）` : `重做本节（${Math.min(20, seqPool.length)}）`;
+        seqBtn.onclick = () => launchOrdered(seqPool, 0, lbl, subPick);
+      }
+
       if (ulEl) {
-        ulEl.innerHTML = filtered.map(q => {
+        ulEl.innerHTML = filtered.length ? filtered.map((q, idx) => {
           const c = S.cards[q.id];
-          return `<li><a href="#" data-one="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i><span>${esc(q.src)}</span>
-          <em>${esc(q.sub || '')}</em>${lvBadge(q)}${q.skip ? '<em>可放弃</em>' : ''}</a></li>`;
-        }).join('') || '<li class="row-i off"><span>该难度暂无题目</span></li>';
-        ulEl.querySelectorAll('[data-one]').forEach(a => a.onclick = function (ev) {
+          const prev = cleanPreview(q).slice(0, 56);
+          return `<li><a href="#" class="bk-item" data-qidx="${idx}">
+            <div class="bk-itop">
+              <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
+              <span class="bk-src-t">${esc(q.src)}</span>
+              ${!subPick ? `<em>${esc(q.sub || '')}</em>` : ''}
+              ${lvBadge(q)}
+            </div>
+            <div class="bk-iprev">${esc(prev)}</div>
+          </a></li>`;
+        }).join('') : '<li class="row-i off"><span>暂无符合条件的题目</span></li>';
+        ulEl.querySelectorAll('[data-qidx]').forEach(a => a.onclick = ev => {
           ev.preventDefault();
-          const all = filtered.map(q => q.id), k = all.indexOf(a.dataset.one);
-          startSession({ mode: 'list', subj: subj, ids: all.slice(k, k + 30), title: lvPick ? `${t.name.split(' · ')[0]} · ${lvMeta(lvPick).label}` : t.name });
+          launchOrdered(filtered, +a.dataset.qidx, lbl, subPick);
         });
       }
     };
-    drawTpList();
+    drawTp();
 
     $('#back').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
-    $('#drill').onclick = () => startDyn(subj, { mode: 'topic', tid: tid, title: t.name });
-    $('#drillReal').onclick = () => {
-      const rids = qs.filter(q => q.real && !q.skip).slice(0, gN()).map(q => q.id);
-      startSession({ mode: 'list', subj: subj, ids: rids, title: t.name + ' · 历年真题' });
-    };
-    $('#pr').onclick = () => printAsk(subj, qs.map(q => q.id), t.name, true);
-    app.querySelectorAll('[data-sub]').forEach(a => a.onclick = function (ev) {
-      ev.preventDefault();
-      const subName = a.dataset.sub;
-      startDyn(subj, { mode: 'topic', tid: tid, sub: subName, title: subName });
-    });
-    app.querySelectorAll('[data-evo]').forEach(a => a.onclick = function (ev) {
-      ev.preventDefault();
-      const subName = a.dataset.evo;
-      const list = d.qs.filter(q => q.t === tid && q.sub === subName && q.real && !q.skip)
-        .sort((x, y) => (x.y || 0) - (y.y || 0) || (x.lv || 0) - (y.lv || 0));
-      if (!list.length) { toast('该母型暂无历年真题'); return; }
-      const ids = [], used = new Set(), tags = {}, total = list.length;
-      list.forEach(function (q, idx) {
-        if (used.has(q.id)) return;
-        const ratio = total <= 1 ? 0 : idx / (total - 1);
-        const phase = ratio < 1 / 3 ? '原型' : ratio < 2 / 3 ? '进阶' : '近年变形';
-        const tag = (q.y ? q.y + ' ' : '') + phase;
-        const before = ids.length;
-        pushQ({ ids: ids }, d, q);
-        for (let j = before; j < ids.length; j++) {
-          used.add(ids[j]);
-          tags[ids[j]] = tag;
-        }
-      });
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1, n: ids.length, title: subName + ' · 年份进化脉络' });
-    });
+    const fmBtn = $('#tpFm');
+    if (fmBtn) fmBtn.onclick = () => openFormulaDrawer(tid);
+    $('#pr').onclick = () => printAsk(subj, (subPick ? scopedQs.filter(q => q.sub === subPick) : scopedQs).map(q => q.id), subPick ? shortTitle + ' · ' + subPick : t.name, true);
   });
 }
 
 /* ───────────── 做题页:母题规律条 + 同源模拟例题即时调用 ───────────── */
 function startDyn(subj, o) {
-  loadData(subj).then(function (d) {
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
     o = Object.assign({ subj: subj, ids: [], ans: {}, n: gN(), dyn: 1 }, o);
     if (!o.tid) {
       o.focus = focusTopics(subj);
@@ -2544,13 +2460,9 @@ function startDyn(subj, o) {
   });
 }
 function startTrain(subj) { startDyn(subj, { mode: 'train' }); }
-function startSession(o, sure) {
+function startSession(o) {
   if (!o.ids.length) { toast('没有可做的题'); return; }
   const c = S.cur;
-  if (!sure && c && o.mode !== 'review' && c.mode !== 'review' && Object.keys(c.ans).length && !c.done) {
-    ask('「' + c.title + '」还没做完,开始新的会放弃未答部分(已答记录保留)。', { ok: '开始新的' }).then(y => { if (y) startSession(o, true); });
-    return;
-  }
   if (c && c.ids && c.ids.length) markShown(c.subj, c.ids);
   markShown(o.subj, o.ids);
   const here = location.hash || '#/', fromSum = here === '#/sum' && o.mode !== 'review';
@@ -3363,40 +3275,6 @@ function stripSpoiler(s) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-function extractHint(subj, q) {
-  if (!q) return '';
-  const raw = String(q.sol || '').trim();
-  if (subj === 'math') {
-    if (q.kind === 'cond') {
-      const norm = raw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
-      const re = /(?:^|(?<=[\n。；;]))\s*(?=(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合))/;
-      const parts = norm.split(re).map(x => x.trim()).filter(Boolean);
-      if (parts.length && !/^(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合)/.test(parts[0])) {
-        const clean = stripSpoiler(parts[0]).replace(/不?充分/g, '待判');
-        if (clean.length >= 6) return '先转化等价目标：' + clean;
-      }
-      if (q.sub && SUB_TIPS[q.sub]) return SUB_TIPS[q.sub];
-      return '分别遮住另一条件独立验真(1)(2)，先代 0、负数、分数试反例，双否后再检验联合。';
-    }
-    const lines = splitSafeSentences(raw);
-    if (lines.length && /^(?:<b>)?思路(?:<\/b>)?\s*[：:]/.test(lines[0])) {
-      const rest = stripSpoiler(lines[0].replace(/^(?:<b>)?思路(?:<\/b>)?\s*[：:]\s*/, ''));
-      if (rest.length >= 6) return rest;
-    }
-    const aha = extractMathAha(q, raw);
-    if (aha) return stripSpoiler(plainText(aha).replace(/^切入点/, ''));
-    return (q.sub && SUB_TIPS[q.sub]) || '';
-  }
-  if (subj === 'logic') {
-    const clean = raw.replace(/<[^>]+>/g, '\n').replace(/\n+/g, '\n').trim();
-    const first = clean.split('\n').map(x => x.trim()).find(x => x.length >= 8 && !/^[A-E][\s、.：:]/.test(x) && !/^选\s*[A-E]/.test(x));
-    const sp = stripSpoiler(first || '');
-    if (sp && sp.length >= 8) return sp.length > 96 ? sp.slice(0, 95) + '…' : sp;
-    return (q.sub && SUB_TIPS[q.sub]) || '';
-  }
-  return '';
-}
-
 function formatSol(subj, q, ax) {
   const raw = String((q && q.sol) || '').trim();
   if (!raw) return '';
@@ -3913,12 +3791,14 @@ let tick = null;
 function viewSession() {
   const cur = S.cur;
   if (!cur) { location.replace('#/'); return; }
-  loadData(cur.subj).then(d => ensurePredictSessionData(cur, d).then(() => d)).then(function (d) {
+  Promise.all([loadData(cur.subj), cur.subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
     if (cur.mode === 'paper' && !cur.done && Date.now() > cur.dl) { submitPaper(); return; }
     const rg = pageRange(cur, d, cur.i), ps = rg[0], pe = rg[1];
     cur.i = ps;
     const pids = cur.ids.slice(ps, pe + 1), multi = pids.length > 1;
     const id = cur.ids[ps], q = d.byId[id], a = cur.ans[id];
+    if (!q) { S.cur = null; save(); location.replace('#/'); return; }
     S.lastQ = { id: id, subj: cur.subj, at: Date.now() };
     const revealOf = x => cur.ans[x] && (cur.mode !== 'paper' || cur.done);
     const reveal = revealOf(id);
@@ -3941,9 +3821,7 @@ function viewSession() {
         return `<i class="${c}${k >= ps && k <= pe ? ' cur' : ''}${cur.boss === x ? ' boss' : ''}" data-go="${k}"></i>`;
       }).join('')}${cur.dyn ? '<i></i>'.repeat(Math.max(0, cur.n - cur.ids.length)) : ''}</div>
       ${cur.mode !== 'paper' && isSpecialTag ? `<span class="qtag hot">${esc(qTag)}</span>` : ''}
-      ${S.extreme && cur.mode !== 'paper' && !pageDone ? `<a href="#" class="q30-btn${S.quick30 ? ' on' : ''}" id="q30Tog">30s快判</a>` : ''}
       ${cur.mode === 'paper' && !cur.done ? '<a href="#" class="subbtn" id="sub">交卷</a>' : `${paceGoalHtml}<span class="clock mono" id="clock"></span>`}
-      ${S.extreme && cur.mode !== 'paper' ? '<div class="pace-line"><i id="paceFill"></i></div>' : ''}
     </div>`;
 
     const tools = x => `<a href="#" class="fav${S.fav[x] ? ' on' : ''}" data-fav="${x}" title="收藏">${S.fav[x] ? '★' : '☆'}</a>`;
@@ -3965,7 +3843,8 @@ function viewSession() {
         let c = '';
         if (ax && ax.p === L) c = rv ? (ax.ok ? 'right' : 'wrong') : 'picked';
         if (rv && qx.ans === L && !ax.ok) c = 'answer';
-        return `<button class="opt ${c}" data-p="${L}" data-id="${x}" ${rv ? 'disabled' : ''}><b>${L}</b><span>${o}</span></button>`;
+        const isElim = !rv && cur.elim && Array.isArray(cur.elim[x]) && cur.elim[x].indexOf(L) >= 0;
+        return `<button class="opt ${c}${isElim ? ' is-elim' : ''}" data-p="${L}" data-id="${x}" ${rv ? 'disabled' : ''}><b>${L}</b><span>${o}</span></button>`;
       }).join('')}</div>`;
     };
     const verdictOf = (x, qx, ax) => {
@@ -3984,22 +3863,20 @@ function viewSession() {
         ${ax.ok && (ax.dEst || 0) >= 0.05 ? `<span class="score-up">+${fmt(ax.dEst, 2)} 分</span>` : ''}
         ${fastBadge}
         ${ax.peek ? '' : `<span class="mono${!ax.skip && ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${!ax.skip && ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>`}
-        ${qx.skip ? '<em>可放弃</em>' : ''}
         <a href="#" class="verdict-copy" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>
         ${ks ? `<span class="kind-pill ${ks.slip ? 'slip' : 'gap'}" data-kind="${x}" title="点击切换「手滑失误(3天复查)」与「知识漏洞(进错题本并推同型例题)」">${esc(ks.label)}</span>` : ''}
       </div>
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
+      ${renderLogicNotesHtml(cur.subj, x)}
       <div class="sol">${solHtml}</div>
       ${renderCasePanel(d, cur.subj, qx)}`;
     };
 
     let bodyL, bodyR;
-    const canSwap = !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
+    const canSwap = !!cur.dyn && !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
     const gPre = (!multi && !reveal) ? analyzeGuess(cur.subj, q) : null;
-    const hPre = (!multi && !reveal && cur.mode !== 'paper') ? extractHint(cur.subj, q) : '';
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${hPre ? '<a href="#" class="cp hbtn" id="togHint">思路</a>' : ''}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
-      ${hPre ? `<div class="hint-box" id="hintBox" hidden><b>思路</b><div>${hPre}</div></div>` : ''}
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${cur.subj === 'math' ? '<a href="#" class="cp" id="openFm">公式</a>' : ''}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
       ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
@@ -4053,14 +3930,8 @@ function viewSession() {
       btn.className = 'kind-pill ' + (ks.slip ? 'slip' : 'gap');
       toast(nk === 'slip' ? '已标为手滑' : '已标为漏洞');
     });
-    const tgH = $('#togHint'), hBox = $('#hintBox');
-    if (tgH && hBox) {
-      tgH.onclick = ev => {
-        ev.preventDefault();
-        hBox.hidden = !hBox.hidden;
-        tgH.textContent = hBox.hidden ? '思路' : '收起思路';
-      };
-    }
+    const fmLink = $('#openFm');
+    if (fmLink) fmLink.onclick = ev => { ev.preventDefault(); openFormulaDrawer(q.t); };
     const tgG = $('#togGuess'), gBox = $('#guessBox');
     if (tgG && gBox) {
       tgG.onclick = ev => {
@@ -4219,7 +4090,54 @@ function viewSession() {
     });
     app.querySelectorAll('[data-fav]').forEach(el => el.onclick = ev => { ev.preventDefault(); const x = el.dataset.fav; toggleFav(x, cur.subj); el.classList.toggle('on', !!S.fav[x]); el.textContent = S.fav[x] ? '★' : '☆'; });
     app.querySelectorAll('[data-cpimg]').forEach(a => a.onclick = ev => { ev.preventDefault(); copyQImage(pids, a); });
-    app.querySelectorAll('.opt').forEach(b => b.onclick = () => { clearDsTimers(); answer(b.dataset.p, b.dataset.id); });
+    const toggleElim = (qid, letter, btn) => {
+      cur.elim = cur.elim || {};
+      const list = cur.elim[qid] = Array.isArray(cur.elim[qid]) ? cur.elim[qid] : [];
+      const idx = list.indexOf(letter);
+      if (idx >= 0) list.splice(idx, 1); else list.push(letter);
+      btn.classList.toggle('is-elim', idx < 0);
+      try { navigator.vibrate && navigator.vibrate(8); } catch (e) { /* ignore */ }
+      save();
+    };
+    app.querySelectorAll('.opt').forEach(b => {
+      b.onclick = () => {
+        if (Date.now() - (+b.dataset.skipClick || 0) < 350) return;
+        if (b.classList.contains('is-elim')) { toggleElim(b.dataset.id, b.dataset.p, b); return; }
+        clearDsTimers();
+        answer(b.dataset.p, b.dataset.id);
+      };
+      if (b.disabled) return;
+      b.oncontextmenu = ev => { ev.preventDefault(); toggleElim(b.dataset.id, b.dataset.p, b); };
+      let swOpt = null;
+      b.addEventListener('touchstart', e => {
+        if (e.touches.length > 1 || e.touches[0].clientX < 24) { swOpt = null; return; }
+        swOpt = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, locked: false, active: false };
+      }, { passive: true });
+      b.addEventListener('touchmove', e => {
+        if (!swOpt || e.touches.length > 1) return;
+        const dx = e.touches[0].clientX - swOpt.x0, dy = e.touches[0].clientY - swOpt.y0;
+        swOpt.dx = dx;
+        if (!swOpt.locked && Math.hypot(dx, dy) > 8) {
+          swOpt.locked = true;
+          swOpt.active = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.25;
+          if (swOpt.active) b.classList.add('is-swiping');
+        }
+        if (swOpt.active) b.style.transform = `translate3d(${Math.min(54, Math.max(0, dx) * 0.65)}px,0,0)`;
+      }, { passive: true });
+      const endOptSwipe = () => {
+        if (!swOpt) return;
+        const wasActive = swOpt.active, dx = swOpt.dx;
+        swOpt = null;
+        b.classList.remove('is-swiping');
+        b.style.transform = '';
+        if (wasActive && dx >= 38) {
+          b.dataset.skipClick = String(Date.now());
+          toggleElim(b.dataset.id, b.dataset.p, b);
+        }
+      };
+      b.addEventListener('touchend', endOptSwipe, { passive: true });
+      b.addEventListener('touchcancel', endOptSwipe, { passive: true });
+    });
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { clearDsTimers(); cur.i = +b.dataset.go; cur.qt = 0; save(); viewSession(); });
     $('#prev').onclick = () => { clearDsTimers(); cur.i = pageRange(cur, d, ps - 1)[0]; cur.qt = 0; save(); viewSession(); };
     const pkBtn = $('#peekSol');
@@ -4231,14 +4149,6 @@ function viewSession() {
       save(); viewSession();
     };
     $('#next').onclick = () => { clearDsTimers(); next(); };
-    const q30El = $('#q30Tog');
-    if (q30El) q30El.onclick = ev => {
-      ev.preventDefault();
-      S.quick30 = !S.quick30;
-      save();
-      viewSession();
-      toast(S.quick30 ? '30s 快判已开' : '已恢复弹性用时');
-    };
     $('#quit').onclick = ev => { ev.preventDefault(); clearDsTimers(); leaveSession(cur.mode === 'review' || cur.mode === 'one'); };
     const sub = $('#sub');
     if (sub) sub.onclick = ev => { ev.preventDefault(); askSubmit(); };
@@ -4256,37 +4166,11 @@ function viewSession() {
       }
       const el = $('#clock');
       if (!el) { clearInterval(tick); return; }
-      const pf = $('#paceFill');
-      if (pageDone) { el.textContent = ''; if (pf) pf.style.width = '0%'; return; }
+      if (pageDone) { el.textContent = ''; return; }
       const s = (Date.now() - cur.qt) / 1000;
       const std = targetSecOf(cur.subj, q);
-      if (S.extreme) {
-        const lim = S.quick30 ? 30 : std;
-        const rem = lim - s;
-        el.textContent = rem >= 0 ? mmss(rem) : '+' + mmss(-rem);
-        const low = rem <= lim * 0.18;
-        el.className = 'clock mono' + (rem < 0 ? ' over' : '');
-        if (pf) {
-          pf.style.width = Math.min(100, Math.round(s / lim * 100)) + '%';
-          pf.className = rem < 0 ? 'over' : low ? 'warn' : '';
-        }
-        if (rem <= 0 && cur._redlineSk !== sk) {
-          cur._redlineSk = sk;
-          if (S.quick30) {
-            clearInterval(tick);
-            pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: s, skip: 1, peek: 1 }; });
-            cur.qt = 0; save(); viewSession();
-            return;
-          }
-        }
-        return;
-      }
       el.textContent = mmss(s);
       el.className = 'clock mono' + (s > std * 1.25 ? ' over' : '');
-      if (pf) {
-        pf.style.width = Math.min(100, Math.round(s / std * 100)) + '%';
-        pf.className = s > std * 1.25 ? 'over' : s > std * 0.85 ? 'warn' : '';
-      }
     };
     upd(); tick = setInterval(upd, 1000);
     if (reveal && !a.ok) { const v = $('.verdict'); if (v) setTimeout(() => v.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); }
@@ -4318,9 +4202,9 @@ function answer(p, id) {
   cur.combo = r.ok ? cur.combo + 1 : 0;
   cur.best = Math.max(cur.best, cur.combo);
   cur.ans[id] = { p: p, ok: r.ok, t: secs, at: Date.now(), prevW: prevW, prevSlow: prevSlow, prevSec: prevSec, combo: cur.combo, dEst: dEst };
-  // 答错且不是手滑: 常规插入例题(上限2), 极限模式强制插入同母型补刀(上限5)
+  // 答错且不是手滑: 仅在动态自适应组(cur.dyn)里自动插入同型题; 固定题单(只刷真题/搜题/套卷)绝不擅自混入其他题
   const ks = !r.ok ? kindState(cur.subj, id) : null;
-  if (!r.ok && (!ks || !ks.slip) && (cur.dyn || S.extreme) && (cur.tags || {})[id] !== '待测' && (cur.extra || 0) < (S.extreme ? 5 : 2)) {
+  if (!r.ok && (!ks || !ks.slip) && cur.dyn && (cur.tags || {})[id] !== '待测' && (cur.extra || 0) < (S.extreme ? 4 : 2)) {
     cur.pendVar = q.t; cur.pendQ = id; cur.extra = (cur.extra || 0) + 1;
     if (S.extreme) cur.killLoop = 1;
   }
@@ -4339,7 +4223,18 @@ function next() {
     const a0 = cur.ans[x];
     if (a0 && !a0.ok && a0.at && cur.mode !== 'paper' && cur.mode !== 'review') { dwellEvidence(cur.subj, x, (Date.now() - a0.at) / 1000); a0.at = 0; }
   });
-  if ((cur.dyn || S.extreme) && cur.pendVar && pe < cur.ids.length - 1) {
+  if (cur.injectId && pe < cur.ids.length - 1) {
+    const iq = chooseNext(cur, DATA[cur.subj]);
+    if (iq) {
+      const add = []; pushQ({ ids: add }, DATA[cur.subj], iq);
+      const ins = add.filter(x => cur.ids.indexOf(x) < 0);
+      if (ins.length) {
+        cur.ids.splice(pe + 1, 0, ...ins);
+        cur.i = pe + 1; cur.qt = 0; save(); viewSession(); return;
+      }
+    }
+  }
+  if (cur.dyn && cur.pendVar && pe < cur.ids.length - 1) {
     const vq = chooseNext(cur, DATA[cur.subj]);
     if (vq) {
       const add = []; pushQ({ ids: add }, DATA[cur.subj], vq);
@@ -4351,7 +4246,7 @@ function next() {
     }
   }
   if (pe < cur.ids.length - 1) { cur.i = pe + 1; cur.qt = 0; save(); viewSession(); return; }
-  if ((cur.dyn || S.extreme) && (cur.ids.length < cur.n || cur.pendVar || cur.injectId)) {
+  if ((cur.dyn && (cur.ids.length < cur.n || cur.pendVar)) || cur.injectId) {
     const q = chooseNext(cur, DATA[cur.subj]);
     if (q) { pushQ(cur, DATA[cur.subj], q); cur.i = pe + 1; cur.qt = 0; save(); viewSession(); return; }
   }
@@ -4379,8 +4274,8 @@ function finish() {
   const sum = {
     subj: cur.subj, mode: cur.mode, title: cur.title, ids: cur.ids, ans: cur.ans,
     est0: cur.est0, est1: est(cur.subj), lv0: cur.lv0, m0: cur.m0 || {}, m1: masterySnap(cur.subj),
-    best: cur.best, boss: cur.boss, pid: cur.pid, exKey: cur.exKey, exSub: cur.exSub,
-    extreme: !!S.extreme, at: Date.now(), dur: (Date.now() - cur.t0) / 1000
+    best: cur.best, boss: cur.boss, pid: cur.pid, tid: cur.tid, sub: cur.sub || '', realOnly: cur.realOnly,
+    at: Date.now(), dur: (Date.now() - cur.t0) / 1000
   };
   const passNeed = cur.exPassN || Math.min(2, cur.ids.length);
   if (sum.exKey && okN >= passNeed) {
@@ -4467,14 +4362,20 @@ function viewSum() {
       });
     }
 
+    // 计算连续刷题下一批（同考点/同母型/同题源的剩余未做题）
+    let nextBatch = [], topicProgTxt = '';
+    if (s.tid) {
+      const onlyR = s.realOnly !== undefined ? !!s.realOnly : (S.realOnly !== false);
+      const tPool = orderTopicQs(d.qs.filter(q => q.t === s.tid && (!onlyR || q.real) && (!s.sub || q.sub === s.sub)));
+      const tDone = tPool.filter(q => S.cards[q.id]).length;
+      nextBatch = tPool.filter(q => !S.cards[q.id]);
+      topicProgTxt = `${s.sub || topicName(s.subj, s.tid).split(' · ')[0]} 进度 ${tDone}/${tPool.length}`;
+    }
+
     html(`<section class="home">
-      <div class="big">${s.mode === 'paper' ? `<span class="num">${ok * pts}</span><span class="of">/ ${n * pts}</span>`
-        : scouting ? `<span class="num">${ok}</span><span class="of">/ ${n}</span>`
-        : `<span class="num">${fmt(s.est1)}</span><span class="of">${Math.abs(delta) >= 0.05 ? (delta > 0 ? '+' : '') + fmt(delta) : ''}</span>`}</div>
-      <div class="cap">${s.mode === 'paper' ? '得分 · 对 ' + ok + '/' + n : '对 ' + ok + '/' + n} · 均时 ${avgSec}s${peekN ? ' · 看拆解 ' + peekN : ''}${skipN ? ' · 未答 ' + skipN : ''}</div>
+      <div class="big"><span class="num">${ok}</span><span class="of">/ ${n}</span></div>
+      <div class="cap">${topicProgTxt ? esc(topicProgTxt) + ' · ' : ''}均时 ${avgSec}s${peekN ? ' · 看拆解 ' + peekN : ''}${skipN ? ' · 未答 ' + skipN : ''}</div>
       <div class="sum-wrap">
-        ${s.exPassed ? `<div class="ex-pass-badge">✓ 已通关「${esc(s.exSub)}」</div>` : ''}
-        ${s.extreme && answered.length ? `<div class="ex-combat-bar">高价值达标 <b>${inLimN}/${answered.length}</b> · 时间净值 <b class="${netSaved >= 0 ? 'ok' : 'hot'}">${netSaved >= 0 ? '+' : ''}${Math.round(netSaved)}s</b></div>` : ''}
         <div class="sum-qstrip">${s.ids.map((id, k) => {
           const a = s.ans[id] || {}, q = d.byId[id];
           const slow = a.ok && q && a.t > secOf(s.subj, q.t) * 1.25;
@@ -4482,35 +4383,29 @@ function viewSum() {
         }).join('')}</div>
         <div class="sum-topics">${tRows}</div>
         ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
-        ${(() => {
-          const g0 = Object.values(byT).find(g => g.gapSubs.length);
-          const tip0 = g0 ? subTip(s.subj, g0.tid, g0.gapSubs[0]) : '';
-          return tip0 ? `<div class="sum-note"><b>${esc(g0.gapSubs[0])}口诀</b>：${esc(tip0)}</div>` : '';
-        })()}
       </div>
-      <button class="go" id="again">${s.mode === 'paper' ? '返回套卷' : s.mode === 'warm3' ? '再来 5 题' : '继续下一组'}</button>
+      <button class="go" id="again">${nextBatch.length ? `下一组（${Math.min(20, nextBatch.length)} 题）` : s.tid ? '返回考点' : (s.from === '#/search' ? '返回搜题' : '返回主页')}</button>
       <div class="mode-pills">
+        ${nextBatch.length && s.tid ? `<a href="#/t/${s.subj}/${s.tid}">返回考点</a>` : ''}
         <a href="#" id="rv">逐题回看</a>
-        ${wrongs.length && followMocks.length ? `<a href="#" id="drillCases" class="hot">调用同型例题加练 (${followMocks.length})</a>` : ''}
-        ${wrongs.length ? `<a href="#" id="redoW">重做错题 (${wrongs.length})</a>` : ''}
-        <a href="#" id="pr">A4 打印本组</a>
+        ${wrongs.length ? `<a href="#" id="redoW" class="hot">重做错题 (${wrongs.length})</a>` : ''}
+        <a href="#" id="pr">打印本组</a>
       </div>
     </section>`);
 
     animateNum($('.home .num'));
     $('#again').onclick = () => {
-      if (s.mode === 'paper') location.replace('#/bank');
-      else if (s.mode === 'warm3') startDyn(s.subj, { mode: 'train', n: 5, title: '热身续练 · 5题' });
-      else startTrain(s.subj);
+      if (nextBatch.length && s.tid) {
+        const ids = [];
+        nextBatch.slice(0, 20).forEach(q => { if (ids.indexOf(q.id) < 0) pushQ({ ids }, d, q); });
+        startSession({ mode: 'list', subj: s.subj, tid: s.tid, sub: s.sub || '', ids: ids, realOnly: s.realOnly ? 1 : 0, title: s.title });
+      } else if (s.tid) location.replace('#/t/' + s.subj + '/' + s.tid);
+      else if (s.from && s.from.startsWith('#/')) location.replace(s.from);
+      else location.replace('#/');
     };
     $('#pr').onclick = ev => { ev.preventDefault(); printAsk(s.subj, s.ids, s.title, false); };
     const rw = $('#redoW');
-    if (rw) rw.onclick = ev => { ev.preventDefault(); startSession({ mode: 'redo', subj: s.subj, ids: wrongs.slice(), title: '重做本组错题' }); };
-    const dc = $('#drillCases');
-    if (dc) dc.onclick = ev => {
-      ev.preventDefault();
-      startSession({ mode: 'list', subj: s.subj, ids: followMocks, title: '本组错题 · 同源例题强化' });
-    };
+    if (rw) rw.onclick = ev => { ev.preventDefault(); startSession({ mode: 'redo', subj: s.subj, tid: s.tid, ids: wrongs.slice(), realOnly: s.realOnly ? 1 : 0, title: '重做本组错题' }); };
     const review = k => {
       startSession({ mode: 'review', subj: s.subj, ids: s.ids, title: '回看 · ' + s.title, done: true });
       S.cur.ans = s.ans; S.cur.i = k; S.cur.boss = s.boss; save(); viewSession();
@@ -4521,217 +4416,355 @@ function viewSum() {
 }
 
 /* ───────────── 题库与出题规律雷达 (#/bank) ───────────── */
-function viewBank() {
+function cleanPreview(q) {
+  return plainText(q.stem || '')
+    .replace(/\$\$?/g, '')
+    .replace(/\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2')
+    .replace(/\\d?frac\s*([0-9a-zA-Z])\s*([0-9a-zA-Z])/g, '$1/$2')
+    .replace(/\^?\s*\\circ\b/g, '°')
+    .replace(/\\ge\b/g, '≥').replace(/\\le\b/g, '≤').replace(/\\neq?\b/g, '≠')
+    .replace(/\\times\b/g, '×').replace(/\\cdot\b/g, '·').replace(/\\pi\b/g, 'π')
+    .replace(/\\sqrt\b/g, '√').replace(/\\pm\b/g, '±').replace(/\\approx\b/g, '≈')
+    .replace(/\\(?:triangle|parallel|angle|left|right|text|mathbf|mathrm|rm|quad|qquad|,|;|:|!)\b/g, ' ')
+    .replace(/\\[a-zA-Z]+/g, '')
+    .replace(/[{}^_\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function normSearchKw(raw) {
+  return String(raw || '').trim().toLowerCase()
+    .replace(/(?:^|\s)(\d{2})年/g, (m, yy) => ' 20' + yy + ' ')
+    .replace(/(\d{4})[-_/第](\d{1,2})题?/g, '$1 $2')
+    .replace(/第(\d{1,2})题/g, ' $1 ')
+    .split(/\s+/).filter(Boolean);
+}
+
+/* ───────────── 套卷列表 (#/papers · 极简速查答案入口，无多余按钮) ───────────── */
+function viewPapers() {
   const subj = S.subj;
-  const ts = topicsOf(subj);
-  const tab = ['radar', 'topics', 'papers', 'search'].indexOf(S.bankTab) >= 0 ? S.bankTab : 'radar';
+  html(`<section class="slim bank-h">${subjSwitch('papers')}</section>
+  <div id="papersBody"><p class="dim sm">加载套卷…</p></div>
+  <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
-  html(`<section class="slim bank-h">${subjSwitch('bank')}
-    <div class="seg sm2">${[['radar', '出题规律'], ['topics', '考点母题'], ['papers', '真题套卷'], ['search', '搜题']].map(x =>
-      `<button class="${tab === x[0] ? 'on' : ''}" data-tab="${x[0]}">${x[1]}</button>`).join('')}</div>
-  </section>
-  <div id="bankBody"><p class="dim sm">正在统计历年真题命题规律…</p></div>`, { async: true });
-
-  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-    S.bankTab = b.dataset.tab;
-    curScrollKey = routeScrollKey(location.hash);
-    delete SCROLL_POS[curScrollKey];
-    pendingScrollY = null;
-    save(); viewBank();
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const box = $('#papersBody');
+    if (!box) return;
+    const ps = d.allPapers || d.papers || [];
+    const gReal = ps.filter(p => !/模拟|经济类/.test(p.name));
+    const gEcon = ps.filter(p => /经济类/.test(p.name));
+    const gMock = ps.filter(p => /模拟/.test(p.name));
+    const renderPGrp = (title, list) => !list.length ? '' : `<div class="grp-h"><span>${title}</span><span>${list.length} 套</span></div>
+      <section class="papers pk-index">${list.map(p => {
+        const cnt = p.n || (p.ids ? p.ids.length : 0);
+        const doneInP = (p.ids || []).filter(id => S.cards[id]).length;
+        const meta = doneInP ? `已做 ${doneInP}/${cnt}` : `${cnt} 题`;
+        return `<a class="paper-row" href="#/paper/${subj}/${p.id}">
+          <b>${esc(p.name)}</b>
+          <span class="paper-meta mono">${meta}</span>
+          <i class="paper-chev">›</i>
+        </a>`;
+      }).join('')}</section>`;
+    box.innerHTML = renderPGrp(subj === 'math' ? '历年真题' : '管理类联考真题', gReal)
+      + renderPGrp('经济类联考真题', gEcon)
+      + renderPGrp('全真模拟', gMock);
+    commitScroll(true);
   });
+}
 
-  loadData(subj).then(function (d) {
+/* ───────────── 套卷快速查答案与解析 (#/paper/:subj/:pid) ───────────── */
+function viewPaperLookup(subj, pid) {
+  if (!SUBJ[subj] || OFFLINE_MODS[subj]) { location.replace('#/papers'); return; }
+  html(`<div class="tp-head-bar"><a class="back" href="#/papers" id="pkBack">← 套卷</a></div>
+  <p class="dim sm">加载套卷…</p>`, { async: true });
+
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const ps = d.allPapers || d.papers || [];
+    const p = ps.find(x => x.id === pid);
+    if (!p) { location.replace('#/papers'); return; }
+    const qs = p.ids.map(id => d.byId[id]).filter(Boolean);
+    const r = S.papers[p.id];
+    const markedSet = new Set(qs.filter(q => S.fav[q.id] || (S.cards[q.id] && isWrongC(S.cards[q.id]))).map(q => q.id));
+
+    const renderQBody = (q) => {
+      const os = q.kind === 'cond' ? COND_OPTS : (q.opts || []);
+      const shared = (q.grp && q.ask && q.stem && q.stem.length > q.ask.length)
+        ? q.stem.slice(0, q.stem.length - q.ask.length).replace(/(<br>)+$/, '') : '';
+      const stemHtml = shared
+        ? `<div class="pk-shared">${shared}</div><div class="stem ask">${q.ask}</div>`
+        : `<div class="stem">${q.stem}</div>`;
+      const condHtml = q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : '';
+      const optsHtml = os.length ? `<div class="pk-opts">${os.map((o, k) => {
+        const L = LET[k];
+        const isAns = q.ans === L;
+        return `<div class="pk-opt${isAns ? ' is-ans' : ''}"><b>${L}</b><span>${o}</span></div>`;
+      }).join('')}</div>` : '';
+      const solHtml = formatSol(subj, q, null);
+      const favOn = !!S.fav[q.id];
+      return `${stemHtml}
+        ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
+        ${condHtml}
+        ${optsHtml}
+        ${renderLogicNotesHtml(subj, q.id)}
+        <div class="sol">${solHtml}</div>
+        <div class="pk-qfoot">
+          <a href="#" data-pkfav="${q.id}" class="${favOn ? 'hot' : ''}">${favOn ? '★ 已收藏' : '☆ 收藏'}</a>
+          <a href="#" data-pkone="${q.id}">单题重刷 →</a>
+        </div>`;
+    };
+
+    html(`<div class="tp-head-bar">
+      <a class="back" href="#/papers" id="pkBack">← 套卷</a>
+      <span class="acts">
+        <a href="#" id="pkPrint">打印</a>
+      </span>
+    </div>
+    <section class="hero slim pk-hero">
+      <h1>${esc(p.name)}</h1>
+      <div class="kv">
+        <span>共 ${qs.length} 题</span>
+      </div>
+    </section>
+    <section class="pk-grid" id="pkGrid" aria-label="速查答案卡">
+      ${qs.map((q, idx) => {
+        const no = qNoOf(q, idx + 1);
+        const c = S.cards[q.id];
+        const stCls = c ? (c.p === q.ans ? ' is-ok' : c.kind === 'slip' ? ' is-slip' : ' is-bad') : '';
+        const favCls = S.fav[q.id] ? ' is-fav' : '';
+        return `<button type="button" class="pk-cell${stCls}${favCls}" data-jump="${idx}"><span class="pk-no mono">${no}</span><b class="pk-let">${esc(q.ans || '-')}</b></button>`;
+      }).join('')}
+    </section>
+    <div class="pk-bar">
+      <div class="lv-flt" id="pkFlt">
+        <button type="button" class="on" data-pkf="all">全部<em>${qs.length}</em></button>
+        ${markedSet.size ? `<button type="button" data-pkf="marked">错题/收藏<em>${markedSet.size}</em></button>` : ''}
+      </div>
+      <button type="button" class="pk-tog-all" id="pkTogAll">全部展开</button>
+    </div>
+    <section class="pk-list" id="pkList">
+      ${qs.map((q, idx) => {
+        const no = qNoOf(q, idx + 1);
+        const c = S.cards[q.id];
+        const prev = cleanPreview(q).slice(0, 64);
+        const isMarked = markedSet.has(q.id) ? '1' : '0';
+        return `<details class="pk-q" id="pkq-${idx}" data-idx="${idx}" data-marked="${isMarked}">
+          <summary class="pk-sum">
+            <div class="pk-sum-top">
+              <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
+              <span class="pk-qno mono">第 ${no} 题</span>
+              <b class="pk-ans">${esc(q.ans || '-')}</b>
+              <em class="pk-sub">${esc(q.sub || topicName(subj, q.t).split(' · ')[0])}</em>
+              ${lvBadge(q)}
+            </div>
+            <div class="pk-sum-prev">${esc(prev)}</div>
+          </summary>
+          <div class="pk-body"></div>
+        </details>`;
+      }).join('')}
+    </section>
+    <p class="ai-note">AI 生成，请谨慎核对</p>`);
+
+    const hydrateDetails = (det) => {
+      if (!det || det.dataset.loaded) return;
+      const idx = +det.dataset.idx;
+      const q = qs[idx];
+      const body = det.querySelector('.pk-body');
+      if (!q || !body) return;
+      body.innerHTML = renderQBody(q);
+      det.dataset.loaded = '1';
+      typeset(body);
+      const fb = body.querySelector('[data-pkfav]');
+      if (fb) fb.onclick = ev => {
+        ev.preventDefault();
+        toggleFav(q.id, subj);
+        const on = !!S.fav[q.id];
+        fb.textContent = on ? '★ 已收藏' : '☆ 收藏';
+        fb.classList.toggle('hot', on);
+        const cell = app.querySelector(`[data-jump="${idx}"]`);
+        if (cell) cell.classList.toggle('is-fav', on);
+      };
+      const ob = body.querySelector('[data-pkone]');
+      if (ob) ob.onclick = ev => {
+        ev.preventDefault();
+        const ids = [];
+        pushQ({ ids }, d, q);
+        startSession({ mode: 'one', subj: subj, ids: ids, realOnly: 1, title: q.src });
+      };
+    };
+
+    const allDets = Array.from(app.querySelectorAll('.pk-q'));
+    allDets.forEach(det => {
+      det.addEventListener('toggle', () => { if (det.open) hydrateDetails(det); });
+    });
+
+    app.querySelectorAll('[data-jump]').forEach(btn => btn.onclick = () => {
+      const idx = +btn.dataset.jump;
+      const det = $('#pkq-' + idx);
+      if (!det) return;
+      if (det.hidden) {
+        allDets.forEach(x => { x.hidden = false; });
+        app.querySelectorAll('[data-pkf]').forEach(b => b.classList.toggle('on', b.dataset.pkf === 'all'));
+      }
+      det.open = true;
+      hydrateDetails(det);
+      det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    app.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => {
+      const mode = b.dataset.pkf;
+      app.querySelectorAll('[data-pkf]').forEach(x => x.classList.toggle('on', x === b));
+      allDets.forEach(det => { det.hidden = (mode === 'marked' && det.dataset.marked !== '1'); });
+    });
+
+    let allOpen = false;
+    const togBtn = $('#pkTogAll');
+    if (togBtn) togBtn.onclick = () => {
+      allOpen = !allOpen;
+      allDets.forEach(det => {
+        if (det.hidden) return;
+        det.open = allOpen;
+        if (allOpen) hydrateDetails(det);
+      });
+      togBtn.textContent = allOpen ? '全部收起' : '全部展开';
+    };
+
+    $('#pkBack').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
+    $('#pkPrint').onclick = ev => { ev.preventDefault(); printAsk(subj, p.ids, p.name, false); };
+    commitScroll(true);
+  });
+}
+
+/* ───────────── 全文搜题 (#/search · 极简直搜 + 题源切换) ───────────── */
+function viewSearch() {
+  const subj = S.subj;
+
+  html(`<section class="slim bank-h">${subjSwitch('search')}</section>
+  <div id="bankBody"><p class="dim sm">加载题库…</p></div>
+  <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
+
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
     const box = $('#bankBody');
     if (!box) return;
 
-    if (tab === 'radar') {
-      // 1. 按提分性价比 ROI 与考频排名的三大战略梯队
-      const ranked = ts.slice().sort((a, b) => b.w - a.w);
-      const roiTop = shortestPath(subj);
-      // 2. 统计全科真题答案分布(以及数学条件充分性 A-E 真实规律)
-      const totalAns = { A: 0, B: 0, C: 0, D: 0, E: 0 }, condAns = { A: 0, B: 0, C: 0, D: 0, E: 0 };
-      let totalReal = 0, totalCond = 0, totalMock = 0;
-      d.qs.forEach(function (q) {
-        if (q.skip) return;
-        if (q.real) {
-          totalReal++;
-          if (q.ans && totalAns[q.ans] !== undefined) totalAns[q.ans]++;
-          if (q.kind === 'cond') { totalCond++; if (q.ans && condAns[q.ans] !== undefined) condAns[q.ans]++; }
-        } else totalMock++;
-      });
-      // 3. 统计全科高频二级母型 Top 8
-      const topSubs = Object.values(d.subLaws).sort((a, b) => b.realN - a.realN).slice(0, 8);
-      const distSrc = subj === 'math' && totalCond ? condAns : totalAns;
-      const distDenom = Math.max(1, subj === 'math' && totalCond ? totalCond : totalReal);
-      const optLetters = subj === 'gk' ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
+    const bs = S.bankState = S.bankState || {};
+    const curB = bs[subj] = Object.assign({ src: 'all', q: '' }, bs[subj] || {});
 
-      box.innerHTML = `<div class="radar-grid">
-        <div class="radar-card">
-          <div class="radar-h"><b>优先提分处方</b><span>按分值 × 提分空间</span></div>
-          ${roiTop.map((t, idx) => {
-            const L = d.laws[t.id] || { realN: 0, mockN: 0 };
-            const topSub = Object.values(L.subs || {}).sort((a, b) => b.realN - a.realN)[0];
-            const tip = subTip(subj, t.id, topSub && topSub.name);
-            return `<div class="tier-row">
-              <span class="tier-badge t1">TOP ${idx + 1}</span>
-              <div class="tier-main">
-                <div class="tm-top"><span class="tm-name">${esc(t.name)}</span><span class="mono hot">可提 +${fmt(leak(subj, t))} 分</span></div>
-                <div class="tm-sub">年均考 ${t.w} 题 · 掌握 ${Math.round(mastery(subj, t.id) * 100)}% · 头号母型：${esc(topSub ? topSub.name : '核心真题')}（真题 ${L.realN} + 例题 ${L.mockN}）</div>
-                ${tip ? `<div class="tm-sub" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
-              </div>
-              <a href="#/t/${subj}/${t.id}" class="tier-go">攻克</a>
-            </div>`;
-          }).join('')}
-        </div>
-
-        ${renderYieldCard(subj, { hideEmpty: true })}
-
-        <div class="radar-card">
-          <div class="radar-h"><b>历年真题高频二级母型 TOP 8</b><span>真题 ${totalReal} 道 · 配套例题 ${totalMock} 道</span></div>
-          ${topSubs.map((s, idx) => {
-            const tip = subTip(subj, s.tid, s.name);
-            return `<div class="tier-row">
-            <span class="tier-badge ${idx < 3 ? 't1' : 't2'}">#${idx + 1}</span>
-            <div class="tier-main">
-              <div class="tm-top"><span class="tm-name">${esc(s.name)}</span><span class="mono dim">真题考过 ${s.realN} 次</span></div>
-              <div class="tm-sub">${esc(topicName(subj, s.tid).split(' · ')[0])} · 配套例题 ${s.mockN} 道${s.years.length ? ' · 近考 ' + s.years.slice(0, 3).join('/') + '年' : ''}</div>
-              ${tip ? `<div class="tm-sub" style="color:var(--soft)">要点：${esc(tip)}</div>` : ''}
-            </div>
-            <a href="#" class="tier-go" data-subdrill="${s.tid}|${esc(s.name)}">刷此型</a>
-          </div>`;
-          }).join('')}
-        </div>
-
-        <div class="radar-card">
-          <div class="radar-h"><b>${subj === 'math' ? '条件充分性判断 (A–E) 真实分布规律' : '历年真题正确选项分布规律'}</b><span>样本：${distDenom} 道真题</span></div>
-          <div class="opt-bars" style="grid-template-columns:repeat(${optLetters.length},1fr)">
-            ${optLetters.map(L => {
-              const cnt = distSrc[L] || 0, pct = Math.round(cnt / distDenom * 100);
-              const desc = subj === 'math' ? { A: '(1)充分', B: '(2)充分', C: '联合充分', D: '都充分', E: '都不充分' }[L] : '选项 ' + L;
-              return `<div class="opt-col"><b>${L}</b><span>${pct}%</span><small>${desc}</small></div>`;
-            }).join('')}
-          </div>
-          ${subj === 'math' ? `<div class="tm-sub" style="margin-top:8px;color:var(--soft)">
-            条充题 C（联合充分）+ D（各自充分）共占 ${Math.round(((condAns.C || 0) + (condAns.D || 0)) / distDenom * 100)}%；对称优先验 D，参数互补优先验 C。
-          </div>` : ''}
-        </div>
-
-        <div class="radar-card">
-          <div class="radar-h"><b>各考点考频权重与近年风向</b><span>按每套真卷题量排序</span></div>
-          ${ranked.map((t, i) => {
-            const L = d.laws[t.id] || { recentN: 0, earlyN: 0, realN: 0, mockN: 0 };
-            const trend = L.recentN / 4 > (L.earlyN / 6) * 1.18 ? '↑ 近年升温' : L.recentN / 4 < (L.earlyN / 6) * 0.8 ? '↓ 考频回落' : '★ 稳定必考';
-            return `<div class="tier-row">
-              <span class="tier-badge ${i < 5 ? 't1' : ''}">${i < 5 ? '必拿粮仓' : i < 10 ? '提分腰部' : '保底防线'}</span>
-              <div class="tier-main">
-                <div class="tm-top"><span class="tm-name">${esc(t.name)}</span><span class="mono">${t.w} 题/卷 · ${esc(trend)}</span></div>
-                <div class="tm-sub">真题 ${L.realN} 道 · 模拟例题 ${L.mockN} 道 · 当前掌握 ${Math.round(mastery(subj, t.id) * 100)}%</div>
-              </div>
-              <a href="#/t/${subj}/${t.id}" class="tier-go">详情</a>
-            </div>`;
-          }).join('')}
-        </div>
-      </div>`;
-
-      box.querySelectorAll('[data-subdrill]').forEach(a => a.onclick = function (ev) {
-        ev.preventDefault();
-        const parts = a.dataset.subdrill.split('|');
-        startDyn(subj, { mode: 'topic', tid: parts[0], sub: parts[1], title: parts[1] });
-      });
-      bindYieldCard(box, subj);
-      commitScroll(true);
-      return;
-    }
-
-    if (tab === 'topics') {
-      box.innerHTML = `<section class="ledger">${ts.slice().sort((a, b) => topicROI(subj, b) - topicROI(subj, a)).map(t => {
-        const st = stage(subj, t.id), sr = slowRate(subj, t.id);
-        return `<a class="lr${st.k === 1 ? ' weak' : ''}" href="#/t/${subj}/${t.id}">
-          <span class="nm">${esc(t.name)}${sr > 0.3 ? '<small class="slow-tag">慢</small>' : `<small>${t.w}题/卷</small>`}</span>
-          <span>${bar(mastery(subj, t.id), st.k)}</span>
-          <span class="mono lk">-${fmt(leak(subj, t))}分</span>
-        </a>`;
-      }).join('')}</section>`;
-      commitScroll(true);
-      return;
-    }
-
-    if (tab === 'papers') {
-      box.innerHTML = `<section class="papers">${META[subj].papers.map(p => {
-        const r = S.papers[p.id];
-        return `<div class="paper"><b>${esc(p.name)}</b><span class="mono dim">${r ? '最高 ' + r.best + '/' + p.n * SUBJ[subj].pts : p.n + ' 题 · ' + p.min + ' 分钟'}</span>
-          <span class="acts"><a href="#" data-start="${p.id}">限时做</a><a href="#" data-print="${p.id}">打印</a></span></div>`;
-      }).join('')}</section>`;
-      box.querySelectorAll('[data-start]').forEach(b => b.onclick = ev => { ev.preventDefault(); startPaper(subj, b.dataset.start); });
-      box.querySelectorAll('[data-print]').forEach(b => b.onclick = function (ev) {
-        ev.preventDefault();
-        const p = d.papers.find(x => x.id === b.dataset.print);
-        printAsk(subj, p.ids, p.name, false);
-      });
-      commitScroll(true);
-      return;
-    }
-
-    // tab === 'search'
-    box.innerHTML = `<input id="bkQ" class="dlg-in bk-sin" type="search" placeholder="搜${SUBJ[subj].name}母题类型、题干、年份…" value="${esc(S.bankQ || '')}">
-      <div class="seg bk-seg" id="bkFlt"></div>
-      <div class="lv-flt" id="bkLvFlt"></div>
+    box.innerHTML = `<div class="bk-sbox">
+        <input id="bkQ" class="dlg-in bk-sin" type="text" inputmode="search" enterkeyhint="search" placeholder="搜题干、解析、考点、年份题号（如 2025 54 / 十字交叉）" value="${esc(curB.q || '')}">
+        <button type="button" class="bk-clr" id="bkClr" aria-label="清空" ${curB.q ? '' : 'hidden'}>×</button>
+      </div>
+      <div class="bk-row1">
+        <div class="seg bk-src" id="bkSrc"></div>
+      </div>
       <div class="bk-sbar" id="bkSbar"></div>
-      <section class="papers"><ul class="qlist in-card" id="bkRes"></ul></section>`;
-    const inp = $('#bkQ'), fltBox = $('#bkFlt'), lvBox = $('#bkLvFlt'), barBox = $('#bkSbar'), resBox = $('#bkRes');
-    let flt = ['all', 'real', 'mock', 'undone', 'wrong'].indexOf(S.bankFlt) >= 0 ? S.bankFlt : 'all';
-    let lvFlt = [0, 1, 2, 3, 4].indexOf(+S.bankLv) >= 0 ? (+S.bankLv || 0) : 0;
-    const drawSearch = function () {
-      const kw = (inp.value || '').trim().toLowerCase();
-      S.bankQ = inp.value; S.bankFlt = flt; S.bankLv = lvFlt;
-      const kws = kw.split(/\s+/).filter(Boolean);
-      const baseHits = d.qs.filter(function (q) {
-        if (q.skip) return false;
-        if (flt === 'real' && !q.real) return false;
-        if (flt === 'mock' && q.real) return false;
-        if (flt === 'wrong' && !(S.cards[q.id] && isWrongC(S.cards[q.id]))) return false;
-        if (flt === 'undone' && S.cards[q.id]) return false;
+      <section class="papers"><ul class="qlist bk-qlist in-card" id="bkRes"></ul></section>
+      <div class="bk-more-wrap" id="bkMoreWrap"></div>`;
+
+    const inp = $('#bkQ'), clrBtn = $('#bkClr'), srcBox = $('#bkSrc');
+    const barBox = $('#bkSbar'), resBox = $('#bkRes'), moreWrap = $('#bkMoreWrap');
+
+    if (!d._searchIdx) {
+      d._searchIdx = {};
+      d.qs.forEach(q => {
+        d._searchIdx[q.id] = (
+          (q.src || '') + ' ' + (q.y || '') + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' +
+          (q.tag || '') + ' ' + plainText(q.stem) + ' ' + plainText(q.c1) + ' ' + plainText(q.c2) + ' ' +
+          plainText((q.opts || []).join(' ')) + ' ' + plainText(q.sol)
+        ).toLowerCase();
+      });
+    }
+
+    let pageLimit = 60, debTimer = null;
+    const drawSearch = function (resetLimit) {
+      if (resetLimit) pageLimit = 60;
+      curB.q = inp.value;
+      if (clrBtn) clrBtn.hidden = !curB.q;
+      save();
+      const kws = normSearchKw(curB.q);
+
+      const hits = d.qs.filter(function (q) {
+        if (curB.src === 'real' && !q.real) return false;
+        if (curB.src === 'mock' && q.real) return false;
         if (!kws.length) return true;
-        const txt = (q.src + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' + (q.tag || '') + ' ' + q.stem + ' ' + (q.c1 || '') + ' ' + (q.c2 || '') + ' ' + (q.opts || []).join(' ')).replace(/<[^>]+>/g, ' ').toLowerCase();
+        const txt = d._searchIdx[q.id] || '';
         return kws.every(k => txt.indexOf(k) >= 0);
       });
-      const lvCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
-      baseHits.forEach(q => { const n = lvMeta(q.lv).n; lvCounts[n] = (lvCounts[n] || 0) + 1; });
-      const hits = lvFlt ? baseHits.filter(q => lvMeta(q.lv).n === lvFlt) : baseHits;
-      const flts = [['all', '全部'], ['real', '真题母题'], ['mock', '模拟例题'], ['undone', '未做'], ['wrong', '错题']];
-      fltBox.innerHTML = flts.map(x => `<button class="${flt === x[0] ? 'on' : ''}" data-bf="${x[0]}">${x[1]}</button>`).join('');
-      fltBox.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { flt = b.dataset.bf; drawSearch(); });
-      if (lvBox) {
-        lvBox.innerHTML = [[0, '全部难度', baseHits.length], [1, '基础', lvCounts[1]], [2, '中档', lvCounts[2]], [3, '进阶', lvCounts[3]], [4, '压轴', lvCounts[4]]]
-          .map(x => `<button type="button" class="${lvFlt === x[0] ? 'on' : ''}" data-blv="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
-        lvBox.querySelectorAll('[data-blv]').forEach(b => b.onclick = () => { lvFlt = +b.dataset.blv; drawSearch(); });
-      }
-      barBox.innerHTML = `<span>共 ${hits.length} 题${hits.length > 60 ? ' · 显示前 60' : ''}</span>
-        ${hits.length ? `<span class="acts"><a href="#" id="bkGoHit" class="hot">连刷前 ${Math.min(15, hits.length)} 题</a><a href="#" id="bkPrHit">打印</a></span>` : ''}`;
+
+      hits.sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
+      const undoneHits = hits.filter(q => !S.cards[q.id]);
+
+      srcBox.innerHTML = [['all', '全部'], ['real', '仅真题'], ['mock', '仅模拟']]
+        .map(x => `<button type="button" class="${curB.src === x[0] ? 'on' : ''}" data-bsrc="${x[0]}">${x[1]}</button>`).join('');
+      syncSegThumbs(srcBox.parentNode);
+      srcBox.querySelectorAll('[data-bsrc]').forEach(b => b.onclick = () => { curB.src = b.dataset.bsrc; drawSearch(true); });
+
+      const isStrictReal = curB.src === 'real';
+      const batchPool = undoneHits.length ? undoneHits : hits;
+      const batchN = Math.min(20, batchPool.length);
+      barBox.innerHTML = `<span>共 ${hits.length} 题${undoneHits.length < hits.length ? ` · 未做 ${undoneHits.length}` : ''}</span>
+        ${hits.length ? `<span class="acts">
+          <a href="#" id="bkGoHit" class="hot">${undoneHits.length ? '开始做题' : '重做'} (${batchN})</a>
+          <a href="#" id="bkPrHit">打印</a>
+        </span>` : ''}`;
+
+      const launchFromPool = (pool, startIdx, title) => {
+        const ids = [];
+        const end = Math.min(pool.length, startIdx + 25);
+        for (let i = startIdx; i < end; i++) {
+          if (ids.indexOf(pool[i].id) < 0) pushQ({ ids }, d, pool[i]);
+        }
+        startSession({ mode: 'list', subj: subj, ids: ids, realOnly: isStrictReal ? 1 : 0, title: title });
+      };
+
       const goBtn = $('#bkGoHit'), prBtn = $('#bkPrHit');
-      if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); startSession({ mode: 'list', subj: subj, ids: hits.slice(0, 15).map(q => q.id), title: (kw || (lvFlt ? lvMeta(lvFlt).label : '筛选')) + ' · 专练' }); };
-      if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + (kw || '精选题组'), false); };
-      const slice = hits.slice(0, 60);
-      resBox.innerHTML = slice.length ? slice.map(function (q) {
+      const scopeTag = [curB.src === 'real' ? '仅真题' : curB.src === 'mock' ? '模拟' : '', curB.q.trim()].filter(Boolean).join(' · ') || '搜题';
+      if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); launchFromPool(batchPool, 0, scopeTag); };
+      if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + scopeTag, false); };
+
+      const slice = hits.slice(0, pageLimit);
+      resBox.innerHTML = slice.length ? slice.map(function (q, idx) {
         const c = S.cards[q.id];
-        const stemTxt = plainText(q.stem).slice(0, 38);
-        return `<li><a href="#" data-qgo="${q.id}"><i class="dot ${c ? (c.p === q.ans ? 'y' : 'n') : ''}"></i><span>${esc(q.src)} · ${esc(stemTxt)}</span><em>${esc(q.sub || '')}</em>${lvBadge(q)}</a></li>`;
+        const prev = cleanPreview(q).slice(0, 56);
+        return `<li><a href="#" class="bk-item" data-qidx="${idx}">
+          <div class="bk-itop">
+            <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
+            <span class="bk-src-t">${esc(q.src)}</span>
+            <em>${esc(q.sub || '')}</em>
+            ${lvBadge(q)}
+          </div>
+          <div class="bk-iprev">${esc(prev)}</div>
+        </a></li>`;
       }).join('') : '<li class="row-i off"><span>没有符合条件的题目</span></li>';
-      resBox.querySelectorAll('[data-qgo]').forEach(el => el.onclick = function (ev) {
+
+      resBox.querySelectorAll('[data-qidx]').forEach(el => el.onclick = function (ev) {
         ev.preventDefault();
-        const allIds = slice.map(q => q.id), idx = allIds.indexOf(el.dataset.qgo);
-        startSession({ mode: 'list', subj: subj, ids: allIds.slice(Math.max(0, idx), Math.max(0, idx) + 20), title: kw ? '搜题 · ' + kw : '题库练习' });
+        launchFromPool(hits, +el.dataset.qidx, scopeTag);
       });
+
+      const rem = hits.length - slice.length;
+      moreWrap.innerHTML = rem > 0
+        ? `<button type="button" class="ghost bk-more" id="bkMore">加载更多（剩余 ${rem} 题）</button>`
+        : '';
+      const mb = $('#bkMore');
+      if (mb) mb.onclick = () => { pageLimit += 60; drawSearch(false); };
     };
-    inp.oninput = drawSearch;
-    drawSearch();
+
+    inp.oninput = () => { clearTimeout(debTimer); debTimer = setTimeout(() => drawSearch(true), 120); };
+    if (clrBtn) clrBtn.onclick = () => { inp.value = ''; drawSearch(true); inp.focus(); };
+
+    drawSearch(true);
     commitScroll(true);
   });
 }
 
 function startPaper(subj, pid) {
-  loadData(subj).then(function (d) {
-    const p = d.papers.find(x => x.id === pid);
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const ps = d.allPapers || d.papers || [];
+    const p = ps.find(x => x.id === pid);
+    if (!p) { toast('未找到该套卷'); return; }
     startSession({ mode: 'paper', subj: subj, ids: p.ids, pid: pid, title: p.name, dl: Date.now() + p.min * 60000 });
   });
 }
@@ -4794,17 +4827,20 @@ function viewMe() {
 
   const row = (id, label, val, cls) => `<a href="#" class="row-i${cls ? ' ' + cls : ''}" id="${id}"><span>${label}</span><span class="v">${val || ''}</span></a>`;
 
+  const subjCards = Object.keys(S.cards).filter(id => S.cards[id].s === subj);
+  const accHit = subjCards.filter(id => { const c = S.cards[id]; return c && (c.st > 0 || c.w === 0); }).length;
+  const accPct = subjCards.length ? Math.round(accHit / subjCards.length * 100) + '%' : '—';
+
   const needBk = done >= 10 && (!S.lastBackup || (now - S.lastBackup > 7 * DAY));
   const bkVal = S.lastBackup ? (needBk ? '建议备份 · ' + ago(S.lastBackup) : ago(S.lastBackup)) : (done >= 10 ? '建议首次备份' : '从未');
   html(`<section class="slim">${subjSwitch('me')}</section>
   <section class="stats-grid">
-    <div><b>${fmt(est(subj))}</b><span>预估分（目标 ${S.target[subj]}）</span></div>
-    <div><b>${done}</b><span>本科学过题数</span></div>
-    <div><b class="${wrong.length ? 'hot' : ''}">${wrong.length}</b><span>真漏洞（错题本）</span></div>
-    <div><b>${slips.length}</b><span>手滑失误（3天复查）</span></div>
+    <div><b id="meRealProg">—</b><span>真题进度</span></div>
+    <div><b>${done}</b><span>累计刷题</span></div>
+    <div><b>${accPct}</b><span>掌握率</span></div>
+    <div><b class="${wrong.length ? 'hot' : ''}">${wrong.length}</b><span>待攻克错题</span></div>
   </section>
   ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
-  ${renderYieldCard(subj)}
 
   <section class="days-card">
     <div class="days-head"><span>近 14 天刷题节奏</span><span class="mono">累计 ${sum14} 题 · 今日 ${S.days[dayKey()] || 0} 题</span></div>
@@ -4812,41 +4848,36 @@ function viewMe() {
   </section>
 
   <div class="grp-h">
-    <span>错题与收藏管理</span>
-    ${activeList.length ? `<span><a href="#" id="actDrill" class="hot">连做 ${Math.min(gN(), activeList.length)} 题</a> · <a href="#" id="actPrint">打印</a></span>` : ''}
+    <span>错题与收藏</span>
+    ${activeList.length ? `<span><a href="#" id="actDrill" class="hot">重做 ${Math.min(20, activeList.length)} 题</a> · <a href="#" id="actPrint">打印</a></span>` : ''}
   </div>
   <div class="seg bk-seg">
-    <button class="${wTab === 'gap' ? 'on' : ''}" data-mt="gap">真漏洞 (${wrong.length})</button>
-    <button class="${wTab === 'slow' ? 'on' : ''}" data-mt="slow">超时提速 (${slows.length})</button>
-    <button class="${wTab === 'slip' ? 'on' : ''}" data-mt="slip">手滑失误 (${slips.length})</button>
+    <button class="${wTab === 'gap' ? 'on' : ''}" data-mt="gap">错题 (${wrong.length})</button>
+    <button class="${wTab === 'slow' ? 'on' : ''}" data-mt="slow">超时 (${slows.length})</button>
+    <button class="${wTab === 'slip' ? 'on' : ''}" data-mt="slip">手滑 (${slips.length})</button>
     <button class="${wTab === 'fav' ? 'on' : ''}" data-mt="fav">收藏 (${fav.length})</button>
   </div>
   <div class="grp" id="meQBox"><div class="row-i off"><span>加载题目详情…</span></div></div>
 
-  <div class="grp-h"><span>显示与备考偏好</span></div>
+  <div class="grp-h"><span>阅读显示</span></div>
   <div class="grp">
     ${row('styleRow', '界面风格', styleName(), 'chev')}
     ${row('fontRow', '题面字体', prefLabel(FONTS, curPref('next.font', FONTS, 'sans')), 'chev')}
     ${row('sizeRow', '阅读字号', prefLabel(SIZES, curPref('next.size', SIZES, 'md')), 'chev')}
-    ${row('sprint', '高价值模式', S.extreme ? '开启（高频 L1–L3）' : '关闭（全难度）', 'chev')}
-    <label class="row-i"><span>数学目标分</span><span class="v"><input type="number" inputmode="numeric" id="tm" min="20" max="75" value="${S.target.math}"> / 75</span></label>
-    <label class="row-i"><span>逻辑目标分</span><span class="v"><input type="number" inputmode="numeric" id="tl" min="20" max="60" value="${S.target.logic}"> / 60</span></label>
-    ${OFFLINE_MODS.gk ? '' : `<label class="row-i"><span>公考目标分</span><span class="v"><input type="number" inputmode="numeric" id="tg" min="30" max="135" value="${S.target.gk}"> / 135</span></label>`}
   </div>
 
-  <div class="grp-h"><span>备份与定期清理（兼容 Ultimate 备份文件）</span></div>
+  <div class="grp-h"><span>备份与清理</span></div>
   <div class="grp">
     ${row('ex', '导出备份 (.json)', bkVal, needBk ? 'chev hot' : 'chev')}
     ${row('im', '从备份文件恢复', '', 'chev')}
     ${row('cleanBk', '清理旧快照与冗余缓存', '约 ' + storageKB() + ' KB', 'chev')}
   </div>
-  <div class="grp-h"><span>本机自动快照（自动清理 14 天前旧档，最多留 7 份）</span></div>
+  <div class="grp-h"><span>本机自动快照</span></div>
   <div class="grp" id="snaps"><div class="row-i off"><span>读取中…</span></div></div>
   <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>
   <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
   app.querySelectorAll('a.row-i').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
-  bindYieldCard(app, subj);
   app.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
     S.meTab = b.dataset.mt;
     curScrollKey = routeScrollKey(location.hash);
@@ -4855,41 +4886,23 @@ function viewMe() {
     save(); viewMe();
   });
 
-  const num = (el, f) => { el.onchange = () => { const v = Math.round(+el.value); if (v > 0) { f(v); save(); toast('已保存目标分'); } }; };
-  num($('#tm'), v => { S.target.math = Math.min(75, v); });
-  num($('#tl'), v => { S.target.logic = Math.min(60, v); });
-  const tgEl = $('#tg');
-  if (tgEl) num(tgEl, v => { S.target.gk = Math.min(135, v); });
   $('#styleRow').onclick = () => { cycleStyle(); viewMe(); };
   $('#fontRow').onclick = () => { cycleFont(); viewMe(); };
   $('#sizeRow').onclick = () => { cycleSize(); viewMe(); };
-  $('#sprint').onclick = () => {
-    setExtreme(!S.extreme);
-    viewMe();
-    toast(S.extreme ? '已切至高价值模式' : '已切至常规模式');
-  };
 
   const ad = $('#actDrill'), ap = $('#actPrint');
   if (ad) ad.onclick = ev => {
     ev.preventDefault();
-    loadData(subj).then(function (d) {
+    Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
       if (wTab === 'gap') {
-        // 真漏洞攻坚:自动配对同型模拟例题
-        const ids = [], used = new Set(), tags = {};
-        activeList.forEach(function (wid) {
-          if (ids.length >= gN() || used.has(wid) || !d.byId[wid]) return;
-          used.add(wid); pushQ({ ids: ids }, d, d.byId[wid]); tags[wid] = '原错母题';
-          if (ids.length < gN()) {
-            const lk = getLinkedCases(d, subj, d.byId[wid]);
-            const m = lk.mocks.find(x => !used.has(x.id));
-            if (m) { used.add(m.id); pushQ({ ids: ids }, d, m); tags[m.id] = '同型例题'; }
-          }
-        });
-        startSession({ mode: 'redo', subj: subj, title: '错题+例题攻坚', ids: ids, tags: tags });
+        const ids = [];
+        activeList.slice(0, 20).forEach(wid => { if (d.byId[wid] && ids.indexOf(wid) < 0) pushQ({ ids }, d, d.byId[wid]); });
+        startSession({ mode: 'redo', subj: subj, title: '错题重做', ids: ids });
       } else if (wTab === 'slow') {
-        startSession({ mode: 'speed', subj: subj, title: '限时提速特训', ids: activeList.slice(0, gN()) });
+        startSession({ mode: 'speed', subj: subj, title: '超时提速', ids: activeList.slice(0, 20) });
       } else {
-        startSession({ mode: 'list', subj: subj, title: wTab === 'slip' ? '手滑题快速复查' : '收藏专练', ids: activeList.slice(0, gN()) });
+        startSession({ mode: 'list', subj: subj, title: wTab === 'slip' ? '手滑复查' : '收藏重刷', ids: activeList.slice(0, 20) });
       }
     });
   };
@@ -4899,7 +4912,14 @@ function viewMe() {
     loadData(subj).then(() => printAsk(subj, activeList.slice(0, 50), SUBJ[subj].name + label, false));
   };
 
-  loadData(subj).then(function (d) {
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+    const rpEl = $('#meRealProg');
+    if (rpEl) {
+      const reals = d.qs.filter(q => q.real);
+      const rDone = reals.filter(q => S.cards[q.id]).length;
+      rpEl.textContent = `${rDone}/${reals.length}`;
+    }
     const qBox = $('#meQBox');
     if (!qBox) return;
     const slice = activeList.slice(0, 40);
@@ -5139,8 +5159,10 @@ function restoreS(data) {
   S.recentShown = S.recentShown || {};
   S.exDone = S.exDone || {};
   S.subStats = S.subStats || {};
-  S.extreme = !!S.extreme;
-  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = S.extreme ? '1' : '';
+  S.extreme = false;
+  S.quick30 = false;
+  if (S.realOnly === undefined) S.realOnly = true;
+  if (typeof document !== 'undefined') document.documentElement.dataset.extreme = '';
   S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
   sanitizeActiveState();
   if (!data.elo) { S.elo = null; migrateElo(); }
@@ -5185,7 +5207,8 @@ async function fillSnaps() {
 /* ───────────── A4 所见即所得分页打印 ───────────── */
 const PAGE = { h: 1123, py: 60, px: 57, foot: 26 };
 function printAsk(subj, ids, title, pickCount) {
-  loadData(subj).then(function (d) {
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
     const o = { ans: 'key', space: subj === 'math' ? 'sm' : 'no', which: 'new', n: 20 };
     const opt = (k, v, t) => `<option value="${v}"${o[k] === v ? ' selected' : ''}>${t}</option>`;
     const pv = el('div', 'pv');
@@ -5319,418 +5342,6 @@ document.addEventListener('visibilitychange', function () {
 });
 
 /* ───────────── 速通 · 数据驱动高频母题精拆 + 同型 3 题验收 ───────────── */
-const EXTREME4_WR = [
-  {
-    title: '论证有效性分析 · 5 大高频漏洞与否定式质疑',
-    pts: '30 分 · 26 分钟（8 分找点 + 18 分成文）',
-    rule: '12 套真题 68 个得分点，5 类漏洞占 56 个。找 4 个最硬的漏洞，用否定式质疑模板一段一段打穿。',
-    moves: [
-      '<b>5 大高频漏洞（56/68）</b>：误用条件关系（17 点·10/12 套）、偷换概念（13 点·8/12 套）、以偏概全、强加因果、绝对化。',
-      '<b>否定式万能句式</b>：「首先，……就能……了吗？未必。试想如果……，那么即便……，也很可能……。可见该论证很难必然成立。」',
-      '<b>8 分钟找点顺序</b>：先圈「所以/由此可见」最终结论，再逐段圈「就/一定/只有/因为/都」，同类型漏洞最多写 2 个。',
-      '<b>18 分钟成文红线</b>：总起 → 首先/其次/再次/最后 → 综上，每点两句（引推论 + 试想反例），全篇卡在 600 字。'
-    ],
-    href: '#/writing/doc/guide-lz', cta: '论效方法讲义',
-    href2: '#/writing/read/lz2026g', cta2: '✎ 2026 真题找漏洞'
-  },
-  {
-    title: '论证有效性分析 · 近六年规律 + 真题限时拆解',
-    pts: '12 套真题规律 · 闭卷找点核对',
-    rule: '先看词触发，再进真题闭卷圈 4 个漏洞，对照标准谬误点查漏补缺，比干背模板快 3 倍。',
-    moves: [
-      '<b>条件词触发</b>：看到「就 / 一定 / 只有…才 / 不…就不」→ 优先打「误用条件关系」。',
-      '<b>概念与样本触发</b>：同词前后异义 →「偷换概念」；「有的/一些/个别 → 所有/普遍」→「以偏概全」。',
-      '<b>因果触发</b>：看到「因为 / 导致 / 归因于」→ 打「强加因果 / 另有他因 / 因果倒置」。',
-      '<b>闭卷实操法</b>：打开真题先开 26 分钟计时器，自己写出 4 个漏洞再点「看解析与范文」逐条比对。'
-    ],
-    href: '#/writing/doc/pattern', cta: '近六年规律与押题',
-    href2: '#/writing/read/lz2025g', cta2: '✎ 2025 真题实战'
-  },
-  {
-    title: '论说文 · 审题四步 + 四种说理段',
-    pts: '35 分 · 35 分钟（4 分审题 + 6 分提纲 + 25 分成文）',
-    rule: '12 道真题标题全是「核心概念 + 价值/做法」。先按讲义四步把题审准，再套四种现成说理段。',
-    moves: [
-      '<b>审题四步</b>：① 圈关键词、判关系（因果/对比/类比/权衡）与价值倾向 → ② 定维度（个人/企业/社会）→ ③ 拟「核心概念+价值/做法」标题 → ④ 选结构。',
-      '<b>选结构铁律</b>：单一概念用「问题—分析—对策 / 是什么—为什么—怎么做」；两个概念直接写关系型。',
-      '<b>四种说理段</b>：析原因（为什么产生）、论道理（为何支持/反对）、指困难（现实障碍）、给措施（怎么做）。',
-      '<b>35 分钟时间线</b>：4 分钟审题定标题 + 6 分钟列每段首句提纲 + 25 分钟落笔 700 字，绝不边写边想。'
-    ],
-    href: '#/writing/doc/guide-ls', cta: '论说文方法讲义',
-    href2: '#/writing/read/ls2026g', cta2: '✎ 2026 真题审题'
-  },
-  {
-    title: '考前一页纸 + 60 分钟全真模拟合练',
-    pts: '65 分 · 26 min 论效 + 35 min 论说',
-    rule: '考前一页纸左边「什么时候想到」、右边「怎么写」，扫完直接拿模拟卷按真实考场时间合练。',
-    moves: [
-      '<b>考前一页纸速扫</b>：只背触发词与每类漏洞的 2 句标准表述，上考场见到关键词条件反射下笔。',
-      '<b>两篇串联节奏</b>：先花 26 分钟收掉论证有效性分析，再花 35 分钟写完论说文，最后 3 分钟检查标题与错字。',
-      '<b>草稿对照复盘</b>：每次练完把漏找的漏洞类型与跑偏点留在下方笔记里，3 篇之后套路完全固化。',
-      '<b>真题模拟通刷</b>：优先练 2026/2025 管综真题，再用模拟一至三套按考场计时检验速度。'
-    ],
-    href: '#/writing/doc/cheat', cta: '考前一页纸',
-    href2: '#/writing/read/lzm1', cta2: '✎ 模拟一全真练'
-  }
-];
-
-let exTimerH = null;
-const exTimers = {};
-const exFocus = {};
-const exSampleIdx = {};
-function getSamplePool(d, subj, tid, subName) {
-  const pool = d.qs.filter(q => !q.skip && !q.grp && q.t === tid && (!subName || q.sub === subName) && q.sol);
-  if (!pool.length) return [];
-  return pool.slice().sort((a, b) => {
-    const sa = (a.real ? 40 : 0) + (subj === 'math' && renderMathViz(a) ? 30 : 0)
-      + (a.sol.length >= 40 && a.sol.length <= 280 ? 15 : 0) + (a.y ? (a.y - 2010) * 0.5 : 0);
-    const sb = (b.real ? 40 : 0) + (subj === 'math' && renderMathViz(b) ? 30 : 0)
-      + (b.sol.length >= 40 && b.sol.length <= 280 ? 15 : 0) + (b.y ? (b.y - 2010) * 0.5 : 0);
-    return sb - sa;
-  }).slice(0, 6);
-}
-function renderSamplePreview(subj, pool, si) {
-  if (!pool || !pool.length) return '';
-  const idx = ((si || 0) % pool.length + pool.length) % pool.length;
-  const q = pool[idx];
-  const opts = q.kind === 'cond'
-    ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>`
-    : `<div class="ex-sopts">${(q.opts || []).map((o, i) =>
-        `<div class="ex-sopt${LET[i] === q.ans ? ' is-ans' : ''}"><b>${LET[i]}</b><span>${o}</span></div>`).join('')}</div>`;
-  const solHtml = formatSol(subj, q, { p: '', ok: false, skip: 1, peek: 1 });
-  return `<div class="ex-sample" id="exSampleHost">
-    <div class="ex-sample-h">
-      <span>标杆真题${pool.length > 1 ? ` (${idx + 1}/${pool.length})` : ''} · ${esc(q.src)}</span>
-      ${pool.length > 1 ? '<a href="#" class="ex-sample-next" id="exSampleNext">换一题 ›</a>' : ''}
-    </div>
-    <div class="ex-stem">${q.stem}</div>
-    ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
-    ${opts}
-    <div class="sol ex-sol">${solHtml}</div>
-  </div>`;
-}
-function viewExtreme(subArg) {
-  clearInterval(exTimerH);
-  const valid = ACTIVE_SUBJS().concat(['wr']);
-  const fallbackSubj = ACTIVE_SUBJS()[0] || 'math';
-  const subj = (subArg && valid.indexOf(subArg) >= 0) ? subArg
-    : (S.exSubj && valid.indexOf(S.exSubj) >= 0) ? S.exSubj
-    : (SUBJ[S.subj] && !OFFLINE_MODS[S.subj] ? S.subj : fallbackSubj);
-  S.exSubj = subj;
-
-  if (subj === 'wr') {
-    const list = EXTREME4_WR;
-    const wr = load('gzb.wr.v1', {});
-    const doneN = list.filter((_, i) => S.exDone && S.exDone['wr|' + i]).length;
-    let fi = Number.isInteger(exFocus.wr) ? exFocus.wr : -1;
-    if (fi < 0 || fi >= list.length) {
-      fi = list.findIndex((_, i) => !(S.exDone && S.exDone['wr|' + i]));
-      if (fi < 0) fi = 0;
-    }
-    exFocus.wr = fi;
-    const m = list[fi], done = !!(S.exDone && S.exDone['wr|' + fi]);
-    const firstUndone = list.findIndex((_, i) => !(S.exDone && S.exDone['wr|' + i]));
-    const st = exTimers['wr|' + fi] || { left: 3600, on: false };
-    html(`<div class="ex-toprow">${subjSwitch('extreme')}<span class="ex-cnt mono">${doneN}/4 · ${Object.keys(wr.read || {}).length}/30</span></div>
-    <section class="ex-card ex-mission${done ? ' is-done' : ''}">
-      <div class="ex-eyebrow">
-        <span>第 ${fi + 1}/4 步 · ${!done && fi === firstUndone ? '当前优先' : done ? '已完成' : '专项'}</span>
-        <button type="button" class="ex-done-pill${done ? ' on' : ''}" data-done="${fi}">${done ? '✓ 已完成' : '标记完成'}</button>
-      </div>
-      <h2>${esc(m.title)}</h2>
-      <div class="ex-diag">${esc(m.pts)}</div>
-      <div class="ex-deep"><div><b>核心</b><span>${esc(m.rule)}</span></div></div>
-      <ul class="ex-moves" style="margin-top:10px">${m.moves.map(mv => `<li>${mv}</li>`).join('')}</ul>
-      <button type="button" class="go ex-cta" data-go="${fi}">${esc(m.cta)}</button>
-      <div class="ex-sublinks">
-        ${m.href2 ? `<a href="#" data-go2="${fi}">${esc(m.cta2)}</a> · ` : ''}
-        <a href="#" data-t="${fi}">${st.on ? '⏸ ' : '⏱ 计时 '}${mmss(st.left)}</a>
-      </div>
-    </section>
-    <div class="ex-plan-h">按考场顺序 · 4 步突破</div>
-    <div class="ex-plan">
-      ${list.map((it, i) => {
-        const d0 = !!(S.exDone && S.exDone['wr|' + i]);
-        return `<button type="button" class="ex-prow${i === fi ? ' on' : ''}${d0 ? ' done' : ''}" data-focus="${i}">
-          <span class="ex-pno">${d0 ? '✓' : i + 1}</span>
-          <span class="ex-pname">${esc(it.title)}</span>
-          <span class="ex-pmeta">${d0 ? '已完成' : esc(it.pts.split(' · ')[0])}</span>
-        </button>`;
-      }).join('')}
-    </div>`);
-    const tickTimers = () => {
-      let any = false;
-      list.forEach((_, i) => {
-        const k = 'wr|' + i, s0 = exTimers[k];
-        if (!s0 || !s0.on) return;
-        any = true;
-        s0.left = Math.max(0, s0.left - 1);
-        const btn = app.querySelector(`[data-t="${i}"]`);
-        if (btn) btn.textContent = (s0.on ? '⏸ ' : '⏱ 计时 ') + mmss(s0.left);
-        if (s0.left === 0) { s0.on = false; toast('本节 60 分钟结束'); }
-      });
-      if (!any) { clearInterval(exTimerH); exTimerH = null; }
-    };
-    if (list.some((_, i) => (exTimers['wr|' + i] || {}).on)) exTimerH = setInterval(tickTimers, 1000);
-    app.querySelectorAll('[data-focus]').forEach(b => b.onclick = () => { exFocus.wr = +b.dataset.focus; viewExtreme('wr'); });
-    app.querySelectorAll('[data-t]').forEach(btn => btn.onclick = ev => {
-      ev.preventDefault();
-      const i = +btn.dataset.t, k = 'wr|' + i, s0 = exTimers[k] = exTimers[k] || { left: 3600, on: false };
-      if (s0.left <= 0) s0.left = 3600;
-      s0.on = !s0.on;
-      btn.textContent = (s0.on ? '⏸ ' : '⏱ 计时 ') + mmss(s0.left);
-      if (s0.on && !exTimerH) exTimerH = setInterval(tickTimers, 1000);
-    });
-    app.querySelectorAll('[data-done]').forEach(btn => btn.onclick = () => {
-      const k = 'wr|' + btn.dataset.done;
-      S.exDone = S.exDone || {};
-      if (S.exDone[k]) delete S.exDone[k]; else S.exDone[k] = Date.now();
-      save(); viewExtreme('wr');
-    });
-    app.querySelectorAll('[data-go]').forEach(btn => btn.onclick = () => { location.hash = list[+btn.dataset.go].href; });
-    app.querySelectorAll('[data-go2]').forEach(btn => btn.onclick = ev => { ev.preventDefault(); location.hash = list[+btn.dataset.go2].href2; });
-    return;
-  }
-
-  const subjName = SUBJ[subj].name;
-  html(`<div class="ex-toprow">${subjSwitch('extreme')}<span class="ex-cnt dim">加载中…</span></div>`, { async: true });
-
-  loadData(subj).then(function (d) {
-    if ((location.hash.split('/')[1] || '') !== 'extreme' || S.exSubj !== subj) return;
-    const keyOf = it => subj + '|' + it.name;
-
-    // 两阶段选关：先按全科必考大章保底全覆盖（防排列组合/解析几何/假设/结构等核心大章被挤出），再按你的弱点×考频动态排兵
-    const recentCnt = it => it.reals.filter(q => (q.y || 0) >= 2021).length;
-    const allSubs = Object.values(d.subLaws).filter(x => x.realN >= 2 || x.mockN >= 5);
-    const maxStages = subj === 'logic' ? 10 : 12;
-    const byTopic = {};
-    allSubs.forEach(it => { (byTopic[it.tid] = byTopic[it.tid] || []).push(it); });
-    const scoreSub = it => {
-      const wrN = d.qs.filter(q => !q.skip && !q.grp && q.t === it.tid && q.sub === it.name && S.cards[q.id] && isWrongC(S.cards[q.id])).length;
-      return (recentCnt(it) * 3 + it.realN) * (wrN > 0 ? 1.45 : 1) + it.mockN * 0.15;
-    };
-    const topicOrder = topicsOf(subj).slice().sort((a, b) => {
-      const wa = (a.id === 'g-cs' || a.id === 'g-pol' ? a.w * 0.22 : a.w);
-      const wb = (b.id === 'g-cs' || b.id === 'g-pol' ? b.w * 0.22 : b.w);
-      const ra = (d.laws[a.id] && d.laws[a.id].realN) || 0;
-      const rb = (d.laws[b.id] && d.laws[b.id].realN) || 0;
-      return (wb * 10 + rb) - (wa * 10 + ra);
-    });
-    const stages = [], pickedKeys = new Set();
-    topicOrder.forEach(t => {
-      if (stages.length >= maxStages) return;
-      const list = (byTopic[t.id] || []).slice().sort((a, b) => scoreSub(b) - scoreSub(a));
-      if (list.length) {
-        stages.push(list[0]);
-        pickedKeys.add(list[0].tid + '|' + list[0].name);
-      }
-    });
-    // 若尚有空位（如公考/逻辑双巨头母型），按高频高产出补位
-    const extras = allSubs.filter(it => !pickedKeys.has(it.tid + '|' + it.name) && it.tid !== 'g-cs' && it.tid !== 'g-pol')
-      .sort((a, b) => scoreSub(b) - scoreSub(a));
-    for (let ei = 0; ei < extras.length && stages.length < maxStages; ei++) {
-      stages.push(extras[ei]);
-      pickedKeys.add(extras[ei].tid + '|' + extras[ei].name);
-    }
-
-    stages.forEach(it => {
-      const m = mastery(subj, it.tid);
-      const ss = subStat(subj, it.name);
-      const subQs0 = d.qs.filter(q => !q.skip && !q.grp && q.t === it.tid && q.sub === it.name);
-      const wrN = subQs0.filter(q => S.cards[q.id] && isWrongC(S.cards[q.id])).length;
-      const done0 = !!(S.exDone && S.exDone[keyOf(it)]);
-      const effM = ss.n >= 2 ? (m * 0.35 + ss.acc * 0.65) : m;
-      const slowBoost = ss.n >= 2 && ss.slowRate > 0.35 ? 1.25 : 1;
-      const memPen = (it.tid === 'g-cs' || it.tid === 'g-pol') ? 0.35 : 1;
-      it._rec = recentCnt(it);
-      it._wr = wrN;
-      it._ss = ss;
-      it._subQs = subQs0;
-      it._prio = (it._rec * 3 + it.realN) * (1.35 - effM) * (wrN > 0 ? 1.55 : 1) * slowBoost * memPen * (done0 ? 0.12 : 1);
-    });
-    stages.sort((a, b) => b._prio - a._prio);
-
-    const doneN = stages.filter(it => S.exDone && S.exDone[keyOf(it)]).length;
-    const firstUndone = stages.findIndex(it => !(S.exDone && S.exDone[keyOf(it)]));
-
-    let fi = Number.isInteger(exFocus[subj]) ? exFocus[subj] : -1;
-    if (fi < 0 || fi >= stages.length) {
-      fi = firstUndone >= 0 ? firstUndone : 0;
-    }
-    exFocus[subj] = fi;
-    const curSub = stages[fi];
-    const exKey = keyOf(curSub);
-    const done = !!(S.exDone && S.exDone[exKey]);
-    const deep = deepOf(subj, curSub.tid, curSub.name);
-    const samplePool = getSamplePool(d, subj, curSub.tid, curSub.name);
-    let si = exSampleIdx[exKey] || 0;
-
-    const subQs = curSub._subQs;
-    const realQs = subQs.filter(q => q.real);
-    const recent5 = curSub._rec;
-    const subDone = subQs.filter(q => S.cards[q.id]).length;
-    const condPct = curSub.condN ? Math.round(curSub.condN / Math.max(1, curSub.realN) * 100) : 0;
-    const realTrainCnt = realQs.length || subQs.length;
-    const fastCnt = Math.min(8, Math.max(3, subQs.length));
-    const stepRole = !done && fi === firstUndone ? '当前优先' : done ? '已完成' : '专项';
-    const ssCur = curSub._ss || subStat(subj, curSub.name);
-    const stdSecCur = secOf(subj, curSub.tid);
-    const dsBiasCur = (subj === 'math' && condPct >= 40) ? dsBiasAns() : null;
-    const personalLead = (curSub._wr > 0 || (ssCur.n >= 1 && ssCur.acc < 0.7))
-      ? `命中 ${Math.round(ssCur.acc * 100)}%${curSub._wr ? ' · 错' + curSub._wr : ''}`
-      : (ssCur.n >= 1 && ssCur.avgSec > stdSecCur * 1.15)
-        ? `偏慢 +${Math.max(1, Math.round(ssCur.avgSec - stdSecCur))}s`
-        : ssCur.n >= 3 && ssCur.acc >= 0.8
-          ? `稳健 ${Math.round(ssCur.acc * 100)}%`
-          : '待测';
-    const diagLine = `${personalLead} · 近5年 ${recent5} 题 · 真题 ${curSub.realN}${subj === 'math' && curSub.condN ? ` · 条充${condPct}%` : ''}${dsBiasCur ? ` · ${dsBiasCur.label}` : ''} · ${subDone}/${subQs.length}`;
-
-    html(`<div class="ex-toprow">
-      ${subjSwitch('extreme')}
-      <span class="ex-cnt mono">${doneN}/${stages.length}</span>
-    </div>
-    <section class="ex-card ex-mission${done ? ' is-done' : ''}">
-      <div class="ex-eyebrow">
-        <span>第 ${fi + 1}/${stages.length} 关 · ${stepRole}</span>
-        <button type="button" class="ex-done-pill${done ? ' on' : ''}" id="exToggleDone">${done ? '✓ 已完成' : '标记完成'}</button>
-      </div>
-      <h2>${esc(curSub.name)}</h2>
-      <div class="ex-diag">${esc(diagLine)}</div>
-      <div class="ex-deep">
-        <div><b>考法</b><span>${esc(deep.what)}</span></div>
-        <div class="is-trap"><b>易错</b><span>${esc(deep.trap)}</span></div>
-      </div>
-      <div class="ex-btn-pair">
-        <button type="button" class="go ex-cta" id="exFirstStep">首步决策（8 题）</button>
-        <button type="button" class="ghost ex-cta-sec" id="exLadder">3 题阶梯验收</button>
-      </div>
-      <div class="ex-sublinks">
-        <a href="#" id="exDrillReal">真题通刷 (${Math.min(25, realTrainCnt)})</a><span>·</span>
-        ${samplePool.length ? `<a href="#" id="exToggleSample">例题拆解 (${(si % samplePool.length) + 1}/${samplePool.length}) ▾</a><span>·</span>` : ''}
-        <a href="#" id="exGuessDrill">蒙猜</a>
-      </div>
-      <div id="exSampleWrap" hidden></div>
-    </section>
-    <div class="ex-plan-h">${stages.length} 关 · 按弱点与考频排序</div>
-    <div class="ex-plan">
-      ${stages.map((it, i) => {
-        const d0 = !!(S.exDone && S.exDone[keyOf(it)]);
-        const mTxt = d0 ? '已完成' : it._wr ? `错${it._wr}` : `近5年 ${it._rec} 题`;
-        return `<button type="button" class="ex-prow${i === fi ? ' on' : ''}${d0 ? ' done' : ''}" data-focus="${i}">
-          <span class="ex-pno">${d0 ? '✓' : i + 1}</span>
-          <span class="ex-pname">${esc(it.name)}</span>
-          <span class="ex-pmeta">${esc(mTxt)}</span>
-        </button>`;
-      }).join('')}
-    </div>`);
-
-    const bindSample = () => {
-      const tog = $('#exToggleSample'), wrap = $('#exSampleWrap');
-      if (!tog || !wrap || !samplePool.length) return;
-      const drawSample = () => {
-        wrap.innerHTML = renderSamplePreview(subj, samplePool, si);
-        typeset(wrap);
-        tog.textContent = (wrap.hidden ? '看例题拆解' : '收起拆解') + ` (${(si % samplePool.length) + 1}/${samplePool.length}) ` + (wrap.hidden ? '▾' : '▴');
-        const sn = $('#exSampleNext');
-        if (sn) sn.onclick = e0 => {
-          e0.preventDefault();
-          si = (si + 1) % samplePool.length;
-          exSampleIdx[exKey] = si;
-          drawSample();
-        };
-      };
-      tog.onclick = ev => {
-        ev.preventDefault();
-        wrap.hidden = !wrap.hidden;
-        if (!wrap.hidden) drawSample();
-        else tog.textContent = `看例题拆解 (${(si % samplePool.length) + 1}/${samplePool.length}) ▾`;
-      };
-    };
-    bindSample();
-
-    app.querySelectorAll('[data-focus]').forEach(btn => btn.onclick = () => {
-      exFocus[subj] = +btn.dataset.focus;
-      pendingScrollY = null;
-      viewExtreme(subj);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-
-    const tdBtn = $('#exToggleDone');
-    if (tdBtn) tdBtn.onclick = () => {
-      S.exDone = S.exDone || {};
-      if (S.exDone[exKey]) delete S.exDone[exKey];
-      else {
-        S.exDone[exKey] = Date.now();
-        const nx = stages.findIndex(it => !(S.exDone && S.exDone[keyOf(it)]));
-        if (nx >= 0) exFocus[subj] = nx;
-      }
-      save(); viewExtreme(subj);
-    };
-
-    const launchBatch = (pool, cap, label, needPass) => {
-      if (!pool.length) { toast('该母型暂无可刷题目'); return; }
-      const shown = new Set((S.recentShown && S.recentShown[subj]) || []);
-      const sorted = pool.slice().sort((a, b) => {
-        const wa = S.cards[a.id] && isWrongC(S.cards[a.id]) ? 30 : S.cards[a.id] ? 0 : 18;
-        const wb = S.cards[b.id] && isWrongC(S.cards[b.id]) ? 30 : S.cards[b.id] ? 0 : 18;
-        const ua = shown.has(a.id) ? 0 : 8, ub = shown.has(b.id) ? 0 : 8;
-        const ya = (a.y || 2015) - 2010, yb = (b.y || 2015) - 2010;
-        return (wb + ub + yb * 0.4) - (wa + ua + ya * 0.4);
-      }).slice(0, cap);
-      const ids = [], tags = {};
-      sorted.forEach(qx => { pushQ({ ids }, d, qx); tags[qx.id] = qx.real ? ((qx.y || '') + '真题') : '变式'; });
-      startSession({
-        mode: 'list', subj: subj, ids: ids, tags: tags, dyn: 1,
-        exKey: exKey, exSub: curSub.name, exPassN: needPass || Math.max(2, Math.ceil(ids.length * 0.65)),
-        title: curSub.name + ' · ' + label
-      });
-    };
-
-    const fsBtn = $('#exFirstStep');
-    if (fsBtn) fsBtn.onclick = () => {
-      const topicPool = d.qs.filter(q => !q.skip && q.t === curSub.tid);
-      const prefPool = subQs.length >= 6 ? subQs : topicPool;
-      loadSpeedDrill(() => window.launchFirstStepDrill(subj, d, prefPool, curSub.name + ' · 首步决策', exKey));
-    };
-    const ladBtn = $('#exLadder');
-    if (ladBtn) ladBtn.onclick = () => {
-      const pool = subQs.length >= 3 ? subQs : d.qs.filter(q => !q.skip && q.t === curSub.tid);
-      loadSpeedDrill(() => window.launchLadderTest(subj, d, pool, curSub.name, exKey));
-    };
-    const drReal = $('#exDrillReal');
-    if (drReal) drReal.onclick = ev => {
-      ev.preventDefault();
-      const pool = realQs.length ? realQs : subQs;
-      launchBatch(pool, 25, '真题通刷', Math.min(8, Math.ceil(Math.min(25, pool.length) * 0.65)));
-    };
-
-    const gd = $('#exGuessDrill');
-    if (gd) gd.onclick = ev => {
-      ev.preventDefault();
-      const shown = new Set((S.recentShown && S.recentShown[subj]) || []);
-      const scored = [];
-      d.qs.forEach(function (qx) {
-        if (qx.skip || qx.grp) return;
-        const g = analyzeGuess(subj, qx);
-        if (!g || !g.specific) return;
-        const sc = 10 + (qx.real ? 4 : 0) + (shown.has(qx.id) ? 0 : 6) + (Math.random() * 2);
-        scored.push({ q: qx, g: g, sc: sc });
-      });
-      scored.sort((a, b) => b.sc - a.sc);
-      const ids = [], tags = {}, perT = {};
-      for (let i = 0; i < scored.length && ids.length < 10; i++) {
-        const it = scored[i], tid = it.q.t;
-        if ((perT[tid] || 0) >= 3) continue;
-        perT[tid] = (perT[tid] || 0) + 1;
-        ids.push(it.q.id);
-        tags[it.q.id] = it.g.tag;
-      }
-      if (!ids.length) { toast('当前题库暂无匹配的蒙猜特训题'); return; }
-      startSession({ mode: 'list', subj: subj, ids: ids, tags: tags, title: subjName + ' · 蒙猜特训' });
-    };
-  });
-}
-
 /* ───────────── 原生考研英语二引擎入口 (#/e2…) ───────────── */
 function viewE2(h) {
   loadE2Native(() => {
@@ -5741,18 +5352,17 @@ function viewE2(h) {
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '练习'], ['#/extreme', '速通'], ['#/predict', '预测'], ['#/bank', '题库'], ['#/me', '我的']];
-  const activeHref = (r === 't' || r === 'papers' || r === 'bank') ? '#/bank'
-    : r === 'extreme' ? '#/extreme'
-    : r === 'predict' ? '#/predict'
-    : (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
+  const links = [['#/', '考点'], ['#/papers', '套卷'], ['#/search', '搜题'], ['#/me', '我的']];
+  const activeHref = (r === 'papers' || r === 'paper') ? '#/papers'
+    : (r === 'search' || r === 'bank') ? '#/search'
+    : (r === 'wrongs' || r === 'me') ? '#/me'
+    : '#/';
   nav.innerHTML = links.map(([href, lbl]) =>
     `<a href="${href}" class="${href === activeHref ? 'on' : ''}">${lbl}</a>`).join('');
 }
 
 function route() {
   clearInterval(tick);
-  clearInterval(exTimerH); exTimerH = null;
   document.title = 'avanger';
   const hFull = location.hash || '#/';
   if (prevHash && prevHash !== hFull) {
@@ -5770,26 +5380,31 @@ function route() {
     }
     if (d0 >= 1 && d1 < d0) delete SCROLL_POS[routeScrollKey(prevHash)];
   }
-  prevHash = hFull;
-  curScrollKey = routeScrollKey(hFull);
   const h = location.hash.replace(/^#\/?/, '').split('/');
   const r = h[0] || 'home';
+  if (r === 's' || !prevHash || prevHash === hFull) {
+    navAnimDir = '';
+  } else {
+    const d0 = routeDepth(prevHash), d1 = routeDepth(hFull);
+    navAnimDir = d1 > d0 ? 'nav-fwd' : d1 < d0 ? 'nav-back' : 'nav-tab';
+  }
+  prevHash = hFull;
+  curScrollKey = routeScrollKey(hFull);
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
-  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash) || /^#\/predict\/write\//.test(location.hash));
+  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash));
   document.body.classList.toggle('e2mode', false);
-  document.body.classList.toggle('extreme-page', r === 'extreme');
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
-  if (r === 't' && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
+  if ((r === 't' || r === 'paper') && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
   if (r === 't') viewTopic(h[1], h[2]);
-  else if (r === 'bank' || r === 'papers') viewBank();
+  else if (r === 'paper') viewPaperLookup(h[1], h[2]);
+  else if (r === 'papers') viewPapers();
+  else if (r === 'search' || r === 'bank') viewSearch();
   else if (r === 'me' || r === 'wrongs') viewMe();
   else if (r === 's') viewSession();
   else if (r === 'sum') viewSum();
-  else if (r === 'extreme') viewExtreme(h[1]);
-  else if (r === 'predict') loadPredict(() => { if (location.hash.indexOf('#/predict') === 0 && window.renderPredict) window.renderPredict(h); });
   else if (r === 'e2') viewE2(h);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
   else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
@@ -5797,22 +5412,14 @@ function route() {
 }
 
 document.addEventListener('click', function (ev) {
+  const ln = ev.target.closest('[data-lnzoom]');
+  if (ln) { ev.preventDefault(); openNoteLightbox(ln.dataset.lnzoom); return; }
   const lnk = ev.target.closest('a[href]');
   if (lnk && (lnk.getAttribute('href') || '').startsWith('#')) saveCurScroll();
   const b = ev.target.closest('[data-subj]');
   if (!b) return;
   if (OFFLINE_MODS[b.dataset.subj]) return;
   pendingScrollY = null;
-  if (b.dataset.route === 'extreme') {
-    S.exSubj = b.dataset.subj;
-    if (SUBJ[b.dataset.subj]) { S.subj = b.dataset.subj; S.homeTab = ''; }
-    curScrollKey = routeScrollKey(location.hash);
-    delete SCROLL_POS[curScrollKey];
-    save();
-    if (location.hash !== '#/extreme') location.replace('#/extreme');
-    else route();
-    return;
-  }
   if (b.dataset.subj === 'or' || b.dataset.subj === 'wr' || b.dataset.subj === 'e2') S.homeTab = b.dataset.subj;
   else { S.subj = b.dataset.subj; S.homeTab = ''; }
   curScrollKey = routeScrollKey(location.hash);
@@ -5833,7 +5440,7 @@ let sw = null;
 app.addEventListener('touchstart', function (e) {
   if (!document.body.classList.contains('playing') || e.touches.length > 1 || window.matchMedia('(orientation: landscape) and (min-width: 700px)').matches) { sw = null; return; }
   const t = e.touches[0];
-  sw = t.clientX < 24 || e.target.closest('.katex-display, table') ? null : { x: t.clientX, y: t.clientY, t: Date.now() };
+  sw = t.clientX < 24 || e.target.closest('.katex-display, table, .opt') ? null : { x: t.clientX, y: t.clientY, t: Date.now() };
 }, { passive: true });
 app.addEventListener('touchend', function (e) {
   if (!sw) return;
