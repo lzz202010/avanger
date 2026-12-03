@@ -1560,14 +1560,14 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120312';
+  const v = '?v=26120313';
   const one = (f, done) => { const t = document.createElement('script'); t.src = f + v; t.onload = done; t.onerror = () => toast('写作内容加载失败'); document.head.append(t); };
-  one('writing-data.js', () => one('writing.js', cb));
+  one('writing-data.js', () => one('writing-method-data.js', () => one('writing.js', cb)));
 }
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120312';
+  t.src = 'e2-native.js?v=26120313';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1575,7 +1575,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120312';
+  t.src = 'data-math-formulas.js?v=26120313';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1583,7 +1583,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120312';
+  t.src = 'logic-notes-index.js?v=26120313';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -1979,7 +1979,7 @@ function viewHomeWR() {
     <div class="cap">管综写作 · 已精练${avgHit != null ? ` · 论证漏洞命中 ${avgHit}%` : ' · 找错定性 / 审题四步'}</div>
     <div class="home-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
     <button class="go" id="go">${wr.last ? '继续写作实战' : '开始写作实战'}</button>
-    <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/doc/cheat">考前一页纸</a></div>
+    <div class="mode-pills"><a href="#/writing">全部真题</a><a href="#/writing/method/lz">速成方法</a><a href="#/writing/doc/cheat">考前一页纸</a></div>
     <p class="ai-note">AI 生成，请谨慎核对</p>
   </section>`);
   $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
