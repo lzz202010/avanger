@@ -540,7 +540,7 @@ body.layered { overflow: hidden; }
 
 /* 复制题目白纸卷面 */
 .capture { position: fixed; left: -10000px; top: 0; width: 700px; padding: 32px 36px 36px; background: #fff; color: #17171a;
-  font: 16.5px/1.9 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
+  font: 16.5px/1.9 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; overflow-wrap: break-word; line-break: strict; }
 .capture .cap-src { font-size: 12.5px; color: #8a8a8a; margin-bottom: 12px; }
 .capture .cap-stem { font-size: 17.5px; line-height: 1.95; }
 .capture .cap-fig { display: block; max-width: 100%; margin: 16px auto 4px; filter: none; }
@@ -730,7 +730,7 @@ body.previewing { overflow: hidden; }
   background: var(--glass); background: color-mix(in srgb, var(--bg) 85%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); }
 .qm { margin: 10px 0; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-family: var(--mono); font-size: 15px; }
-.qk-sol { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.qk-sol { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.8; overflow-wrap: break-word; line-break: strict; }
 .qk-grade { display: flex; justify-content: flex-end; gap: 10px; margin: 16px 0 4px; }
 
 /* ───── 创新模块 1: 首页「最短时间提分处方 (ROI Prescription)」:宣纸签条与朱砂批注质感 ───── */
@@ -849,7 +849,7 @@ body.previewing { overflow: hidden; }
   background: color-mix(in srgb, var(--bad) 4.5%, var(--card));
   border: 1px solid color-mix(in srgb, var(--bad) 20%, var(--line));
   border-left: 3px solid var(--bad); box-shadow: var(--hi), var(--sh);
-  font-size: 13.5px; line-height: 1.68; color: var(--soft); text-align: left; overflow-wrap: anywhere; }
+  font-size: 13.5px; line-height: 1.68; color: var(--soft); text-align: left; overflow-wrap: break-word; line-break: strict; }
 .ds-diag:empty { display: none; }
 .ds-diag b { color: var(--ink); font-weight: 600; }
 .ds-diag em { font-style: normal; font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--bad);
@@ -862,7 +862,7 @@ body.previewing { overflow: hidden; }
   background: color-mix(in srgb, var(--bad) 5.5%, var(--card));
   border: 1px solid color-mix(in srgb, var(--bad) 22%, var(--line));
   border-left: 3px solid var(--bad); box-shadow: var(--hi);
-  overflow-wrap: anywhere; animation: inkFadeUp .2s var(--ease) both; }
+  overflow-wrap: break-word; line-break: strict; animation: inkFadeUp .2s var(--ease) both; }
 .wrong-pin:empty { display: none; }
 .wrong-pin > b { display: block; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: var(--bad); letter-spacing: .01em; margin-bottom: 4px; }
 .wrong-pin > div { font-size: 14.5px; line-height: 1.75; color: var(--ink); }
@@ -884,12 +884,12 @@ body.previewing { overflow: hidden; }
 /* 4.5 「懂你」微反馈元素 (首页共鸣语 / 判分精准反馈 / 结算名师复盘) */
 .whisper { font-size: 13.5px; color: var(--soft); max-width: 380px; margin: 2px auto 14px; line-height: 1.55; }
 .whisper:empty { display: none; }
-.verdict-sub { margin-top: 6px; font-size: 13.5px; color: var(--soft); line-height: 1.6; overflow-wrap: anywhere; }
+.verdict-sub { margin-top: 6px; font-size: 13.5px; color: var(--soft); line-height: 1.6; overflow-wrap: break-word; line-break: strict; }
 .verdict-sub:empty { display: none; }
 .coach-sum { padding: 10px 14px; border-radius: 12px;
   background: color-mix(in srgb, var(--acc) 7%, var(--card));
   border: 1px solid color-mix(in srgb, var(--acc) 22%, var(--line));
-  box-shadow: var(--hi); font-size: 13.5px; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
+  box-shadow: var(--hi); font-size: 13.5px; line-height: 1.65; color: var(--ink); overflow-wrap: break-word; line-break: strict; }
 .coach-sum:empty { display: none; }
 
 /* 4.6 推题 3.0「换一题」、留存打卡进度条、实时涨分徽标 */
@@ -918,15 +918,15 @@ body.previewing { overflow: hidden; }
   color: var(--soft); background: var(--bg2); border: 1px solid var(--line); white-space: nowrap; }
 .sol-badge.is-ok { color: var(--ok); border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .sol-badge.is-no { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
-.sol-body { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.76; color: var(--ink); overflow-wrap: anywhere; }
-.sol-end { margin-top: 10px; padding: 8px 0 0 12px; border-top: 1px dashed var(--line); border-left: 3px solid var(--acc); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.sol-body { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.76; color: var(--ink); overflow-wrap: break-word; line-break: strict; }
+.sol-end { margin-top: 10px; padding: 8px 0 0 12px; border-top: 1px dashed var(--line); border-left: 3px solid var(--acc); font-weight: 600; color: var(--ink); overflow-wrap: break-word; line-break: strict; }
 .sol-op { font-family: var(--mono); font-weight: 600; color: var(--acc); margin: 0 .12em; }
 .sol-kv { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px; font-size: 12px; line-height: 1.7; font-weight: 600; color: var(--acc);
   background: color-mix(in srgb, var(--acc) 10%, transparent); vertical-align: baseline; }
 .sol-opt-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; min-width: 0; }
 .sol-opt-row + .sol-opt-row { border-top: 1px solid var(--line); }
 .sol-opt-row b { flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 6px; display: inline-grid; place-items: center; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--mute); background: var(--bg2); }
-.sol-opt-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sol-opt-row span { flex: 1; min-width: 0; overflow-wrap: break-word; line-break: strict; }
 .sol-opt-row.is-ans b { color: #fff; background: var(--ok); }
 .sol-opt-row.is-ans::after { content: "正解"; flex: none; align-self: flex-start; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--ok); white-space: nowrap; }
 .sol-opt-row.is-pick b { color: #fff; background: var(--bad); }
@@ -945,15 +945,15 @@ html[data-extreme="1"] .home .go { border-radius: 10px; letter-spacing: .03em; }
 html[data-extreme="1"] .home .cap a.hot { color: var(--acc); font-weight: 700; }
 
 .ex-head { margin: 4px 0 6px; }
-.ex-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; overflow-wrap: anywhere; }
-.ex-head p { margin: 6px 0 0; color: var(--mute); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.ex-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; overflow-wrap: break-word; line-break: strict; }
+.ex-head p { margin: 6px 0 0; color: var(--mute); font-size: 14px; line-height: 1.65; overflow-wrap: break-word; line-break: strict; }
 .ex-truth { margin: 14px 0 18px; padding: 14px 16px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--acc) 30%, var(--line)); border-left: 4px solid var(--acc);
-  background: color-mix(in srgb, var(--acc) 6%, var(--card)); font-size: 15.5px; font-weight: 600; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; }
+  background: color-mix(in srgb, var(--acc) 6%, var(--card)); font-size: 15.5px; font-weight: 600; line-height: 1.7; color: var(--ink); overflow-wrap: break-word; line-break: strict; }
 .ex-truth em { font-style: normal; color: var(--acc); }
 .ex-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--mute); min-width: 0; }
 .ex-prog b { color: var(--acc); font-weight: 600; }
 .ex-prog .bar { flex: 1; min-width: 48px; }
-.ex-card { position: relative; margin: 0 0 12px; padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--hi); min-width: 0; overflow-wrap: anywhere; }
+.ex-card { position: relative; margin: 0 0 12px; padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--hi); min-width: 0; overflow-wrap: break-word; line-break: strict; }
 .ex-card.is-done { opacity: .62; filter: saturate(.6); }
 .ex-card.is-done h3::before { content: "✓"; flex: none; color: var(--ok); font-weight: 700; }
 .ex-card h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); }
@@ -1309,7 +1309,7 @@ body.e2mode::before { display: none; }
   line-height: 1.4;
   color: var(--ink);
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; line-break: strict;
 }
 .sol-fnode.is-neg {
   color: var(--bad);
@@ -1663,7 +1663,7 @@ html[data-size="lg"] { --qfs: 18px; }
   font-size: calc(var(--qfs) - 1px);
   line-height: 1.75;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; line-break: strict;
 }
 .sol-aha b {
   display: block;
@@ -1679,7 +1679,7 @@ html[data-size="lg"] { --qfs: 18px; }
   font-size: 13px;
   line-height: 1.65;
   color: var(--soft);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; line-break: strict;
 }
 .sol-takeaway b { color: var(--acc); font-weight: 600; margin-right: 6px; }
 .ex-pass-badge {
@@ -1697,9 +1697,9 @@ html[data-size="lg"] { --qfs: 18px; }
 .ex-top h3 { flex: 1; min-width: 0; }
 .ex-sample { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ex-sample-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--acc); }
-.ex-stem { font-family: var(--read); font-size: calc(var(--qfs) - 1px); line-height: 1.82; color: var(--ink); overflow-wrap: anywhere; }
+.ex-stem { font-family: var(--read); font-size: calc(var(--qfs) - 1px); line-height: 1.82; color: var(--ink); overflow-wrap: break-word; line-break: strict; }
 .ex-sopts { display: grid; gap: 5px; margin: 10px 0 12px; }
-.ex-sopt { display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: 8px; background: var(--bg); font-size: 13.5px; line-height: 1.6; color: var(--soft); overflow-wrap: anywhere; }
+.ex-sopt { display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: 8px; background: var(--bg); font-size: 13.5px; line-height: 1.6; color: var(--soft); overflow-wrap: break-word; line-break: strict; }
 .ex-sopt b { flex: none; font-family: var(--mono); font-size: 12px; color: var(--mute); margin-top: 1px; }
 .ex-sopt.is-ans { background: color-mix(in srgb, var(--ok) 8%, var(--card)); color: var(--ink); font-weight: 500; }
 .ex-sopt.is-ans b { color: var(--ok); }
