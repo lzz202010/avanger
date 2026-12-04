@@ -98,11 +98,7 @@ function loadData(subj) {
   return loading[subj] = loading[subj] || new Promise(function (ok, fail) {
     const s = document.createElement('script');
     s.src = window.UFILES[subj];
-    s.onload = function () {
-      const d = DATA[subj];
-      if (!d || !Array.isArray(d.qs)) {
-        delete loading[subj]; s.remove(); fail(new Error('题库数据异常：' + subj)); return;
-      }
+    const finish = function (d) {
       // 按 id 去重（保留解析更完整的一条，避免数据重复项出现在考点与搜题列表）
       const seenMap = new Map();
       d.qs.forEach(function (q) {
@@ -110,6 +106,16 @@ function loadData(subj) {
         if (!prev || (q.sol || '').length > (prev.sol || '').length) seenMap.set(q.id, q);
       });
       if (seenMap.size < d.qs.length) d.qs = Array.from(seenMap.values());
+      if (subj === 'math' && window.MATH_SOL_PATCH_P0 && window.MATH_SOL_PATCH_P0.sols) {
+        const sols = window.MATH_SOL_PATCH_P0.sols;
+        d.qs.forEach(function (q) {
+          if (sols[q.id]) {
+            q.sol = sols[q.id]
+              .replace(/对应《考点清单》[^，。；]+[，,]\s*/g, '')
+              .replace(/（本题也是《考点清单》[^）]+）/g, '');
+          }
+        });
+      }
       d.byId = {};
       d.qs.forEach(function (q) { d.byId[q.id] = q; });
       d.grp = {};
@@ -119,6 +125,21 @@ function loadData(subj) {
       d.allPapers = buildAllPapers(d, subj);
       indexBank(d, subj);
       ok(d);
+    };
+    s.onload = function () {
+      const d = DATA[subj];
+      if (!d || !Array.isArray(d.qs)) {
+        delete loading[subj]; s.remove(); fail(new Error('题库数据异常：' + subj)); return;
+      }
+      if (subj === 'math' && !window.MATH_SOL_PATCH_P0) {
+        const p = document.createElement('script');
+        p.src = encodeURI('考点清单转化/05-math-p0-sol-patch-63.js') + '?v=26120403';
+        p.onload = () => finish(d);
+        p.onerror = () => finish(d);
+        document.head.append(p);
+      } else {
+        finish(d);
+      }
     };
     s.onerror = function (e) { delete loading[subj]; s.remove(); fail(e || new Error('题库加载失败：' + subj)); };
     document.head.append(s);
@@ -1575,7 +1596,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120313';
+  t.src = 'data-math-formulas.js?v=26120403';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -3286,6 +3307,15 @@ function formatSol(subj, q, ax) {
     const gInfo = needBoost ? analyzeGuess(subj, q) : null;
     const guessRev = (gInfo && gInfo.specific) ? `<div class="sol-guess"><b>${ax && ax.ok ? '提速捷径' : '捷径'} · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
     if (subj === 'math') {
+      let workRaw = raw, customTakeaway = '';
+      const gainMatch = workRaw.match(/(?:<br\s*\/?>|\r?\n)+\s*(?:<b>)?((?:易错\/)?收获|易错(?:点)?)(?:<\/b>)?\s*[：:]\s*([\s\S]*)$/i);
+      if (gainMatch) {
+        workRaw = workRaw.slice(0, gainMatch.index).trim();
+        let gainBody = gainMatch[2].replace(/(?:[。；;，,\s]|<br\s*\/?>)*(?:故本题|故|因此|所以)?\s*选\s*[A-E][。.！!]*\s*$/i, '').trim();
+        if (gainBody) {
+          customTakeaway = `<div class="sol-takeaway"><b>${esc(gainMatch[1])}</b>${gainBody}</div>`;
+        }
+      }
       const COND_MEAN = {
         A: '仅(1)充分',
         B: '仅(2)充分',
@@ -3300,12 +3330,13 @@ function formatSol(subj, q, ax) {
         const m = COND_MAT[q.ans];
         const chip = (lbl, v) => v === 0 ? '' : `<span class="sol-mchip ${v > 0 ? 'is-ok' : 'is-no'}">${lbl} ${v > 0 ? '✓ 充分' : '✗ 不充分'}</span>`;
         const matrixHtml = m ? `<div class="sol-matrix">${chip('(1)', m[0])}${chip('(2)', m[1])}${chip('联合', m[2])}<span class="sol-mans">→ 选 ${esc(q.ans)}</span></div>` : '';
-        const norm = raw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
+        const norm = workRaw.replace(/<br\s*\/?>/gi, '\n').replace(/^(?:<b>)?思路\s*[：:]?(?:<\/b>)?\s*/i, '');
         const re = /(?:^|(?<=[\n。；;]))\s*(?=(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独(?:显然|都|均)?|联合(?:起来|考虑|后)?[：:,，\s]))|(?<=[\s，,:：>])(?=(?:<b>)?(?:条件\s*[（(][12][）)]|联合(?:起来|考虑|后)?[：:,，\s]))/g;
         const parts = norm.split(re).map(x => x.trim()).filter(Boolean);
         const stepRe = /^(?:<b>)?(?:条件\s*[（(][12][）)]|[（(][12][）)]|单独|联合)/;
         const firstIdx = parts.findIndex(p => stepRe.test(p));
         const preChunks = firstIdx > 0 ? parts.slice(0, firstIdx) : [];
+        if (preChunks.length) preChunks[0] = preChunks[0].replace(/^(?:<b>)?等价目标(?:<\/b>)?\s*[：:]\s*/i, '');
         const steps = parts.filter(p => stepRe.test(p));
         if (steps.length >= 2) {
           const diffHtml = (ax && !ax.ok && !ax.skip && ax.p && COND_MEAN[ax.p] && COND_MEAN[q.ans])
@@ -3334,43 +3365,47 @@ function formatSol(subj, q, ax) {
               : (no ? '<span class="sol-badge is-no">✗ 不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 充分</span>' : '');
             return `<div class="sol-step"><span class="sol-tag">${tag}</span>${badge}<div class="sol-body">${body}</div></div>`;
           }).join('');
-          const tip = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
-          const takeaway = tip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>` : '';
+          const tip = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+          const takeaway = customTakeaway || (tip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>` : '');
           const detailHtml = vizHtml + preHtml + stepsHtml;
           if (isFastOk) {
-            return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开条件验算</summary><div class="sol-fold-in">${detailHtml}</div></details>`;
+            return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开条件验算</summary><div class="sol-fold-in">${detailHtml}${takeaway}</div></details>`;
           }
           return diffHtml + matrixHtml + detailHtml + guessRev + takeaway;
         }
-        const tip0 = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
-        const takeaway0 = tip0 ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip0)}</div>` : '';
+        const tip0 = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+        const takeaway0 = customTakeaway || (tip0 ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip0)}</div>` : '');
         if (isFastOk) {
-          return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-line">${raw}</div></div></details>`;
+          return matrixHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-line">${workRaw}</div>${takeaway0}</div></details>`;
         }
-        return matrixHtml + vizHtml + `<div class="sol-line">${raw}</div>` + guessRev + takeaway0;
+        return matrixHtml + vizHtml + `<div class="sol-line">${workRaw}</div>` + guessRev + takeaway0;
       }
-      const lines = splitSafeSentences(raw);
+      const hasCirc = /[①②③④⑤⑥]/.test(workRaw);
+      const lines = hasCirc
+        ? workRaw.split(/<br\s*\/?>|\r?\n|(?=[①②③④⑤⑥])/i).map(x => x.trim()).filter(Boolean)
+        : splitSafeSentences(workRaw);
       let ahaHtml = '';
       if (lines.length && /^(?:<b>)?思路(?:<\/b>)?\s*[：:]/.test(lines[0])) {
         const rest = lines.shift().replace(/^(?:<b>)?思路(?:<\/b>)?\s*[：:]\s*/, '');
         if (rest) ahaHtml = `<div class="sol-aha"><b>切入点</b>${rest}</div>`;
       } else {
-        const autoAha = extractMathAha(q, raw);
+        const autoAha = extractMathAha(q, workRaw);
         if (autoAha) ahaHtml = autoAha;
       }
+      const cleanLines = hasCirc ? lines.map(x => x.replace(/^[①②③④⑤⑥]\s*/, '').trim()).filter(Boolean) : lines;
       let endHtml = '';
-      if (lines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(lines[lines.length - 1]))) {
-        endHtml = `<div class="sol-end">${lines.pop()}</div>`;
+      if (cleanLines.length >= 2 && /^(?:故|因此|所以|综上|答案|选\s*[A-E])/.test(plainText(cleanLines[cleanLines.length - 1]))) {
+        endHtml = `<div class="sol-end">${cleanLines.pop()}</div>`;
       }
-      const bodyHtml = lines.length >= 2
-        ? `<ol class="sol-steps">${lines.map(x => `<li>${x}</li>`).join('')}</ol>`
-        : (lines.length ? `<div class="sol-line">${lines.join('<br>')}</div>` : '');
-      const tip = (needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
-      const takeaway = tip && (!ahaHtml || ahaHtml.indexOf(tip.slice(0, 8)) < 0)
+      const bodyHtml = cleanLines.length >= 2
+        ? `<ol class="sol-steps">${cleanLines.map(x => `<li>${x}</li>`).join('')}</ol>`
+        : (cleanLines.length ? `<div class="sol-line">${cleanLines.join('<br>')}</div>` : '');
+      const tip = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+      const takeaway = customTakeaway || (tip && (!ahaHtml || ahaHtml.indexOf(tip.slice(0, 8)) < 0)
         ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>`
-        : '';
-      if (isFastOk && (lines.length >= 2 || plainText(bodyHtml).length > 80)) {
-        return ahaHtml + endHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整推演</summary><div class="sol-fold-in">${vizHtml}${bodyHtml}</div></details>`;
+        : '');
+      if (isFastOk && (cleanLines.length >= 2 || plainText(bodyHtml).length > 80)) {
+        return ahaHtml + endHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开完整推演</summary><div class="sol-fold-in">${vizHtml}${bodyHtml}${takeaway}</div></details>`;
       }
       return ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway;
     }
