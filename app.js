@@ -133,7 +133,7 @@ function loadData(subj) {
       }
       if (subj === 'math' && !window.MATH_SOL_PATCH_P0) {
         const p = document.createElement('script');
-        p.src = encodeURI('考点清单转化/05-math-p0-sol-patch-63.js') + '?v=26120403';
+        p.src = encodeURI('patches/05-math-p0-sol-patch-63.js') + '?v=26120414';
         p.onload = () => finish(d);
         p.onerror = () => finish(d);
         document.head.append(p);
