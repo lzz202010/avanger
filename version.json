@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "build": "3c31ae3",
+  "updated": "2026-12-04T13:52:00+08:00",
+  "site": "https://lzz202010.github.io/avanger/",
+  "schema": {
+    "indexedDB": { "name": "ultimate", "version": 1 },
+    "localStorage": "v1"
+  }
+}
