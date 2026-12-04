@@ -101,7 +101,7 @@
 .e2p-split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .e2p-split.is-single { grid-template-columns: 1fr; max-width: 720px; margin: 0 auto; }
 @media (min-width: 860px) {
-  .e2p-split:not(.is-single) .e2p-left { position: sticky; top: 62px; max-height: calc(100vh - 96px); overflow-y: auto; padding-right: 4px; }
+  .e2p-split:not(.is-single) .e2p-left { position: sticky; top: 62px; max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); overflow-y: auto; padding-right: 4px; }
 }
 @media (max-width: 859px) {
   .e2p-mtabs { display: grid; }

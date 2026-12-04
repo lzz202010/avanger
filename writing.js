@@ -16,15 +16,39 @@
   wr.drafts = wr.drafts || {};
   const save = () => store(KEY, wr);
 
-  const ITEMS = (window.WR && WR.items) || [];
+  const WB = window.AV_PATCH_WRITING || {};
+  const baseItems = (window.WR && WR.items) || [];
+  const extraItems = Array.isArray(WB.realItems) ? WB.realItems : [];
+  const itemSeen = new Set();
+  const ITEMS = baseItems.concat(extraItems).filter(it => {
+    if (!it || !it.id || itemSeen.has(it.id)) return false;
+    itemSeen.add(it.id);
+    return true;
+  }).sort((a, b) => {
+    const am = a.kind === '模拟' ? 1 : 0, bm = b.kind === '模拟' ? 1 : 0;
+    if (am !== bm) return am - bm;
+    if (!am && (b.y || 0) !== (a.y || 0)) return (b.y || 0) - (a.y || 0);
+    if (a.kind !== b.kind) return a.kind === '管综' ? -1 : 1;
+    if (a.part !== b.part) return a.part === 'lz' ? -1 : 1;
+    return (a.n || 0) - (b.n || 0);
+  });
   const BY = {};
   ITEMS.forEach(it => { BY[it.id] = it; });
 
   const M = window.WR_METHOD || {};
   const PART = { lz: '论证有效性分析', ls: '论说文' };
   const PART_S = { lz: '论证', ls: '论说' };
-  const FALLACIES = ((window.WR && WR.stats && WR.stats.types) || []).map(x => x[0]);
-  const FALLACY_MAP = Object.fromEntries(((window.WR && WR.stats && WR.stats.types) || []));
+  const normChip = s => String(s || '').replace(/[（(][^）)]*[）)]/g, '').trim();
+  const FALLACY_MAP = Object.assign({}, (window.WR && WR.stats && WR.stats.types) ? Object.fromEntries(WR.stats.types) : {});
+  extraItems.forEach(it => {
+    if (it.part !== 'lz') return;
+    const seenInIt = new Set();
+    (it.points || []).forEach(([tp]) => {
+      const k = normChip(tp);
+      if (k && !seenInIt.has(k)) { seenInIt.add(k); FALLACY_MAP[k] = (FALLACY_MAP[k] || 0) + 1; }
+    });
+  });
+  const FALLACIES = Object.keys(FALLACY_MAP).sort((a, b) => (FALLACY_MAP[b] || 0) - (FALLACY_MAP[a] || 0));
   const DOCS = {
     'guide-lz': ['论证有效性分析 · 原指南', () => WR.guide.lz],
     'guide-ls': ['论说文 · 原指南', () => WR.guide.ls],
@@ -41,7 +65,7 @@
   const titleOf = it => it.title || PART[it.part];
   const track = it => ITEMS.filter(x => x.part === it.part && (x.kind === '模拟') === (it.kind === '模拟'));
   const go = h => { location.hash = h; };
-  const normChip = s => String(s || '').replace(/[（(][^）)]*[）)]/g, '').trim();
+  const normChip2 = normChip;
   const freqCls = f => f === 'high' ? 'is-hi' : f === 'mid' ? 'is-mid' : 'is-lo';
   const freqText = f => f === 'high' ? '高频' : f === 'mid' ? '中频' : '低频';
 
@@ -75,6 +99,10 @@
     if (parts[1] === 'method') return renderMethod(parts[2] === 'ls' ? 'ls' : 'lz');
     if (parts[1] === 'doc' && DOCS[parts[2]]) return renderDoc(parts[2]);
     if (parts[1] === 'fallacy' && parts[2]) return renderFallacyDrill(decodeURIComponent(parts[2]));
+    if (parts[1] === 'cases') return renderCases();
+    if (parts[1] === 'compare') return renderFallacyCompare();
+    if (parts[1] === 'traps') return renderShentiTraps();
+    if (parts[1] === 'templates') return renderTemplates();
     return renderHub();
   };
 
@@ -196,7 +224,7 @@
       </div>`;
     } else if (tab === 'fallacy') {
       const maxC = Math.max(1, ...Object.values(FALLACY_MAP));
-      bodyHtml = `<div class="wr-fintro">基于 2021–2026 管综/经综真题统计，点任意谬误直接抽取考过该类型的真题片段专项连刷。</div>
+      bodyHtml = `<div class="wr-fintro">基于 2011–2026 管综/经综真题统计，点任意谬误直接抽取考过该类型的真题片段专项连刷。</div>
       <div class="wr-flist">
         ${FALLACIES.map((name, i) => {
           const cnt = FALLACY_MAP[name] || 0;
@@ -229,6 +257,13 @@
           <b>论说文 · 3 步速成</b>
           <span>万能审题三步 · 四大命题类型 · 联想法 · 20 篇立意</span>
         </a>
+      </div>
+      <div class="wr-sec"><span>专项实战资料包</span></div>
+      <div class="wr-dgrid">
+        <a class="wr-dcard" href="#/writing/cases"><b>商业案例 &amp; 一材多用库</b><span>10 大高频母题 × 40 个鲜活案例与考场论证段</span></a>
+        <a class="wr-dcard" href="#/writing/compare"><b>论证漏洞低分 vs 高分对比</b><span>15 类高频漏洞触发词、拆错骨架与真题升格示范</span></a>
+        <a class="wr-dcard" href="#/writing/traps"><b>论说文审题快测与偏题雷区</b><span>20 道易偏题材料 1 分钟快刷 + 误读诊断</span></a>
+        <a class="wr-dcard" href="#/writing/templates"><b>功能段落句式库</b><span>5 大功能模块 32 句克制型模板（含让步反驳段）</span></a>
       </div>
       <div class="wr-sec"><span>原有资料与考前速查</span></div>
       <div class="wr-dgrid">
@@ -340,7 +375,10 @@
     body.style.setProperty('--fs', wr.fs);
     build(body);
     shell.append(bar, body);
-    if (footHtml) shell.append(footHtml);
+    if (footHtml) {
+      if (typeof footHtml === 'string') { const f = el('div', 'wr-foot'); f.innerHTML = footHtml; shell.append(f); }
+      else shell.append(footHtml);
+    }
     $app.append(shell);
     window.scrollTo(0, 0);
 
@@ -829,6 +867,153 @@
       if (isOpen) renderAnswers();
     }, foot, isLz ? 26 * 60 : 35 * 60, isLz ? 'lz-ideas' : 'ls-shenti');
     document.title = '写作 · ' + titleOf(it);
+  }
+
+  /* ───────────── 增量写作资料包 4 个原生视图 ───────────── */
+  function renderCases() {
+    const data = WB.cases || { meta: {}, items: [] };
+    const themes = (data.meta && data.meta.themes) || [];
+    const items = data.items || [];
+    let curTheme = 'all', curPol = 'all';
+
+    mountFrame('商业案例库', '#/writing', function (box) {
+      const paint = () => {
+        const list = items.filter(x => (curTheme === 'all' || x.theme === curTheme || (x.tags || []).indexOf(curTheme) >= 0) && (curPol === 'all' || x.polarity === curPol));
+        box.innerHTML = `<div class="wr-flt">
+          <button type="button" class="${curPol === 'all' ? 'on' : ''}" data-pol="all">全部 (${items.length})</button>
+          <button type="button" class="${curPol === '正' ? 'on' : ''}" data-pol="正">正面案例</button>
+          <button type="button" class="${curPol === '反' ? 'on' : ''}" data-pol="反">反面教训</button>
+        </div>
+        <div class="wr-flt">
+          <button type="button" class="${curTheme === 'all' ? 'on' : ''}" data-th="all">全部母题</button>
+          ${themes.map(t => `<button type="button" class="${curTheme === t ? 'on' : ''}" data-th="${esc(t)}">${esc(t)}</button>`).join('')}
+        </div>
+        <div class="wr-pack-list">
+          ${list.map(c => `<article class="wr-pack-card">
+            <div class="wr-pack-top">
+              <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
+              <b>${esc(c.name)}</b>
+              <span class="wr-yr">${esc(c.year || '')}</span>
+            </div>
+            <p class="wr-pack-fact">${esc(c.fact || '')}</p>
+            <div class="wr-pack-para"><span>考场论证段</span><p>${esc(c.argPara || '')}</p></div>
+            <div class="wr-tags"><span class="wr-tag is-main">${esc(c.theme)}</span>${(c.tags || []).map(t => `<span class="wr-tag">${esc(t)}</span>`).join('')}</div>
+          </article>`).join('')}
+        </div>`;
+        box.querySelectorAll('[data-pol]').forEach(b => b.onclick = () => { curPol = b.dataset.pol; paint(); });
+        box.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { curTheme = b.dataset.th; paint(); });
+      };
+      paint();
+    }, '<a class="wr-foot-lnk" href="#/writing/templates">去背功能句式 →</a>', 0, 'ls-assoc');
+    document.title = '商业案例库 · 写作';
+  }
+
+  function renderFallacyCompare() {
+    const items = (WB.fallacies && WB.fallacies.items) || [];
+    const cats = [...new Set(items.map(x => x.category).filter(Boolean))];
+    let curCat = 'all';
+
+    mountFrame('论证漏洞拆解对比', '#/writing', function (box) {
+      const paint = () => {
+        const list = items.filter(x => curCat === 'all' || x.category === curCat);
+        box.innerHTML = `<div class="wr-flt">
+          <button type="button" class="${curCat === 'all' ? 'on' : ''}" data-cat="all">全部 (${items.length})</button>
+          ${cats.map(c => `<button type="button" class="${curCat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </div>
+        <div class="wr-pack-list">
+          ${list.map(f => {
+            const cmp = f.compare || {};
+            return `<article class="wr-pack-card">
+              <div class="wr-pack-top">
+                <span class="wr-kind lz">${esc(f.category || '漏洞')}</span>
+                <b>${esc(f.name)}</b>
+              </div>
+              <div class="wr-pack-sub"><b>触发特征：</b>${(f.triggers || []).map(esc).join('；')}</div>
+              ${(f.skeletons || []).length ? `<div class="wr-skels">${f.skeletons.map((s, i) => `<p><b>骨架 ${i + 1}：</b>${esc(s)}</p>`).join('')}</div>` : ''}
+              ${cmp.quote ? `<div class="wr-cmp-box">
+                <div class="wr-cmp-src">${esc(cmp.src || '')}：${esc(cmp.quote)}</div>
+                <div class="wr-cmp-grid">
+                  <div class="wr-cmp-low"><b>低分敷衍</b><p>${esc(cmp.lowScore || '')}</p><small>${esc(cmp.lowWhy || '')}</small></div>
+                  <div class="wr-cmp-hi"><b>高分拆透</b><p>${esc(cmp.highScore || '')}</p></div>
+                </div>
+              </div>` : ''}
+            </article>`;
+          }).join('')}
+        </div>`;
+        box.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { curCat = b.dataset.cat; paint(); });
+      };
+      paint();
+    }, '<a class="wr-foot-lnk" href="#/writing">回真题实战 →</a>', 0, 'lz-ideas');
+    document.title = '漏洞对比拆解 · 写作';
+  }
+
+  function renderShentiTraps() {
+    const items = (WB.traps && WB.traps.items) || [];
+    const types = [...new Set(items.map(x => x.type).filter(Boolean))];
+    let curType = 'all';
+    const opened = new Set();
+
+    mountFrame('审题立意快测', '#/writing', function (box) {
+      const paint = () => {
+        const list = items.filter(x => curType === 'all' || x.type === curType);
+        box.innerHTML = `<div class="wr-flt">
+          <button type="button" class="${curType === 'all' ? 'on' : ''}" data-tp="all">全部 (${items.length})</button>
+          ${types.map(t => `<button type="button" class="${curType === t ? 'on' : ''}" data-tp="${esc(t)}">${esc(t)}</button>`).join('')}
+        </div>
+        <div class="wr-pack-list">
+          ${list.map(it => {
+            const isOpen = opened.has(it.id);
+            return `<article class="wr-pack-card">
+              <div class="wr-pack-top">
+                <span class="wr-kind ls">${esc(it.type)}</span>
+                <b>${esc(it.title)}</b>
+                <span class="wr-yr">${esc(it.src || '')}</span>
+              </div>
+              <p class="wr-pack-fact">${esc(it.material || '')}</p>
+              <button type="button" class="wr-trap-tog" data-open="${esc(it.id)}">${isOpen ? '收起立意与雷区' : '查看精准立意与偏题雷区'}</button>
+              ${isOpen ? `<div class="wr-trap-ans">
+                <div class="wr-trap-good"><b>高分立意</b>${(it.goodTheses || []).map(g => `<p>${esc(g)}</p>`).join('')}</div>
+                <div class="wr-trap-bad"><b>偏题雷区</b>${(it.traps || []).map(tr => `<p><span>误读：${esc(tr.wrong)}</span><small>原因：${esc(tr.why)}</small></p>`).join('')}</div>
+              </div>` : ''}
+            </article>`;
+          }).join('')}
+        </div>`;
+        box.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { curType = b.dataset.tp; paint(); });
+        box.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+          const id = b.dataset.open;
+          if (opened.has(id)) opened.delete(id); else opened.add(id);
+          paint();
+        });
+      };
+      paint();
+    }, '<a class="wr-foot-lnk" href="#/writing/cases">配套商业案例 →</a>', 0, 'ls-shenti');
+    document.title = '审题快测 · 写作';
+  }
+
+  function renderTemplates() {
+    const groups = (WB.templates && WB.templates.groups) || [];
+    let curId = groups[0] ? groups[0].id : '';
+
+    mountFrame('功能段落句式库', '#/writing', function (box) {
+      const paint = () => {
+        const g = groups.find(x => x.id === curId) || groups[0];
+        if (!g) { box.innerHTML = '<div class="wr-empty">暂无模板数据</div>'; return; }
+        box.innerHTML = `<div class="wr-flt">
+          ${groups.map(x => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-gid="${esc(x.id)}">${esc(x.name.replace(/（.*）/, ''))}</button>`).join('')}
+        </div>
+        <div class="wr-fintro">${esc(g.desc || '')}</div>
+        <div class="wr-pack-list">
+          ${(g.items || []).map(it => `<article class="wr-pack-card">
+            <div class="wr-pack-top"><b>${esc(it.scene || '')}</b></div>
+            <div class="wr-tpl-pat">${esc(it.pattern || '').replace(/【([^】]+)】/g, '<em>【$1】</em>')}</div>
+            <div class="wr-pack-para"><span>真题示范</span><p>${esc(it.example || '')}</p></div>
+          </article>`).join('')}
+        </div>`;
+        box.querySelectorAll('[data-gid]').forEach(b => b.onclick = () => { curId = b.dataset.gid; paint(); });
+      };
+      paint();
+    }, '<a class="wr-foot-lnk" href="#/writing/traps">去测审题防偏 →</a>', 0, 'ls-shenti');
+    document.title = '功能段落句式 · 写作';
   }
 
   window.addEventListener('hashchange', function () {

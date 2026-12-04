@@ -22,7 +22,8 @@
 | `figs/` | 题目图片（约 2680 个） | ✅ |
 | `vendor/` | KaTeX、marked、html2canvas 本地依赖 | ✅ |
 | `sw.js` `manifest.json` `icon-*` | PWA 资源 | ✅ |
-| `patches/` | 运行时解析补丁（`05-math-p0-sol-patch-63.js` → `window.MATH_SOL_PATCH_P0`，63 题） | ✅ |
+| `patches/` | 运行时编译补丁包（`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`） | ✅ |
+| `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`bump.mjs`） | ✅ |
 | `_materials/` | 课程资料、真题 PDF、补丁包原始文件（约 118MB） | ❌ git 忽略 |
 | `启动avanger.command` | 本地预览脚本（python3 http.server 8336） | ❌ git 忽略 |
 
@@ -60,7 +61,7 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 - **不要改 `data-*.js` 的字段结构**（`qs[].id/stem/c1/c2/ans/t/kind` 等）——手机端 IndexedDB 存着旧数据，没有迁移逻辑。
 - **不要改 localStorage key**：`e2.manual`、`e2.myans`、`e2.notes.v1`、`e2.vocab.v1`、`e2.wr2.*.v1` 等，改了就是老用户数据丢失。
 - **不要把 `_materials/` 加进部署集**：里面是课程 PDF 与补丁包，118MB 且不应公开。
-- 补丁：`app.js` 只加载 `patches/05-math-p0-sol-patch-63.js`（数学 P0 · 63 题解析）。`_materials/补丁包/已嵌入/` 里的 07/08/09 与 `待嵌入/` 的 10–16 **没有任何代码引用**，改动它们不会影响线上；要启用需先加加载逻辑或合并进 `data-*.js`。
+- 补丁：用 `node scripts/build-patches.mjs` 将 `_materials/补丁包/` 合并编译为 `patches/math-bundle.js`、`patches/logic-bundle.js`、`patches/writing-bundle.js`，由 `app.js` / `writing.js` 运行时覆盖加载，不改 `data-*.js`。用 `node scripts/bump.mjs <tag>` 同步全部版本号。
 
 ## 常见任务 → 去哪改
 

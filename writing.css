@@ -404,3 +404,53 @@
 .wm-det-in p { margin: 0 0 5px; }
 .wm-ex { margin-top: 5px; padding: 7px 9px; border-radius: 7px; background: var(--bg2); font-size: 12px; line-height: 1.55; }
 .wm-ex span { font-weight: 600; color: var(--acc); }
+
+/* 增量写作资料包卡片 */
+.wr-pack-list { display: flex; flex-direction: column; gap: 10px; }
+.wr-pack-card {
+  padding: 13px 14px; border-radius: 13px; border: 1px solid var(--line);
+  background: var(--card); box-shadow: var(--hi);
+}
+.wr-pack-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.wr-pack-top b { font-size: 14.5px; color: var(--ink); flex: 1; min-width: 0; }
+.wr-pol { padding: 2px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.wr-pol.is-pos { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.wr-pol.is-neg { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.wr-pack-fact { margin: 0 0 8px; font-size: 13.5px; line-height: 1.65; color: var(--soft); }
+.wr-pack-para { padding: 9px 11px; border-radius: 9px; background: var(--bg2); margin-bottom: 8px; }
+.wr-pack-para span { display: block; font-size: 11.5px; font-weight: 600; color: var(--acc); margin-bottom: 3px; }
+.wr-pack-para p { margin: 0; font-size: 13px; line-height: 1.68; color: var(--ink); }
+.wr-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.wr-tag { padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); font-size: 11.5px; color: var(--mute); }
+.wr-tag.is-main { border-color: color-mix(in srgb, var(--acc) 35%, var(--line)); color: var(--acc); font-weight: 600; }
+.wr-pack-sub { font-size: 12.5px; line-height: 1.6; color: var(--soft); margin-bottom: 8px; }
+.wr-skels { padding: 8px 10px; border-radius: 9px; background: var(--bg2); margin-bottom: 8px; }
+.wr-skels p { margin: 0 0 5px; font-size: 12.5px; line-height: 1.62; color: var(--ink); }
+.wr-skels p:last-child { margin-bottom: 0; }
+.wr-cmp-box { border-top: 1px dashed var(--line); padding-top: 8px; }
+.wr-cmp-src { font-size: 12px; color: var(--mute); margin-bottom: 7px; line-height: 1.55; }
+.wr-cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 560px) { .wr-cmp-grid { grid-template-columns: 1fr; } }
+.wr-cmp-low, .wr-cmp-hi { padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line); font-size: 12.5px; line-height: 1.6; }
+.wr-cmp-low { background: color-mix(in srgb, var(--bad) 5%, var(--card)); border-color: color-mix(in srgb, var(--bad) 25%, var(--line)); }
+.wr-cmp-low b { color: var(--bad); display: block; margin-bottom: 3px; }
+.wr-cmp-low p, .wr-cmp-hi p { margin: 0; color: var(--ink); }
+.wr-cmp-low small { display: block; margin-top: 4px; color: var(--mute); line-height: 1.5; }
+.wr-cmp-hi { background: color-mix(in srgb, var(--ok) 5%, var(--card)); border-color: color-mix(in srgb, var(--ok) 25%, var(--line)); }
+.wr-cmp-hi b { color: var(--ok); display: block; margin-bottom: 3px; }
+.wr-trap-tog {
+  width: 100%; padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--bg2); color: var(--acc); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.wr-trap-ans { margin-top: 9px; display: flex; flex-direction: column; gap: 8px; }
+.wr-trap-good, .wr-trap-bad { padding: 9px 11px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; }
+.wr-trap-good { background: color-mix(in srgb, var(--ok) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 25%, var(--line)); }
+.wr-trap-good b { color: var(--ok); display: block; margin-bottom: 3px; }
+.wr-trap-bad { background: color-mix(in srgb, var(--bad) 5%, var(--card)); border: 1px solid color-mix(in srgb, var(--bad) 25%, var(--line)); }
+.wr-trap-bad b { color: var(--bad); display: block; margin-bottom: 4px; }
+.wr-trap-good p, .wr-trap-bad p { margin: 0 0 5px; color: var(--ink); }
+.wr-trap-bad p:last-child, .wr-trap-good p:last-child { margin-bottom: 0; }
+.wr-trap-bad span { display: block; font-weight: 600; }
+.wr-trap-bad small { display: block; color: var(--mute); }
+.wr-tpl-pat { font-size: 13.5px; line-height: 1.7; color: var(--ink); margin-bottom: 8px; }
+.wr-tpl-pat em { font-style: normal; color: var(--acc); font-weight: 600; }

@@ -1,0 +1,37 @@
+'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = '/Users/LZZ/Desktop/avanger';
+const tag = process.argv[2] || (() => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return String(d.getFullYear()).slice(-2) + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours());
+})();
+
+function bumpFile(rel, fn) {
+  const fp = path.join(BASE, rel);
+  const prev = fs.readFileSync(fp, 'utf8');
+  const next = fn(prev);
+  if (next !== prev) fs.writeFileSync(fp, next);
+}
+
+bumpFile('index.html', s =>
+  s.replace(/\b(writing\.css|e2-native\.css|style\.css|files\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
+);
+bumpFile('app.js', s =>
+  s.replace(/\b(patches\/math-bundle\.js|patches\/logic-bundle\.js|patches\/writing-bundle\.js|e2-native\.js|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)
+    .replace(/const v = '\?v=\d+';/g, `const v = '?v=${tag}';`)
+    .replace(/(patches\/(?:math|logic)-bundle\.js)\?v=\d+/g, `$1?v=${tag}`)
+);
+bumpFile('sw.js', s =>
+  s.replace(/const CACHE = 'avanger-\d+';/, `const CACHE = 'avanger-${tag}';`)
+);
+bumpFile('version.json', s => {
+  const obj = JSON.parse(s);
+  obj.version = '1.5.0';
+  obj.updated = new Date().toISOString();
+  return JSON.stringify(obj, null, 2) + '\n';
+});
+
+console.log('Bumped cache tag to:', tag);
