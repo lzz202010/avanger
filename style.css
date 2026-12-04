@@ -1415,28 +1415,40 @@ body.e2mode::before { display: none; }
 .case-fold .case-panel { margin-top: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; animation: none; }
 
 /* ───── 创新模块 13: 三级字号统一度量 & 笔记式扁平解析排版 ───── */
-:root { --qfs: 16.5px; }
-html[data-size="sm"] { --qfs: 15px; }
-html[data-size="lg"] { --qfs: 18px; }
+:root { --qfs: 17px; }
+html[data-size="sm"] { --qfs: 16px; }
+html[data-size="lg"] { --qfs: 19px; }
 @media (max-width: 700px) {
-  html:not([data-size="sm"]):not([data-size="lg"]) { --qfs: 16px; }
+  html:not([data-size="sm"]):not([data-size="lg"]) { --qfs: 16.5px; }
 }
 
 /* Tier 1 正文阅读级:题干 / 选项 / 解析正文全统一，不再忽大忽小 */
-.stem, .conds p { font-size: var(--qfs); line-height: 1.78; letter-spacing: 0.01em; color: var(--ink); }
-.opt { font-size: 15.5px; line-height: 1.62; color: var(--ink); }
+.stem, .conds p { font-size: var(--qfs); line-height: 1.92; letter-spacing: 0.02em; color: var(--ink); }
+.opt { font-size: 15.5px; line-height: 1.76; letter-spacing: 0.015em; color: var(--ink); }
+.opts { gap: 10px; margin-top: 22px; }
+.verdict { margin-top: 22px; }
 .sol {
-  padding: 18px 20px;
+  padding: 19px 21px;
   font-family: var(--read);
-  font-size: 14.5px;
-  line-height: 1.76;
+  font-size: 15.5px;
+  line-height: 1.95;
+  letter-spacing: 0.015em;
   color: var(--ink);
 }
 .sol-body, .sol-line, .sol-steps li, .sol-node, .sol-think, .sol-end, .sol-opt-row span {
   font-family: var(--read);
   font-size: inherit;
-  line-height: 1.76;
+  line-height: 1.95;
+  letter-spacing: 0.012em;
   color: var(--ink);
+}
+.sol-steps li { margin: 8px 0; }
+.sol-steps { padding-left: 20px; margin: 10px 0; }
+@media (max-width: 700px) {
+  .stem, .conds p { line-height: 1.85; letter-spacing: 0.01em; }
+  .sol { font-size: 15px; line-height: 1.9; padding: 16px 16px; }
+  .sol-body, .sol-line { line-height: 1.9; }
+  .opt { padding: 12px 13px; }
 }
 .sol-expr-box {
   margin: 10px 0;
