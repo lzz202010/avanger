@@ -301,6 +301,7 @@ html[data-style="forest"] .home .num, html[data-style="ink"] .home .num { font-w
 .kind-pill.gap { color: var(--acc); background: color-mix(in srgb, var(--acc) 7%, var(--card)); border-color: color-mix(in srgb, var(--acc) 36%, var(--line)); }
 .kind-pill.slip { color: var(--soft); background: var(--bg2); }
 
+.sol-placeholder { margin-top: 10px; padding: 26px 18px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--mute); font-size: 13.5px; text-align: center; }
 .sol { margin-top: 10px; padding: 15px 17px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); box-shadow: var(--hi), var(--sh); font-size: 14.5px; line-height: 1.76; color: var(--ink); overflow-x: auto; overflow-wrap: anywhere; }
 .sol:empty { display: none; }
 .sol img { max-width: 100%; border-radius: 6px; }

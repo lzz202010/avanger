@@ -40,7 +40,7 @@ index.html → files.js (U.FILES/UMETA) → app.js
 
 | 位置 | 现状 |
 |---|---|
-| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26120313` ×3（writing.css、e2-native.css、files.js）、`?v=26120403` ×2（style.css、app.js） |
+| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26120424` ×1（app.js）、`?v=26120313` ×3（writing.css、e2-native.css、files.js）、`?v=26120403` ×1（style.css） |
 | `manifest.json` | 3 个图标 `?v=26120414` |
 | `app.js` | 内部 5 处（`26120313` ×3、`26120403` ×2） |
 | `sw.js` | `CACHE = 'avanger-26120403'` |
@@ -69,6 +69,7 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 | 首页/导航/路由 | `app.js`（路由表）+ `index.html`（`<nav>`） |
 | 增删考点/套卷 | `files.js` 的 `UMETA`，题库内容在对应 `data-*.js` |
 | 答题/判分/计时 | `app.js`（`elasticSec`、判分相关函数） |
+| 练习页左右分屏 | `app.js` `viewSession()` 的 `bodyL`/`bodyR`（题目+选项 / 解析）与 `style.css` 的 `.qleft/.qright/--qsplit`（可拖动，双击复位） |
 | 写作模块 | `writing.js` + `writing-data.js` + `writing.css` |
 | 词汇/子应用 | `e2/`（独立入口，自带样式与 SW） |
 | 主题/字号 | `style.css` 顶部变量 + `index.html` 里的 `data-style` 初始化脚本 |

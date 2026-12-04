@@ -3915,8 +3915,9 @@ function viewSession() {
       ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
-      ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}`;
-      bodyR = `${optsOf(id, q, a)}${verdictOf(id, q, a)}`;
+      ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}
+      ${optsOf(id, q, a)}`;
+      bodyR = `${verdictOf(id, q, a)}${reveal ? '' : '<div class="sol-placeholder">作答后，解析会显示在这一栏</div>'}`;
     } else {
       const shared = q.stem.slice(0, q.stem.length - q.ask.length).replace(/(<br>)+$/, '');
       bodyL = `<div class="meta"><span>${esc(q.src.replace(/ 第 \d+ 题$/, ''))} · 共 ${pids.length} 问</span>${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1">复制图</a></div>
