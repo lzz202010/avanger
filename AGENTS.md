@@ -39,12 +39,13 @@ index.html → files.js (U.FILES/UMETA) → app.js
 
 | 位置 | 现状 |
 |---|---|
-| `index.html` | 8 处 `?v=26120313`，2 处 `?v=26120403` |
-| `app.js` | 内部 5 处 `26120313` / `26120403` |
+| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26120313` ×3（writing.css、e2-native.css、files.js）、`?v=26120403` ×2（style.css、app.js） |
+| `manifest.json` | 3 个图标 `?v=26120414` |
+| `app.js` | 内部 5 处（`26120313` ×3、`26120403` ×2） |
 | `sw.js` | `CACHE = 'avanger-26120403'` |
 | `e2/sw.js` | `CACHE = 'e2-v24'` |
 
-没有单一真相源，改版本要同时改这 4 处（共 16 个字符串）。下一步计划加 `scripts/bump.mjs` 一键重写。
+没有单一真相源，改版本要同时改这 5 处（约 20 个字符串）。下一步计划加 `scripts/bump.mjs` 一键重写。
 
 ## 常用命令
 

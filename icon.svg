@@ -1,21 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#101521"/>
-      <stop offset="100%" stop-color="#080b12"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="48%">
-      <stop offset="0%" stop-color="#4e8cff" stop-opacity="0.26"/>
-      <stop offset="100%" stop-color="#080b12" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="gem" x1="15%" y1="15%" x2="85%" y2="85%">
-      <stop offset="0%" stop-color="#1BA1E3"/>
-      <stop offset="45%" stop-color="#5489D6"/>
-      <stop offset="80%" stop-color="#9B72CB"/>
-      <stop offset="100%" stop-color="#D96570"/>
-    </linearGradient>
-  </defs>
-  <rect width="192" height="192" rx="42" fill="url(#bg)"/>
-  <rect width="192" height="192" rx="42" fill="url(#glow)"/>
-  <path fill="url(#gem)" d="M96 22 C99.5 64 128 92.5 170 96 C128 99.5 99.5 128 96 170 C92.5 128 64 99.5 22 96 C64 92.5 92.5 64 96 22 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0E1015"/>
+  <path d="M 406 256 A 150 150 0 1 1 378.9 170.0" fill="none" stroke="#EEF1F6" stroke-width="56" stroke-linecap="butt"/>
+  <path d="M 406 256 H 296" fill="none" stroke="#EEF1F6" stroke-width="56" stroke-linecap="round"/>
 </svg>
