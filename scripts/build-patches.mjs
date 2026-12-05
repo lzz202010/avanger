@@ -170,10 +170,40 @@ function cleanDeepItem(it) {
   return out;
 }
 
+// 轻量叠加补丁（*_REAL_FAST_UPGRADE_*）：只覆盖 tracks.fast，
+// 必须保留深度精解里已有的 std / stopLoss，不能整块替换 tracks。
+function applyFastOverlay(subj, deepMap, obj, file) {
+  const stat = fastStats[subj];
+  stat.files.push(file);
+  for (const [id, it] of Object.entries(obj.items)) {
+    const inBank = subj === 'math' ? mathIds.has(id) : logicIds.has(id);
+    if (!inBank) throw new Error(`${subj} fast-overlay id not in bank: ${file} ${id}`);
+    const fast = it && it.tracks && typeof it.tracks.fast === 'string' ? it.tracks.fast : null;
+    if (fast === null) throw new Error(`${subj} fast-overlay missing tracks.fast: ${file} ${id}`);
+    const cur = deepMap[id];
+    if (!cur) {
+      // 该题原本没有深度精解：只落一条 fast，运行时 q.tracks 整体替换也不丢原有内容
+      deepMap[id] = { tracks: { fast: sanitizeRichText(fast, false) } };
+      stat.stubbed++;
+      continue;
+    }
+    cur.tracks = cur.tracks || {};
+    cur.tracks.fast = sanitizeRichText(fast, false);
+    stat.upgraded++;
+  }
+}
+
 const mathDeep = {};
 const logicDeep = {};
 const mathMocks = [];
 const logicMocks = [];
+// 轻量叠加补丁（仅覆盖 tracks.fast）统计：upgraded=并入已有深度精解，stubbed=该题原本没有深度精解
+const fastStats = {
+  math: { upgraded: 0, stubbed: 0, files: [] },
+  logic: { upgraded: 0, stubbed: 0, files: [] }
+};
+// 未被任何分支接管的补丁文件（防静默丢失）
+const unknownKeys = [];
 const wrBundle = {
   realItems: [],
   cases: null,
@@ -217,6 +247,10 @@ for (const dir of DIRS) {
         if (!logicIds.has(id)) throw new Error('Logic deep miss: ' + f + ' ' + id);
         logicDeep[id] = cleanDeepItem(it);
       }
+    } else if (key.startsWith('MATH_REAL_FAST_UPGRADE_') && obj.items) {
+      applyFastOverlay('math', mathDeep, obj, f);
+    } else if (key.startsWith('LOGIC_REAL_FAST_UPGRADE_') && obj.items) {
+      applyFastOverlay('logic', logicDeep, obj, f);
     } else if (key.startsWith('MOCK_2027_MATH')) {
       const numMatch = f.match(/math(\d)?-/);
       const idx = numMatch && numMatch[1] ? +numMatch[1] : 1;
@@ -267,6 +301,9 @@ for (const dir of DIRS) {
       wrBundle.traps = obj;
     } else if (key === 'WR_PATCH_LS_TEMPLATES') {
       wrBundle.templates = obj;
+    } else {
+      // 兜底告警：补丁文件的全局键名不在已知分支里，若直接忽略会导致内容静默丢失
+      unknownKeys.push(f + ' → ' + key);
     }
   }
 }
@@ -313,3 +350,11 @@ console.log('BUILT SUCCESSFULLY:');
 console.log('  math-bundle.js:', Object.keys(mathDeep).length, 'deep,', mathMocks.length, 'mocks,', mathMocks.reduce((a, m) => a + m.qs.length, 0), 'mock qs,', Math.round(fs.statSync(path.join(OUT_DIR, 'math-bundle.js')).size / 1024) + 'KB');
 console.log('  logic-bundle.js:', Object.keys(logicDeep).length, 'deep,', logicMocks.length, 'mocks,', logicMocks.reduce((a, m) => a + m.qs.length, 0), 'mock qs,', Math.round(fs.statSync(path.join(OUT_DIR, 'logic-bundle.js')).size / 1024) + 'KB');
 console.log('  writing-bundle.js:', wrBundle.realItems.length, 'realItems,', wrBundle.cases.items.length, 'cases,', wrBundle.fallacies.items.length, 'fallacies,', wrBundle.traps.items.length, 'traps,', wrBundle.templates.groups.length, 'tpl groups,', Math.round(fs.statSync(path.join(OUT_DIR, 'writing-bundle.js')).size / 1024) + 'KB');
+console.log('  fast-overlay math :', fastStats.math.upgraded, '并入已有深度精解,', fastStats.math.stubbed, '新建,来自', fastStats.math.files.join(', ') || '(无)');
+console.log('  fast-overlay logic:', fastStats.logic.upgraded, '并入已有深度精解,', fastStats.logic.stubbed, '新建,来自', fastStats.logic.files.join(', ') || '(无)');
+if (unknownKeys.length) {
+  console.log('  ⚠ 以下补丁文件的全局键未被接管(内容未进包,请补分支):');
+  unknownKeys.forEach(k => console.log('     - ' + k));
+} else {
+  console.log('  所有补丁文件均已被识别 ✓');
+}

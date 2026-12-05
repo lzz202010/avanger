@@ -96,8 +96,6 @@ const loading = {};
 function loadData(subj) {
   if (DATA[subj] && DATA[subj].byId) return Promise.resolve(DATA[subj]);
   return loading[subj] = loading[subj] || new Promise(function (ok, fail) {
-    const s = document.createElement('script');
-    s.src = window.UFILES[subj];
     const finish = function (d) {
       // 按 id 去重（保留解析更完整的一条，避免数据重复项出现在考点与搜题列表）
       const seenMap = new Map();
@@ -148,29 +146,38 @@ function loadData(subj) {
       indexBank(d, subj);
       ok(d);
     };
-    s.onload = function () {
-      const d = DATA[subj];
-      if (!d || !Array.isArray(d.qs)) {
-        delete loading[subj]; s.remove(); fail(new Error('题库数据异常：' + subj)); return;
-      }
-      if (subj === 'math' && !window.AV_PATCH_MATH) {
-        const p = document.createElement('script');
-        p.src = 'patches/math-bundle.js?v=26120501';
-        p.onload = () => finish(d);
-        p.onerror = () => finish(d);
-        document.head.append(p);
-      } else if (subj === 'logic' && !window.AV_PATCH_LOGIC) {
-        const p = document.createElement('script');
-        p.src = 'patches/logic-bundle.js?v=26120501';
-        p.onload = () => finish(d);
-        p.onerror = () => finish(d);
-        document.head.append(p);
-      } else {
-        finish(d);
-      }
+    const inject = function (src) {
+      return new Promise(function (res, rej) {
+        const el = document.createElement('script');
+        el.src = src; el.async = true; try { el.fetchPriority = 'high'; } catch (e) {}
+        el.onload = function () { res(); };
+        el.onerror = function () { rej(new Error('加载失败: ' + src)); };
+        document.head.appendChild(el);
+      });
     };
-    s.onerror = function (e) { delete loading[subj]; s.remove(); fail(e || new Error('题库加载失败：' + subj)); };
-    document.head.append(s);
+    // files.js 里的启动器可能已经预取了数据与补丁包；有就复用，没有就现取，两者并行
+    const pre = (window.__QS && window.__QS.subj === subj) ? window.__QS : null;
+    const dataUrl = window.UFILES[subj];
+    const bv = window.UFILES.b || '26120521';
+    const bundleUrl = subj === 'math' ? 'patches/math-bundle.js?v=' + bv
+      : subj === 'logic' ? 'patches/logic-bundle.js?v=' + bv : null;
+
+    const dataP = (pre && pre.data)
+      ? pre.data.catch(function () { return inject(dataUrl); })
+      : inject(dataUrl);
+    let bundleP = Promise.resolve();
+    if (bundleUrl) {
+      const have = subj === 'math' ? window.AV_PATCH_MATH : window.AV_PATCH_LOGIC;
+      if (!have) {
+        const src = (pre && pre.bundle) ? pre.bundle : inject(bundleUrl);
+        bundleP = src.catch(function () { return inject(bundleUrl).catch(function () {}); });
+      }
+    }
+    Promise.all([dataP, bundleP]).then(function () {
+      const d = DATA[subj];
+      if (!d || !Array.isArray(d.qs)) { delete loading[subj]; fail(new Error('题库数据异常：' + subj)); return; }
+      finish(d);
+    }).catch(function (e) { delete loading[subj]; fail(e || new Error('题库加载失败：' + subj)); });
   });
 }
 function topicsOf(subj) { return META[subj].topics; }
@@ -1618,7 +1625,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120501';
+  const v = '?v=26120521';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1631,7 +1638,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120501';
+  t.src = 'e2-native.js?v=26120521';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1639,7 +1646,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120501';
+  t.src = 'data-math-formulas.js?v=26120521';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1647,7 +1654,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120501';
+  t.src = 'logic-notes-index.js?v=26120521';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
