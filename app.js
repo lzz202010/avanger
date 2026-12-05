@@ -93,6 +93,76 @@ function buildAllPapers(d, subj) {
 const META = window.UMETA;
 const DATA = window.UDATA = window.UDATA || {};
 const loading = {};
+function scriptInject(src) {
+  return new Promise(function (res, rej) {
+    const el = document.createElement('script');
+    el.src = src; el.async = true;
+    try { el.fetchPriority = 'high'; } catch (e) {}
+    el.onload = function () { res(); };
+    el.onerror = function () { rej(new Error('加载失败: ' + src)); };
+    document.head.appendChild(el);
+  });
+}
+function mergePatchBundle(d, subj) {
+  const bundle = subj === 'math' ? window.AV_PATCH_MATH
+    : subj === 'logic' ? window.AV_PATCH_LOGIC : null;
+  if (!bundle) return false;
+  if (bundle.deep) {
+    d.qs.forEach(function (q) {
+      const patch = bundle.deep[q.id];
+      if (!patch) return;
+      if (patch.sol) q.sol = patch.sol;
+      if (patch.reflex) q.reflex = patch.reflex;
+      if (patch.blasts) q.blasts = patch.blasts;
+      if (patch.svg) q.svg = patch.svg;
+      if (patch.svgCap) q.svgCap = patch.svgCap;
+      if (patch.tracks) q.tracks = patch.tracks;
+      if (patch.ironRule) q.ironRule = patch.ironRule;
+      if (patch.miniTest) q.miniTest = patch.miniTest;
+    });
+  }
+  if (Array.isArray(bundle.mocks)) {
+    const existQ = new Set(d.qs.map(function (q) { return q.id; }));
+    d.papers = d.papers || [];
+    const existP = new Set(d.papers.map(function (p) { return p.id; }));
+    bundle.mocks.forEach(function (m) {
+      if (Array.isArray(m.qs)) m.qs.forEach(function (q) {
+        if (!existQ.has(q.id)) { d.qs.push(q); existQ.add(q.id); }
+      });
+      if (m.paper && !existP.has(m.paper.id)) { d.papers.push(m.paper); existP.add(m.paper.id); }
+    });
+  }
+  return true;
+}
+function reindexBank(d, subj) {
+  d.byId = {};
+  d.qs.forEach(function (q) { d.byId[q.id] = q; });
+  d.grp = {};
+  d.qs.forEach(function (q) { if (q.grp) (d.grp[q.grp] = d.grp[q.grp] || []).push(q.id); });
+  d.topic = {};
+  d.topics.forEach(function (t) { d.topic[t.id] = t; });
+  d.allPapers = buildAllPapers(d, subj);
+  indexBank(d, subj);
+}
+/* 解析补丁包体积大（gzip 约 470KB），放到题库就绪之后的空闲时间再拉，不挡首屏 */
+function loadPatchBundle(subj, d) {
+  if (d.__bundle) return;
+  const bv = window.UFILES.b || '26120521';
+  const url = subj === 'math' ? 'patches/math-bundle.js?v=' + bv
+    : subj === 'logic' ? 'patches/logic-bundle.js?v=' + bv : null;
+  if (!url) return;
+  const have = subj === 'math' ? window.AV_PATCH_MATH : window.AV_PATCH_LOGIC;
+  const apply = function () {
+    if (mergePatchBundle(d, subj)) {
+      d.__bundle = 1;
+      reindexBank(d, subj);
+      document.dispatchEvent(new CustomEvent('av:bundle', { detail: { subj: subj } }));
+    }
+  };
+  if (have) { apply(); return; }
+  const pre = (window.__QS && window.__QS.subj === subj && window.__QS.bundle) ? window.__QS.bundle : null;
+  (pre ? pre.catch(function () { return scriptInject(url); }) : scriptInject(url)).then(apply).catch(function () {});
+}
 function loadData(subj) {
   if (DATA[subj] && DATA[subj].byId) return Promise.resolve(DATA[subj]);
   return loading[subj] = loading[subj] || new Promise(function (ok, fail) {
@@ -104,76 +174,12 @@ function loadData(subj) {
         if (!prev || (q.sol || '').length > (prev.sol || '').length) seenMap.set(q.id, q);
       });
       if (seenMap.size < d.qs.length) d.qs = Array.from(seenMap.values());
-      const bundle = subj === 'math' ? window.AV_PATCH_MATH
-        : subj === 'logic' ? window.AV_PATCH_LOGIC : null;
-      if (bundle && bundle.deep) {
-        d.qs.forEach(function (q) {
-          const patch = bundle.deep[q.id];
-          if (!patch) return;
-          if (patch.sol) q.sol = patch.sol;
-          if (patch.reflex) q.reflex = patch.reflex;
-          if (patch.blasts) q.blasts = patch.blasts;
-          if (patch.svg) q.svg = patch.svg;
-          if (patch.svgCap) q.svgCap = patch.svgCap;
-          if (patch.tracks) q.tracks = patch.tracks;
-          if (patch.ironRule) q.ironRule = patch.ironRule;
-          if (patch.miniTest) q.miniTest = patch.miniTest;
-        });
-      }
-      if (bundle && Array.isArray(bundle.mocks)) {
-        const existQ = new Set(d.qs.map(q => q.id));
-        d.papers = d.papers || [];
-        const existP = new Set(d.papers.map(p => p.id));
-        bundle.mocks.forEach(function (m) {
-          if (Array.isArray(m.qs)) {
-            m.qs.forEach(function (q) {
-              if (!existQ.has(q.id)) { d.qs.push(q); existQ.add(q.id); }
-            });
-          }
-          if (m.paper && !existP.has(m.paper.id)) {
-            d.papers.push(m.paper);
-            existP.add(m.paper.id);
-          }
-        });
-      }
-      d.byId = {};
-      d.qs.forEach(function (q) { d.byId[q.id] = q; });
-      d.grp = {};
-      d.qs.forEach(function (q) { if (q.grp) (d.grp[q.grp] = d.grp[q.grp] || []).push(q.id); });
-      d.topic = {};
-      d.topics.forEach(function (t) { d.topic[t.id] = t; });
-      d.allPapers = buildAllPapers(d, subj);
-      indexBank(d, subj);
+      reindexBank(d, subj);
       ok(d);
+      setTimeout(function () { loadPatchBundle(subj, d); }, 0);
     };
-    const inject = function (src) {
-      return new Promise(function (res, rej) {
-        const el = document.createElement('script');
-        el.src = src; el.async = true; try { el.fetchPriority = 'high'; } catch (e) {}
-        el.onload = function () { res(); };
-        el.onerror = function () { rej(new Error('加载失败: ' + src)); };
-        document.head.appendChild(el);
-      });
-    };
-    // files.js 里的启动器可能已经预取了数据与补丁包；有就复用，没有就现取，两者并行
-    const pre = (window.__QS && window.__QS.subj === subj) ? window.__QS : null;
-    const dataUrl = window.UFILES[subj];
-    const bv = window.UFILES.b || '26120521';
-    const bundleUrl = subj === 'math' ? 'patches/math-bundle.js?v=' + bv
-      : subj === 'logic' ? 'patches/logic-bundle.js?v=' + bv : null;
-
-    const dataP = (pre && pre.data)
-      ? pre.data.catch(function () { return inject(dataUrl); })
-      : inject(dataUrl);
-    let bundleP = Promise.resolve();
-    if (bundleUrl) {
-      const have = subj === 'math' ? window.AV_PATCH_MATH : window.AV_PATCH_LOGIC;
-      if (!have) {
-        const src = (pre && pre.bundle) ? pre.bundle : inject(bundleUrl);
-        bundleP = src.catch(function () { return inject(bundleUrl).catch(function () {}); });
-      }
-    }
-    Promise.all([dataP, bundleP]).then(function () {
+    const pre = (window.__QS && window.__QS.subj === subj && window.__QS.data) ? window.__QS.data : null;
+    (pre ? pre.catch(function () { return scriptInject(window.UFILES[subj]); }) : scriptInject(window.UFILES[subj])).then(function () {
       const d = DATA[subj];
       if (!d || !Array.isArray(d.qs)) { delete loading[subj]; fail(new Error('题库数据异常：' + subj)); return; }
       finish(d);
@@ -1492,8 +1498,20 @@ function dsDiagnosis() {
 
 /* ───────────── 单位时间得分率（分/分钟）与考场止损账单 ───────────── */
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const _pendingTypeset = new Set();
+let _typesetScheduled = false;
+function flushPendingTypeset() {
+  if (!window.renderMathInElement) return false;
+  _pendingTypeset.forEach(n => { if (n && n.isConnected) typeset(n); });
+  _pendingTypeset.clear();
+  return true;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('load', () => { flushPendingTypeset(); });
+}
 function typeset(node) {
-  if (window.renderMathInElement && node) {
+  if (!node) return node;
+  if (window.renderMathInElement) {
     window.renderMathInElement(node, {
       delimiters: [
         { left: '$$', right: '$$', display: true },
@@ -1504,6 +1522,16 @@ function typeset(node) {
       throwOnError: false,
       macros: { '\\frac': '\\dfrac' }
     });
+  } else {
+    _pendingTypeset.add(node);
+    if (!_typesetScheduled) {
+      _typesetScheduled = true;
+      const poll = () => {
+        if (flushPendingTypeset()) { _typesetScheduled = false; return; }
+        setTimeout(poll, 40);
+      };
+      setTimeout(poll, 40);
+    }
   }
   return node;
 }
@@ -1625,7 +1653,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120521';
+  const v = '?v=26120601';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1638,7 +1666,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120521';
+  t.src = 'e2-native.js?v=26120601';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1646,7 +1674,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120521';
+  t.src = 'data-math-formulas.js?v=26120601';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1654,7 +1682,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120521';
+  t.src = 'logic-notes-index.js?v=26120601';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -3614,19 +3642,19 @@ function splitOutsideMath(str) {
 }
 function renderDeepTop(q) {
   if (!q) return '';
-  const parts = [];
-  if (Array.isArray(q.reflex) && q.reflex.length) {
-    parts.push(`<div class="sol-deep-blk sol-rflx-top"><div class="sol-deep-h">题眼反射</div>${q.reflex.map(r => `<div class="sol-rflx"><b>${r.cue || ''}</b><span>→ ${r.act || ''}</span></div>`).join('')}</div>`);
-  }
   const t = q.tracks;
-  if (t && (t.fast || t.stopLoss || (t.std && !t.fast && !q.sol))) {
-    const tRows = [];
-    if (t.fast) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag fast">秒杀</span><div>${t.fast}</div></div>`);
-    if (!t.fast && !q.sol && t.std) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag std">通法</span><div>${t.std}</div></div>`);
-    if (t.stopLoss) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag stop">止损</span><div>${t.stopLoss}</div></div>`);
-    if (tRows.length) parts.push(`<div class="sol-deep-blk sol-fast-top"><div class="sol-deep-h">速解</div>${tRows.join('')}</div>`);
+  if (!t) return '';
+  if (t.fast) {
+    return `<div class="sol-fast-hero">
+      <div class="sol-fast-h">考场秒杀</div>
+      <div class="sol-fast-body">${t.fast}</div>
+      ${t.stopLoss ? `<div class="sol-stop-row"><span class="sol-stop-tag">止损</span><div>${t.stopLoss}</div></div>` : ''}
+    </div>`;
   }
-  return parts.join('');
+  const tRows = [];
+  if (!q.sol && t.std) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag std">通法</span><div>${t.std}</div></div>`);
+  if (t.stopLoss) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag stop">止损</span><div>${t.stopLoss}</div></div>`);
+  return tRows.length ? `<div class="sol-deep-blk sol-fast-top">${tRows.join('')}</div>` : '';
 }
 function renderDeepExtras(q, ax) {
   if (!q) return '';
@@ -3640,8 +3668,7 @@ function renderDeepExtras(q, ax) {
   if (q.kind !== 'cond' && q.blasts && typeof q.blasts === 'object') {
     const keys = ['A', 'B', 'C', 'D', 'E'].filter(k => q.blasts[k]);
     if (keys.length) {
-      const openAttr = (ax && !ax.ok && !ax.skip) ? ' open' : '';
-      parts.push(`<details class="sol-others sol-blasts"${openAttr}><summary>逐项排雷（A–E）</summary><div class="sol-others-body">${keys.map(k => {
+      parts.push(`<details class="sol-others sol-blasts"><summary>逐项排雷（A–E）</summary><div class="sol-others-body">${keys.map(k => {
         const isAns = k === q.ans;
         const isPick = !!(ax && !ax.ok && !ax.skip && ax.p === k);
         return `<div class="sol-opt-row${isAns ? ' is-ans' : ''}${isPick ? ' is-pick' : ''}"><b>${k}</b><span>${q.blasts[k]}</span></div>`;
@@ -3663,7 +3690,7 @@ function formatSol(subj, q, ax) {
   try {
     const vizHtml = (subj === 'math' && !q.svg) ? renderMathViz(q) : '';
     const deepTop = renderDeepTop(q);
-    const regLbl = deepTop ? '<div class="sol-sec-lbl">常规解析</div>' : '';
+    const hasFast = !!(q && q.tracks && q.tracks.fast);
     const deepHtml = renderDeepExtras(q, ax);
     const isSlow = !!(ax && !ax.skip && !ax.peek && ax.t > secOf(subj, q.t) * 1.25);
     const needBoost = !!(ax && (!ax.ok || isSlow));
@@ -3716,17 +3743,23 @@ function formatSol(subj, q, ax) {
           const tip = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
           const takeaway = customTakeaway || (tip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>` : '');
           const detailHtml = vizHtml + preHtml + stepsHtml;
+          if (hasFast) {
+            return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${detailHtml}${takeaway}</div></details>` + deepHtml;
+          }
           if (isFastOk) {
             return deepTop + `<details class="sol-fold"><summary>已快速拿下 · 展开常规验算</summary><div class="sol-fold-in">${detailHtml}${takeaway}${deepHtml}</div></details>`;
           }
-          return deepTop + regLbl + detailHtml + guessRev + takeaway + deepHtml;
+          return deepTop + detailHtml + guessRev + takeaway + deepHtml;
         }
         const tip0 = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
         const takeaway0 = customTakeaway || (tip0 ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip0)}</div>` : '');
+        if (hasFast) {
+          return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-line">${workRaw}</div>${takeaway0}</div></details>` + deepHtml;
+        }
         if (isFastOk) {
           return deepTop + `<details class="sol-fold"><summary>已快速拿下 · 展开常规解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-line">${workRaw}</div>${takeaway0}${deepHtml}</div></details>`;
         }
-        return deepTop + regLbl + vizHtml + `<div class="sol-line">${workRaw}</div>` + guessRev + takeaway0 + deepHtml;
+        return deepTop + vizHtml + `<div class="sol-line">${workRaw}</div>` + guessRev + takeaway0 + deepHtml;
       }
       const hasCirc = /[①②③④⑤⑥]/.test(workRaw);
       const lines = hasCirc
@@ -3752,10 +3785,13 @@ function formatSol(subj, q, ax) {
       const takeaway = customTakeaway || (tip && (!ahaHtml || ahaHtml.indexOf(tip.slice(0, 8)) < 0)
         ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>`
         : '');
+      if (hasFast) {
+        return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${ahaHtml}${vizHtml}${bodyHtml}${endHtml}${takeaway}</div></details>` + deepHtml;
+      }
       if (isFastOk && (cleanLines.length >= 2 || plainText(bodyHtml).length > 80)) {
         return deepTop + ahaHtml + endHtml + `<details class="sol-fold"><summary>已快速拿下 · 展开常规推演</summary><div class="sol-fold-in">${vizHtml}${bodyHtml}${takeaway}${deepHtml}</div></details>`;
       }
-      return deepTop + regLbl + ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway + deepHtml;
+      return deepTop + ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway + deepHtml;
     }
     if (subj === 'logic') {
       const CIRC = '⓪①②③④⑤⑥⑦⑧⑨';
@@ -4057,7 +4093,10 @@ function formatSol(subj, q, ax) {
         blocks.push(`<div class="sol-end">${endLines.join(' ')}</div>`);
       }
 
-      return deepTop + regLbl + ahaHtml + legendHtml + vizHtml + blocks.join('') + guessRev + deepHtml;
+      if (hasFast) {
+        return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${ahaHtml}${legendHtml}${vizHtml}${blocks.join('')}</div></details>` + deepHtml;
+      }
+      return deepTop + ahaHtml + legendHtml + vizHtml + blocks.join('') + guessRev + deepHtml;
     }
     if (subj === 'gk') {
       const GK_TAG_RULES = [
@@ -5876,6 +5915,12 @@ let navCount = 0;
 window.addEventListener('hashchange', () => { navCount++; layerMark = false; while (LAYERS.length) LAYERS[0].close(true); route(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setTimeout(autoSnap, 1500);
+document.addEventListener('av:bundle', function () {
+  try {
+    const pred = document.getElementById('tpPredict');
+    if (document.querySelector('.q') || (pred && !pred.innerHTML.trim())) route();
+  } catch (e) {}
+});
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 
 (function () {

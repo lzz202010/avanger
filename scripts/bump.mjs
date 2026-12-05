@@ -17,7 +17,11 @@ function bumpFile(rel, fn) {
 }
 
 bumpFile('index.html', s =>
-  s.replace(/\b(writing\.css|e2-native\.css|style\.css|files\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
+  s.replace(/\b(writing\.css|e2-native\.css|style\.css|files\.js|app\.js|data-math\.js)\?v=\d+/g, `$1?v=${tag}`)
+);
+bumpFile('files.js', s =>
+  s.replace(/"(data-(?:math|logic|gk)\.js)\?v=\d+"/g, `"$1?v=${tag}"`)
+    .replace(/"([vb])":"\d+"/g, `"$1":"${tag}"`)
 );
 bumpFile('app.js', s =>
   s.replace(/\b(patches\/math-bundle\.js|patches\/logic-bundle\.js|patches\/writing-bundle\.js|e2-native\.js|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)

@@ -2836,3 +2836,139 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
 @media (pointer: coarse), (max-width: 768px) {
   input, textarea, select { font-size: max(16px, 1em) !important; }
 }
+
+/* ───── 解析统一排版与色块收敛：秒杀主卡唯一视觉焦点，其余字体/表面统一 ───── */
+.sol {
+  --sol-fs: 15px;
+  font-family: var(--read);
+  font-size: var(--sol-fs);
+  line-height: 1.85;
+  color: var(--ink);
+}
+@media (max-width: 700px) {
+  .sol { --sol-fs: 14.5px; }
+}
+.sol-fast-body,
+.sol-stop-row,
+.sol-body,
+.sol-line,
+.sol-steps li,
+.sol-others-body,
+.sol-mt-body,
+.sol-mt-q,
+.sol-mt-exp,
+.sol-takeaway,
+.sol-iron,
+.sol-end,
+.sol-aha,
+.sol-opt-row span {
+  font-family: var(--read);
+  font-size: var(--sol-fs);
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+.sol-fast-h,
+.sol-stop-tag,
+.sol-fold summary,
+.sol-others summary,
+.sol-tag,
+.sol-takeaway b,
+.sol-aha b {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.sol-fast-hero {
+  margin: 0 0 12px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--acc) 5.5%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--acc) 24%, var(--line));
+  border-left: 3.5px solid var(--acc);
+}
+.sol-fast-h {
+  color: var(--acc);
+  margin-bottom: 6px;
+}
+.sol-fast-body {
+  color: var(--ink);
+}
+.sol-stop-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 85%, transparent);
+  color: var(--soft);
+}
+.sol-stop-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.sol-stop-tag {
+  flex: none;
+  color: var(--bad);
+}
+.sol-fold,
+.sol-others {
+  margin-top: 10px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.sol-fold summary,
+.sol-others summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  cursor: pointer;
+  color: var(--soft);
+  user-select: none;
+}
+.sol-fold summary:hover,
+.sol-others summary:hover {
+  color: var(--ink);
+}
+.sol-fold-in {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.sol-takeaway,
+.sol-iron {
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--soft);
+}
+.sol-takeaway b,
+.sol-iron b {
+  color: var(--ink);
+  margin-right: 6px;
+}
+.sol-end {
+  margin-top: 10px;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--line);
+  border-left: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sol-aha {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-left: 2.5px solid var(--line);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--bg2) 65%, transparent);
+}
+.sol-aha b {
+  display: block;
+  color: var(--soft);
+  margin-bottom: 2px;
+}
