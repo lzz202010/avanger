@@ -92,6 +92,7 @@ const CIRC_CHARS = '①②③④⑤⑥⑦⑧⑨';
 function sanitizeRichText(str, isSol = false) {
   if (!str || typeof str !== 'string') return str;
   let s = str
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/g, '')
     .replace(/对应《考点清单》[^，。；]+[，,]\s*/g, '')
     .replace(/（本题也是《考点清单》[^）]+）/g, '');
 
@@ -100,48 +101,48 @@ function sanitizeRichText(str, isSol = false) {
       .replace(/<b>【核心思路】<\/b>/g, '<b>思路：</b>')
       .replace(/<b>【(?:逐步求解|核心求解|形式翻译|连锁击穿|两路合流秒杀)】<\/b>\s*(?:<br\s*\/?>)?/g, '')
       .replace(/<b>【题型定位】<\/b>[^<\n]*(?:<br\s*\/?>|\n)?/g, '')
-      .replace(/(?:<br\s*\/?>|\n)*\s*<b>【结论】<\/b>\s*选\s*(?:<b>)?[A-E](?:<\/b>)?[。.！!]*\s*$/g, '');
+      .replace(/(?:<br\s*\/?>|\n)*\s*<b>【结论】<\/b>[^<]*选\s*(?:<b>)?[A-E](?:<\/b>)?[。.！!]*\s*$/g, '');
   }
 
-  // Split by $$...$$ or $...$ (ignoring escaped \$) to process math vs prose cleanly
-  const tokens = s.split(/(\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$)/g);
-  const validTagRe = /^<\/?(?:b|i|em|strong|br|p|div|span|ol|ul|li|table|thead|tbody|tr|th|td|sup|sub|code|pre)\b/i;
+  // 1. 先用占位符保护 $$...$$ / $...$，再统一转换跨公式的 Markdown **粗体**
+  const mathSlots = [];
+  s = s.replace(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$/g, m => {
+    const idx = mathSlots.length;
+    mathSlots.push(m);
+    return `@@M${idx}@@`;
+  });
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
 
-  const out = tokens.map((tok, idx) => {
-    if (!tok) return '';
-    if (idx % 2 === 1) {
-      // Math segment
-      return tok
-        .replace(/[①②③④⑤⑥⑦⑧⑨]/g, ch => '(' + (CIRC_CHARS.indexOf(ch) + 1) + ')')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    }
-    // Prose segment: protect non-HTML '<' before converting markdown **bold**
-    let p = tok.replace(/<(?![\s\S]*?>)|</g, (m, offset, full) => {
-      const rest = full.slice(offset);
-      return validTagRe.test(rest) ? '<' : '&lt;';
-    });
-    p = p.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    return p;
-  }).join('');
+  // 2. 正文保护非 HTML 标签的 '<'（严格要求合法闭合标签，防误伤 0<b 等不等式）
+  const validTagRe = /^<\/?(?:b|i|em|strong|br|p|div|span|ol|ul|li|table|thead|tbody|tr|th|td|sup|sub|code|pre)(?:\s[^<>]*)?\/?>/i;
+  s = s.replace(/</g, (m, offset, full) => {
+    const rest = full.slice(offset);
+    return validTagRe.test(rest) ? '<' : '&lt;';
+  });
+  // 修正正文重复中文标点（避开省略号）
+  s = s.replace(/([，。；：])\1+/g, '$1');
 
-  return out.trim();
+  // 3. 还原公式片段：剥离误入公式内部的 HTML 标签，再转义 '<'/'>'
+  s = s.replace(/@@M(\d+)@@/g, (_, i) => {
+    return mathSlots[+i]
+      .replace(/<\/?(?:b|i|em|strong|span)>/gi, '')
+      .replace(/[①②③④⑤⑥⑦⑧⑨]/g, ch => '(' + (CIRC_CHARS.indexOf(ch) + 1) + ')')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  });
+
+  return s.trim();
 }
 
 function cleanDeepItem(it) {
   const out = Object.assign({}, it);
+  delete out.reflex;
   if (out.stem) out.stem = sanitizeRichText(out.stem, false);
   if (out.c1) out.c1 = sanitizeRichText(out.c1, false);
   if (out.c2) out.c2 = sanitizeRichText(out.c2, false);
   if (Array.isArray(out.opts)) out.opts = out.opts.map(o => sanitizeRichText(o, false));
   if (out.sol) out.sol = sanitizeRichText(out.sol, true);
   if (out.ironRule) out.ironRule = sanitizeRichText(out.ironRule, false);
-  if (Array.isArray(out.reflex)) {
-    out.reflex = out.reflex.map(r => ({
-      cue: sanitizeRichText(r.cue, false),
-      act: sanitizeRichText(r.act, false)
-    }));
-  }
   if (out.tracks && typeof out.tracks === 'object') {
     const tr = {};
     if (out.tracks.fast) tr.fast = sanitizeRichText(out.tracks.fast, false);
@@ -193,6 +194,27 @@ function applyFastOverlay(subj, deepMap, obj, file) {
   }
 }
 
+// 纯增量 SVG 图像深化补丁（MATH_REAL_SVG_UPGRADE_*）：只覆盖 svg / svgCap，
+// 不触碰原有 sol / tracks / blasts。
+function applySvgOverlay(deepMap, obj, file) {
+  svgStats.files.push(file);
+  for (const [id, it] of Object.entries(obj.items)) {
+    if (!mathIds.has(id)) throw new Error(`math svg-overlay id not in bank: ${file} ${id}`);
+    if (!it || typeof it.svg !== 'string') throw new Error(`math svg-overlay missing svg: ${file} ${id}`);
+    const svg = it.svg.replace(/var\(--muted\)/g, 'var(--mute)');
+    const svgCap = typeof it.svgCap === 'string' ? sanitizeRichText(it.svgCap, false) : undefined;
+    const cur = deepMap[id];
+    if (!cur) {
+      deepMap[id] = svgCap ? { svg, svgCap } : { svg };
+      svgStats.stubbed++;
+      continue;
+    }
+    cur.svg = svg;
+    if (svgCap) cur.svgCap = svgCap;
+    svgStats.upgraded++;
+  }
+}
+
 const mathDeep = {};
 const logicDeep = {};
 const mathMocks = [];
@@ -202,6 +224,7 @@ const fastStats = {
   math: { upgraded: 0, stubbed: 0, files: [] },
   logic: { upgraded: 0, stubbed: 0, files: [] }
 };
+const svgStats = { upgraded: 0, stubbed: 0, files: [] };
 // 未被任何分支接管的补丁文件（防静默丢失）
 const unknownKeys = [];
 const wrBundle = {
@@ -251,6 +274,8 @@ for (const dir of DIRS) {
       applyFastOverlay('math', mathDeep, obj, f);
     } else if (key.startsWith('LOGIC_REAL_FAST_UPGRADE_') && obj.items) {
       applyFastOverlay('logic', logicDeep, obj, f);
+    } else if (key.startsWith('MATH_REAL_SVG_UPGRADE_') && obj.items) {
+      applySvgOverlay(mathDeep, obj, f);
     } else if (key.startsWith('MOCK_2027_MATH')) {
       const numMatch = f.match(/math(\d)?-/);
       const idx = numMatch && numMatch[1] ? +numMatch[1] : 1;
@@ -335,6 +360,39 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const legacy05 = path.join(OUT_DIR, '05-math-p0-sol-patch-63.js');
 if (fs.existsSync(legacy05)) fs.unlinkSync(legacy05);
 
+// 剔除已废弃的 reflex 字段，减小传输与解析体积
+for (const m of [mathDeep, logicDeep]) {
+  for (const it of Object.values(m)) { if (it && 'reflex' in it) delete it.reflex; }
+}
+
+// 构建后自动质检
+function auditBundle(label, deepMap) {
+  let htmlInMath = 0, rawMd = 0, brokenHtml = 0, ctrlChars = 0, unbalancedDollar = 0, badSvg = 0;
+  const checkStr = (s) => {
+    if (typeof s !== 'string') return;
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/.test(s)) ctrlChars++;
+    if (/\*\*[^*\n]+\*\*/.test(s)) rawMd++;
+    if (/<[a-z]+[^>]*$/i.test(s)) brokenHtml++;
+    if (((s.match(/(?<!\\)\$/g) || []).length) % 2 !== 0) unbalancedDollar++;
+    const segs = s.split(/(\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$)/g);
+    for (let i = 1; i < segs.length; i += 2) {
+      if (/<\/?(?:b|i|em|strong|span|br)\b|&lt;\/?(?:b|i|em|strong|span|br)&gt;/i.test(segs[i])) htmlInMath++;
+    }
+  };
+  for (const it of Object.values(deepMap)) {
+    checkStr(it.sol); checkStr(it.ironRule);
+    if (it.tracks) { checkStr(it.tracks.fast); checkStr(it.tracks.std); checkStr(it.tracks.stopLoss); }
+    if (it.blasts) Object.values(it.blasts).forEach(checkStr);
+    if (it.miniTest) { checkStr(it.miniTest.q); checkStr(it.miniTest.explain); (it.miniTest.opts || []).forEach(checkStr); }
+    if (it.svg && (!it.svg.includes('<svg') || !it.svg.includes('</svg>') || !it.svg.includes('viewBox'))) badSvg++;
+  }
+  const total = htmlInMath + rawMd + brokenHtml + ctrlChars + unbalancedDollar + badSvg;
+  console.log(`  audit ${label}:`, { htmlInMath, rawMd, brokenHtml, ctrlChars, unbalancedDollar, badSvg });
+  if (total > 0) throw new Error(`Audit failed for ${label}: ${total} issues`);
+}
+auditBundle('math', mathDeep);
+auditBundle('logic', logicDeep);
+
 const mathOut = { v: VER, deep: mathDeep, mocks: mathMocks.map(({ paper, qs }) => ({ paper, qs })) };
 const logicOut = { v: VER, deep: logicDeep, mocks: logicMocks.map(({ paper, qs }) => ({ paper, qs })) };
 const wrOut = Object.assign({ v: VER }, wrBundle);
@@ -352,6 +410,7 @@ console.log('  logic-bundle.js:', Object.keys(logicDeep).length, 'deep,', logicM
 console.log('  writing-bundle.js:', wrBundle.realItems.length, 'realItems,', wrBundle.cases.items.length, 'cases,', wrBundle.fallacies.items.length, 'fallacies,', wrBundle.traps.items.length, 'traps,', wrBundle.templates.groups.length, 'tpl groups,', Math.round(fs.statSync(path.join(OUT_DIR, 'writing-bundle.js')).size / 1024) + 'KB');
 console.log('  fast-overlay math :', fastStats.math.upgraded, '并入已有深度精解,', fastStats.math.stubbed, '新建,来自', fastStats.math.files.join(', ') || '(无)');
 console.log('  fast-overlay logic:', fastStats.logic.upgraded, '并入已有深度精解,', fastStats.logic.stubbed, '新建,来自', fastStats.logic.files.join(', ') || '(无)');
+console.log('  svg-overlay  math :', svgStats.upgraded, '并入已有深度精解,', svgStats.stubbed, '新建,来自', svgStats.files.join(', ') || '(无)');
 if (unknownKeys.length) {
   console.log('  ⚠ 以下补丁文件的全局键未被接管(内容未进包,请补分支):');
   unknownKeys.forEach(k => console.log('     - ' + k));

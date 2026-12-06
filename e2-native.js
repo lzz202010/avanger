@@ -68,11 +68,13 @@
     write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
 
-  let e2Stage = 'all', e2WrTab = 'drill', e2DrillGrp = 'all', e2Tick = null;
+  let e2Stage = 'all', e2WrTab = 'drill', e2DrillGrp = 'all', e2Tick = null, e2QTick = null, e2KeyFn = null;
   const gradedUnits = new Set();
 
   function dropTimer() {
     clearInterval(e2Tick); e2Tick = null;
+    clearInterval(e2QTick); e2QTick = null;
+    if (e2KeyFn) { document.removeEventListener('keydown', e2KeyFn); e2KeyFn = null; }
     const pop = document.querySelector('.e2-pop');
     if (pop) pop.remove();
   }
@@ -258,17 +260,156 @@
   }
 
   /* ───────────── 3. 原生沉浸精刷与核对台 (#/e2/play/<year>/<unitId>) ───────────── */
-  function splitSentences(paraHtml, pIdx) {
-    // 若包含 <u class="gap">（完形），保留整段并挂 data-p；阅读等纯文本按句切分供 ¶段·句 精准定位高亮
-    if (paraHtml.includes('<u ')) return `<p data-p="${pIdx}">${paraHtml}</p>`;
-    const parts = String(paraHtml || '').match(/[^.!?]+(?:[.!?]+["”’')\]]*|$)/g) || [paraHtml];
+  const STEM_STOP = new Set([
+    'according', 'paragraph', 'paragraphs', 'first', 'last', 'learned', 'inferred', 'author', 'authors',
+    'text', 'passage', 'following', 'which', 'about', 'shows', 'show', 'suggests', 'suggest', 'holds', 'hold',
+    'believe', 'believes', 'believed', 'based', 'compared', 'result', 'intended', 'aimed', 'example', 'case',
+    'illustrates', 'mentions', 'should', 'would', 'could', 'might', 'their', 'these', 'those', 'there', 'being',
+    'other', 'people', 'practice', 'problem', 'answer', 'means', 'because', 'mainly', 'mostly', 'today', 'past',
+    'existing', 'into', 'from', 'with', 'that', 'this', 'have', 'been', 'were', 'what', 'when', 'where', 'does',
+    'more', 'most', 'some', 'many', 'such', 'than', 'very', 'only', 'also', 'well', 'much', 'need', 'needs',
+    'helps', 'help', 'make', 'made', 'take', 'takes', 'give', 'gives', 'find', 'true', 'false', 'best', 'title'
+  ]);
+
+  // 选项分歧/方向词（仅在开启「决策标尺」时高亮选项，不污染全篇原文）
+  const OPT_DIR_RE = /\b(more|less|higher|lower|greater|bigger|smaller|wider|broader|fewer|further|increase(?:s|d|ing)?|reduce(?:s|d|ing)?|boost(?:s|ed|ing)?|lighten(?:s|ed|ing)?|expand(?:s|ed|ing)?|limit(?:s|ed|ing)?|prevent(?:s|ed|ing)?|avoid(?:s|ed|ing)?|lack(?:s|ed|ing)?|fail(?:s|ed|ing)?|delayed|costly|excessive|only|merely|hardly|barely|rarely|never|too|completely|primarily|not|no|without|positive|negative|critical|skeptical|cautious|optimistic|pessimistic|indifferent|conflicting|shared|common)\b/gi;
+
+  // 依据句内部逻辑枢纽（仅在已定位依据句/当前完形句内标出，帮助切分让步壳子与真实结论）
+  const PIVOT_RE = /\b(however|yet|but|although|though|despite|whereas|rather\s+than|instead\s+of|instead|because|to\s+ensure|to\s+help|not\s+just|not\s+only|but\s+also|in\s+fact|actually|notably)\b/gi;
+
+  // 英译汉从句/结构切分引导词
+  const CLAUSE_RE = /\b(which|that|who|whom|whose|where|when|although|though|even\s+though|because|while|whereas|unless|until|whether|so\s+that|in\s+order\s+to)\b/gi;
+
+  function highlightTextOnly(htmlStr, re, cls) {
+    if (!re) return htmlStr;
+    return String(htmlStr || '').replace(/(<[^>]+>)|([^<]+)/g, (all, tag, txt) => {
+      if (tag) return tag;
+      return txt.replace(re, m => `<mark class="${cls}">${m}</mark>`);
+    });
+  }
+
+  function markOptDiffs(escapedTxt) {
+    return highlightTextOnly(escapedTxt, OPT_DIR_RE, 'e2-odir');
+  }
+
+  function markPivotOnly(htmlStr) {
+    return highlightTextOnly(htmlStr, PIVOT_RE, 'e2-piv');
+  }
+
+  function stemTactic(stem) {
+    const s = String(stem || '');
+    if (/\b(example|case|illustrates|mentions)\b/i.test(s)) return { tag: '例证题', tip: '例子本身非重点，看例子前一句或段首论点' };
+    if (/\b(as a result of|intended to|aimed to|why|reason|result of)\b/i.test(s)) return { tag: '因果/目的', tip: '盯准因果方向，警惕把结果当原因的干扰项' };
+    if (/\b(compared with|rather than|differ|contrast)\b/i.test(s)) return { tag: '对比题', tip: '抓“过去 vs 现在 / A vs B”双落点，防张冠李戴' };
+    if (/\b(Paragraphs?\s+\d+|first\s+two\s+paragraphs?|last\s+paragraph)\b/i.test(s)) return { tag: '限段题', tip: '直接跳指定段，其余段落一律忽略' };
+    if (/\b(inferred|learned|attitude|view|tone|suggests|holds)\b/i.test(s)) return { tag: '推断/观点', tip: '找原文同义改写，优先排掉过度绝对项' };
+    return { tag: '细节定位', tip: '点下方题干实词扫原文，锁定依据句再核对' };
+  }
+
+  function stemScanRegex(term) {
+    const clean = String(term || '').replace(/^[“”"'’]+|[“”"'’]+$/g, '').trim();
+    if (!clean) return null;
+    const norm = clean.replace(/[’']s$/i, '');
+    const escR = norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (norm.includes(' ') || norm.includes('-')) return new RegExp(escR, 'gi');
+    let root = norm;
+    if (root.length >= 6 && /(ing|ied|ies|ed|es|s)$/i.test(root)) {
+      root = root.replace(/(ing|ied|ies|ed|es|s)$/i, '');
+    } else if (root.length >= 5 && /s$/i.test(root)) {
+      root = root.slice(0, -1);
+    }
+    const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escRoot}[A-Za-z'’-]*`, 'gi');
+  }
+
+  function extractStemAnchors(stem) {
+    const raw = String(stem || '');
+    const found = [];
+    const seen = new Set();
+    const add = (label, term, kind) => {
+      const k = term.toLowerCase();
+      if (!term || seen.has(k)) return;
+      seen.add(k);
+      found.push({ label, term, kind });
+    };
+    for (const m of raw.matchAll(/[“"]([^”"]{2,40})[”"]/g)) add(m[1], m[1], 'quote');
+    for (const m of raw.matchAll(/\b[A-Za-z]+-[A-Za-z-]+\b/g)) add(m[0], m[0], 'term');
+    for (const m of raw.matchAll(/(?!^)\b([A-Z][A-Za-z.'’-]+(?:\s+[A-Z][A-Za-z.'’-]+)*)\b/g)) {
+      const t = m[1].replace(/[’']s$/i, '');
+      if (!/^Paragraphs?$/i.test(t) && t.length >= 2) add(m[1], t, 'proper');
+    }
+    for (const m of raw.matchAll(/\b([A-Za-z]{4,})\b/g)) {
+      const w = m[1];
+      if (STEM_STOP.has(w.toLowerCase())) continue;
+      if (found.some(x => x.term.toLowerCase().includes(w.toLowerCase()))) continue;
+      add(w, w, 'word');
+      if (found.length >= 5) break;
+    }
+    return found.slice(0, 5);
+  }
+
+  function parseLocTargets(locStr) {
+    const out = [];
+    String(locStr || '').split('+').forEach(part => {
+      const m = /^¶(\d+)(?:·(\d+))?$/.exec(part.trim());
+      if (m) out.push({ p: +m[1], s: m[2] ? +m[2] : null, raw: part.trim() });
+    });
+    return out;
+  }
+
+  function splitSentences(paraHtml, pIdx, cuts, opts) {
+    const o = opts || {};
+    if (paraHtml.includes('<u ')) {
+      let body = paraHtml;
+      if (o.clozePivot) body = markPivotOnly(body);
+      const isDim = o.dimParas && !o.dimParas.has(String(pIdx));
+      const pTag = o.showPno ? `<span class="e2-pno">¶${pIdx}</span>` : '';
+      return `<p data-p="${pIdx}"${isDim ? ' class="e2-dim"' : ''}>${pTag}${body}</p>`;
+    }
+    const raw = String(paraHtml || '');
+    let parts = null;
+    if (Array.isArray(cuts) && cuts.length) {
+      parts = cuts.map(c => raw.slice(c[0], c[1]));
+    } else {
+      parts = raw.match(/[^.!?]+(?:[.!?]+["”’')\]]*|$)/g) || [raw];
+    }
+    const scanRe = o.scanRe || null;
+    const hitSet = o.hitSet || null;
     let sIdx = 0;
     const inner = parts.map(seg => {
-      if (!seg.trim()) return seg;
+      if (!seg.trim()) return esc(seg);
       sIdx++;
-      return `<span class="e2-sn" data-p="${pIdx}" data-s="${sIdx}">${esc(seg)}</span>`;
+      let body = esc(seg);
+      const isHit = hitSet && (hitSet.has(`${pIdx}:${sIdx}`) || hitSet.has(`${pIdx}:*`));
+      if (isHit && o.ruler) body = markPivotOnly(body);
+      if (o.transGuide) body = highlightTextOnly(body, CLAUSE_RE, 'e2-piv');
+      if (scanRe) body = highlightTextOnly(body, scanRe, 'e2-scan');
+      return `<span class="e2-sn${isHit ? ' e2-hit' : ''}" data-p="${pIdx}" data-s="${sIdx}">${body}</span>`;
     }).join('');
-    return `<p data-p="${pIdx}">${inner}</p>`;
+    const pTag = o.showPno ? `<span class="e2-pno">¶${pIdx}</span>` : '';
+    const isDim = o.dimParas && !o.dimParas.has(String(pIdx));
+    return `<p data-p="${pIdx}"${isDim ? ' class="e2-dim"' : ''}>${pTag}${inner}</p>`;
+  }
+
+  function renderSubStemSkim(stem, cuts, skimOn, rulerOn, scanRe) {
+    const raw = String(stem || '');
+    let parts = null;
+    if (Array.isArray(cuts) && cuts.length) {
+      parts = cuts.map(c => raw.slice(c[0], c[1]));
+    } else {
+      parts = raw.match(/[^.!?]+(?:[.!?]+["”’')\]]*|$)/g) || [raw];
+    }
+    const total = parts.length;
+    return parts.map((seg, i) => {
+      let body = esc(seg);
+      const isEdge = i === 0 || i === total - 1;
+      const hasPivot = PIVOT_RE.test(seg);
+      PIVOT_RE.lastIndex = 0;
+      if (rulerOn && hasPivot) body = markPivotOnly(body);
+      if (scanRe) body = highlightTextOnly(body, scanRe, 'e2-scan');
+      const dim = skimOn && total >= 3 && !isEdge && !hasPivot;
+      return `<span class="e2-sub-sn${dim ? ' is-mid' : ''}">${body}</span>`;
+    }).join('');
   }
 
   function showWordPopup(word, sentence, src, V) {
@@ -332,36 +473,206 @@
       const [p, V] = await Promise.all([ensureYear(y), ensureVocab()]);
       const uIdx = Math.max(0, p.units.findIndex(x => x.id === unitId));
       const u = p.units[uIdx] || p.units[0];
-      const hasObj = u.sec === 'cloze' || u.sec === 'reading' || u.sec === 'partb';
-      const defaultSecs = u.sec === 'reading' ? 18 * 60 : u.sec === 'cloze' ? 15 * 60 : u.sec === 'partb' ? 12 * 60 : 25 * 60;
+      const isReading = u.sec === 'reading';
+      const isCloze = u.sec === 'cloze';
+      const isPartB = u.sec === 'partb';
+      const isTrans = u.sec === 'translation';
+      const hasObj = isCloze || isReading || isPartB;
+      const defaultSecs = isReading ? 18 * 60 : isCloze ? 15 * 60 : isPartB ? 12 * 60 : 25 * 60;
       let mobileTab = 'passage'; // 'passage' | 'qs'
+      let unitLeft = defaultSecs, unitTimerOn = false;
 
-      function paint() {
+      // 全题型决策专注状态（独立新 key 记住偏好，零改动原题库与老 localStorage）
+      const FPREF_KEY = 'e2.focus.prefs.v1';
+      const fPref = WR_LS.read(FPREF_KEY, { focus: true, ruler: true, skim: false, transSplit: false, transGuide: true });
+      const saveFPref = () => WR_LS.write(FPREF_KEY, { focus: focusMode, ruler: rulerOn, skim: skimOn, transSplit, transGuide });
+      let focusMode = !!fPref.focus;       // 阅读=定位专注模式；完形=逐空聚焦模式
+      let rulerOn = !!fPref.ruler;         // 决策标尺：选项方向/比较词 + 仅在依据句/当前空标句内枢纽
+      let skimOn = !!fPref.skim;           // Part B 小标题：首尾句显影
+      let transSplit = !!fPref.transSplit; // 英译汉：逐句拆译
+      let transGuide = !!fPref.transGuide; // 英译汉：从句骨架标示
+      let activeIdx = 0;
+      let scanTerm = '';
+      const locMap = {};
+      const elimMap = {};        // { [qNum]: Set(['A', 'B']) } 选项排雷
+
+      function getLocState(n) {
+        if (!locMap[n]) locMap[n] = { status: 'pending', tries: 0, sec: 0, startedAt: Date.now(), fb: '', fbKind: '' };
+        return locMap[n];
+      }
+      function getElimSet(n) {
+        if (!elimMap[n]) elimMap[n] = new Set();
+        return elimMap[n];
+      }
+      function toggleElim(n, L) {
+        const set = getElimSet(n);
+        if (set.has(L)) set.delete(L);
+        else {
+          set.add(L);
+          if (MY.get(y)[n] === L) MY.set(y, n, '');
+        }
+      }
+      function fmtMMSS(s) {
+        return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }
+
+      // 完形：反查第 n 空位于第几段（1-indexed）
+      function findClozePara(qNum) {
+        const needle = `<u class="gap">${qNum}</u>`;
+        for (let i = 0; i < (u.passage || []).length; i++) {
+          if (String(u.passage[i]).includes(needle)) return i + 1;
+        }
+        return 0;
+      }
+
+      // 英译汉：利用 u.pcut 展平所有英文句子
+      function getTransSentences() {
+        const out = [];
+        (u.passage || []).forEach((para, pi) => {
+          const cuts = u.pcut && u.pcut[pi];
+          const segs = Array.isArray(cuts) && cuts.length
+            ? cuts.map(c => para.slice(c[0], c[1]))
+            : (String(para || '').match(/[^.!?]+(?:[.!?]+["”’')\]]*|$)/g) || [para]);
+          segs.forEach(seg => { if (seg.trim()) out.push(seg.trim()); });
+        });
+        return out;
+      }
+
+      function startQTimer() {
+        clearInterval(e2QTick); e2QTick = null;
+        if (!isReading || !focusMode || gradedUnits.has(u.id)) return;
+        const q = u.qs[activeIdx];
+        if (!q) return;
+        const st = getLocState(String(q.n));
+        const elT = $('#e2QTimer');
+        if (!elT) return;
+        const update = () => {
+          const sec = st.status === 'pending' ? Math.max(0, Math.floor((Date.now() - st.startedAt) / 1000)) : st.sec;
+          elT.textContent = (st.status === 'pending' ? '定位中 ' : '定位 ') + fmtMMSS(sec);
+          elT.classList.toggle('warn', sec >= 90);
+        };
+        update();
+        if (st.status === 'pending') e2QTick = setInterval(update, 1000);
+      }
+
+      function renderOptionRow(n, op, pick, ans, showKey, canElim, isGrid) {
+        const m = /^([A-GTF])[\.\s、]+([\s\S]*)$/.exec(op);
+        const L = m ? m[1] : op.slice(0, 1);
+        const rawTxt = m ? m[2] : op;
+        const txtHtml = isPartB && u.type !== 'tf'
+          ? ''
+          : (rulerOn ? markOptDiffs(esc(rawTxt)) : esc(rawTxt));
+        const isElim = !showKey && getElimSet(n).has(L);
+        let cls = 'e2p-opt';
+        if (pick === L) cls += ' pick';
+        if (isElim) cls += ' elim';
+        if (showKey && ans === L) cls += ' ans';
+        if (showKey && pick === L && pick !== ans) cls += ' bad';
+        const btn = `<button type="button" class="${cls}" data-q="${n}" data-a="${L}" title="${canElim ? '左键选答案，右键划除干扰项' : ''}"><b>${L}</b><span>${txtHtml}</span></button>`;
+        if (!canElim || showKey || isGrid) return btn;
+        return `<div class="e2p-orow">${btn}<button type="button" class="e2p-elim${isElim ? ' on' : ''}" data-eq="${n}" data-ea="${L}" title="划除干扰项">×</button></div>`;
+      }
+
+      function paint(keepScroll, scrollTargetSel) {
+        const prevLeft = $app.querySelector('.e2p-left');
+        const savedLeftScroll = keepScroll && prevLeft ? prevLeft.scrollTop : null;
         const mine = MY.get(y);
         const up = unitProgress(p, u);
         const showKey = gradedUnits.has(u.id);
         const prevU = p.units[uIdx - 1], nextU = p.units[uIdx + 1];
+        const curQ = (isReading || isCloze) ? (u.qs[activeIdx] || u.qs[0]) : null;
+        const curSt = isReading && curQ ? getLocState(String(curQ.n)) : null;
+        const isBlindLocating = isReading && focusMode && !showKey && curSt && curSt.status === 'pending';
+
+        // 计算原文依据高亮集与降噪段落集
+        let hitSet = null;
+        let dimParas = null;
+        let curClozeP = 0;
+        const scanRe = scanTerm ? stemScanRegex(scanTerm) : null;
+
+        if (isReading && focusMode && !showKey && curQ && (curSt.status === 'hit' || curSt.status === 'skipped')) {
+          const targets = parseLocTargets(curQ.note && curQ.note.loc);
+          if (targets.length) {
+            hitSet = new Set();
+            dimParas = new Set();
+            targets.forEach(t => {
+              dimParas.add(String(t.p));
+              hitSet.add(t.s ? `${t.p}:${t.s}` : `${t.p}:*`);
+            });
+          }
+        } else if (isCloze && focusMode && !showKey && curQ) {
+          curClozeP = findClozePara(curQ.n);
+          if (curClozeP) dimParas = new Set([String(curClozeP)]);
+        } else if (isPartB && u.type === 'match' && scanRe) {
+          const hitP = new Set();
+          (u.passage || []).forEach((para, idx) => {
+            if (scanRe.test(para)) hitP.add(String(idx + 1));
+            scanRe.lastIndex = 0;
+          });
+          if (hitP.size) dimParas = hitP;
+        }
+
+        // 统计扫描词命中次数
+        let scanHits = 0;
+        if (scanRe) {
+          const scanSource = (isPartB && u.type === 'sub')
+            ? u.qs.map(q => q.stem || '').join(' ')
+            : (u.passage || []).join(' ');
+          const mAll = scanSource.match(scanRe);
+          scanHits = mAll ? mAll.length : 0;
+          scanRe.lastIndex = 0;
+        }
+
+        // Part B 备选池已用映射：{ 'A': ['41'], ... }
+        const poolUsedBy = {};
+        if (isPartB && u.pool && u.pool.length) {
+          u.qs.forEach(q => {
+            const pk = mine[String(q.n)];
+            if (pk) (poolUsedBy[pk] = poolUsedBy[pk] || []).push(String(q.n));
+          });
+        }
 
         // 1. 原文区
         let passHtml = '';
-        if (u.dir) passHtml += `<div class="e2p-dir">${esc(u.dir)}</div>`;
+        if (u.dir && !focusMode) passHtml += `<div class="e2p-dir">${esc(u.dir)}</div>`;
         if (u.figs && u.figs.length) {
           passHtml += u.figs.map(f => `<figure class="e2p-fig"><img src="e2/${esc(f)}" alt="${y} 年图表"></figure>`).join('');
         }
         if (u.pool && u.pool.length) {
-          passHtml += `<div class="e2p-pool"><div class="e2p-ph">备选项 (${u.pool.length} 选 ${u.qs.length})</div>
-            ${u.pool.map(o => `<div class="e2p-po"><b>${esc(o.k)}.</b><span>${esc(o.t)}</span></div>`).join('')}
+          passHtml += `<div class="e2p-pool"><div class="e2p-ph">备选项 (${u.pool.length} 选 ${u.qs.length} · 点击选项可扫核心词)</div>
+            ${u.pool.map(o => {
+              const usedNs = poolUsedBy[o.k] || [];
+              const anc = extractStemAnchors(o.t)[0];
+              const pTerm = anc ? anc.term : o.t.split(/\s+/)[0];
+              const isScan = scanTerm && pTerm && scanTerm.toLowerCase() === pTerm.toLowerCase();
+              const txtH = rulerOn ? markOptDiffs(esc(o.t)) : esc(o.t);
+              return `<div class="e2p-po${usedNs.length ? ' used' : ''}${isScan ? ' on' : ''}" data-pscan="${esc(pTerm || '')}">
+                <b>${esc(o.k)}.</b><span>${txtH}</span>
+                ${usedNs.length ? `<em class="e2p-pused">→ ${usedNs.join(',')}</em>` : ''}
+              </div>`;
+            }).join('')}
           </div>`;
         }
         if (u.passage && u.passage.length) {
-          passHtml += `<div class="e2p-text" id="e2PassText">
+          passHtml += `<div class="e2p-text${isBlindLocating ? ' is-locating' : ''}" id="e2PassText">
             ${u.passage.map((para, i) => {
-              let htmlP = splitSentences(para, i + 1);
-              if (u.sec === 'cloze') {
+              const pNo = i + 1;
+              const cuts = u.pcut && u.pcut[i];
+              let htmlP = splitSentences(para, pNo, cuts, {
+                showPno: isReading || isPartB || isCloze,
+                hitSet,
+                dimParas,
+                ruler: rulerOn,
+                scanRe,
+                transGuide: isTrans && transGuide,
+                clozePivot: isCloze && rulerOn && (!focusMode || pNo === curClozeP)
+              });
+              if (isCloze) {
                 htmlP = htmlP.replace(/<u class="gap">(\d+)<\/u>/g, (_, n) => {
                   const pick = mine[n] || '';
                   const ans = p.answers[n] || '';
-                  const cls = showKey && pick ? (pick === ans ? ' ok' : ' bad') : pick ? ' pick' : '';
+                  const isCur = focusMode && !showKey && curQ && String(curQ.n) === n;
+                  const cls = (showKey && pick ? (pick === ans ? ' ok' : ' bad') : pick ? ' pick' : '') + (isCur ? ' cur' : '');
                   return `<button type="button" class="e2-gap${cls}" data-jumpq="${n}">${n}${pick ? '·' + pick : ''}</button>`;
                 });
               }
@@ -370,94 +681,260 @@
           </div>`;
         }
 
-        // 2. 题目/练笔区
+        // 2. 分题型决策工具条（全客观题 + 翻译均覆盖）
+        let focusBarHtml = '';
+        if (isReading) {
+          const hitList = u.qs.map(q => locMap[String(q.n)]).filter(Boolean);
+          const hitCnt = hitList.filter(s => s.status === 'hit').length;
+          const firstTryCnt = hitList.filter(s => s.status === 'hit' && s.tries === 1).length;
+          focusBarHtml = `<div class="e2f-bar">
+            <div class="e2f-toggles">
+              <button type="button" class="e2f-pill${focusMode ? ' on' : ''}" id="e2ToggleFocus">定位专注模式</button>
+              <button type="button" class="e2f-pill${rulerOn ? ' on' : ''}" id="e2ToggleRuler">决策标尺</button>
+            </div>
+            <div class="e2f-meta">
+              ${focusMode && !showKey
+                ? `<span class="e2f-qt" id="e2QTimer">定位中 00:00</span><span class="e2f-stat">命中 ${hitCnt}/${u.qs.length}${firstTryCnt ? ` · 一击 ${firstTryCnt}` : ''}</span>`
+                : `<span class="e2f-tip">${rulerOn ? '已标选项方向分歧 + 依据句内转折枢纽' : '右键或点 × 划除干扰项 · 开启定位模式练先锁句'}</span>`}
+            </div>
+          </div>`;
+        } else if (isCloze) {
+          focusBarHtml = `<div class="e2f-bar">
+            <div class="e2f-toggles">
+              <button type="button" class="e2f-pill${focusMode ? ' on' : ''}" id="e2ToggleFocus">逐空聚焦</button>
+              <button type="button" class="e2f-pill${rulerOn ? ' on' : ''}" id="e2ToggleRuler">决策标尺</button>
+            </div>
+            <div class="e2f-meta">
+              <span class="e2f-tip">${focusMode ? `第 ${activeIdx + 1}/${u.qs.length} 空 · 仅高亮当前段，支持 ←/→ 与 A–D` : '开启「逐空聚焦」屏蔽无关段落，点 × 排雷'}</span>
+            </div>
+          </div>`;
+        } else if (isPartB) {
+          focusBarHtml = `<div class="e2f-bar">
+            <div class="e2f-toggles">
+              ${u.type === 'sub' ? `<button type="button" class="e2f-pill${skimOn ? ' on' : ''}" id="e2ToggleSkim">首尾句显影</button>` : ''}
+              <button type="button" class="e2f-pill${rulerOn ? ' on' : ''}" id="e2ToggleRuler">决策标尺</button>
+              ${scanTerm ? `<button type="button" class="e2f-pill on" id="e2ClearScan">清除扫描「${esc(scanTerm)}」(${scanHits}) ×</button>` : ''}
+            </div>
+            <div class="e2f-meta">
+              <span class="e2f-tip">${u.type === 'match' ? '点击右侧人名或顶部选项，原文自动锁段高亮' : u.type === 'sub' ? '点顶部选项扫复现词 · 首尾句显影跳过中间废话' : '开启「决策标尺」盯住选项绝对化与方向词'}</span>
+            </div>
+          </div>`;
+        } else if (isTrans) {
+          focusBarHtml = `<div class="e2f-bar">
+            <div class="e2f-toggles">
+              <button type="button" class="e2f-pill${transSplit ? ' on' : ''}" id="e2ToggleTSplit">逐句拆译</button>
+              <button type="button" class="e2f-pill${transGuide ? ' on' : ''}" id="e2ToggleTGuide">从句骨架标示</button>
+            </div>
+            <div class="e2f-meta">
+              <span class="e2f-tip">${transGuide ? '已标从句与并列引导词，先切主谓宾骨架再挂修饰' : '支持按句逐条拆译，自动合并保存'}</span>
+            </div>
+          </div>`;
+        }
+
+        // 3. 题目/练笔区
         let qsHtml = '';
         if (hasObj) {
           if (showKey) {
             const pct = up.total ? Math.round(up.right / up.total * 100) : 0;
+            const doneLocs = isReading ? u.qs.map(q => locMap[String(q.n)]).filter(s => s && s.status === 'hit') : [];
+            const avgSec = doneLocs.length ? Math.round(doneLocs.reduce((a, b) => a + b.sec, 0) / doneLocs.length) : 0;
+            const firstCnt = doneLocs.filter(s => s.tries === 1).length;
+            const locReport = doneLocs.length ? ` · 一击定位 ${firstCnt}/${u.qs.length}（均 ${avgSec}s）` : '';
             qsHtml += `<div class="e2p-score">
-              <div><b>${up.right} / ${up.total}</b><span>正确率 ${pct}% · 已答 ${up.done} 题</span></div>
+              <div><b>${up.right} / ${up.total}</b><span>正确率 ${pct}% · 已答 ${up.done} 题${locReport}</span></div>
               <div class="e2p-sacts">
                 <button type="button" class="e2p-sbtn" id="e2HideKey">隐藏解析</button>
                 <button type="button" class="e2p-sbtn" id="e2ResetU">重做本篇</button>
               </div>
             </div>`;
-          }
-          qsHtml += `<div class="e2p-qlist">${u.qs.map(q => {
-            const n = String(q.n), pick = mine[n] || '', ans = (p.answers && p.answers[n]) || (q.note && q.note.a) || '';
-            const opts = u.sec === 'partb'
-              ? (u.type === 'tf'
-                  ? ['T. True', 'F. False']
-                  : (u.pool || []).map(o => `${o.k}. ${o.t}`))
-              : (q.opts || []);
-            const isOk = showKey && pick && pick === ans;
-            const isBad = showKey && pick && pick !== ans;
-            let noteHtml = '';
-            if (showKey && q.note) {
-              const wrongMap = q.note.w || {};
-              const wLines = Object.keys(wrongMap).map(L => `<div class="e2n-wrow"><b>${esc(L)}</b><span>${esc(wrongMap[L])}</span></div>`).join('');
-              noteHtml = `<div class="e2p-note">
-                <div class="e2p-nh">
-                  <span class="e2p-ans">正解 ${esc(ans)}</span>
-                  ${q.note.dwhy ? `<span class="e2p-why">${esc(q.note.dwhy)}</span>` : ''}
-                  ${q.note.loc ? `<button type="button" class="e2p-loc" data-loc="${esc(q.note.loc)}">定位 ${esc(q.note.loc)}</button>` : ''}
-                </div>
-                ${q.note.key ? `<div class="e2p-key"><b>关键：</b>${esc(q.note.key)}</div>` : ''}
-                ${wLines ? `<div class="e2p-wlist">${wLines}</div>` : ''}
-              </div>`;
+            // 完形/阅读复盘：按 dwhy 统计错题维度分布
+            const badCats = {};
+            u.qs.forEach(q => {
+              const n = String(q.n), pk = mine[n], ans = p.answers && p.answers[n];
+              if (pk && ans && pk !== ans && q.note && q.note.dwhy) {
+                badCats[q.note.dwhy] = (badCats[q.note.dwhy] || 0) + 1;
+              }
+            });
+            const catKeys = Object.keys(badCats).sort((a, b) => badCats[b] - badCats[a]);
+            if (catKeys.length) {
+              qsHtml += `<div class="e2f-dwhy"><b>错题维度：</b>${catKeys.map(k => `<span class="e2f-dtag">${esc(k)} ×${badCats[k]}</span>`).join('')}</div>`;
             }
-            return `<div class="e2p-q${isOk ? ' ok' : isBad ? ' bad' : ''}" id="e2q-${n}">
-              <div class="e2p-qh"><span class="e2p-qn">${n}.</span>${q.stem ? `<span class="e2p-stem">${esc(q.stem)}</span>` : ''}</div>
-              <div class="e2p-opts${u.sec === 'cloze' ? ' o2' : u.sec === 'partb' ? ' ogrid' : ''}">
-                ${opts.map(op => {
-                  const m = /^([A-GTF])[\.\s、]+([\s\S]*)$/.exec(op);
-                  const L = m ? m[1] : op.slice(0, 1);
-                  const txt = m ? m[2] : op;
-                  let cls = 'e2p-opt';
-                  if (pick === L) cls += ' pick';
-                  if (showKey && ans === L) cls += ' ans';
-                  if (showKey && pick === L && pick !== ans) cls += ' bad';
-                  return `<button type="button" class="${cls}" data-q="${n}" data-a="${L}"><b>${L}</b><span>${u.sec === 'partb' && u.type !== 'tf' ? '' : esc(txt)}</span></button>`;
-                }).join('')}
-              </div>
-              ${noteHtml}
+          }
+
+          // 单题/逐空聚焦视图（阅读定位专注 / 完形逐空聚焦）
+          if ((isReading || isCloze) && focusMode && !showKey && curQ) {
+            const n = String(curQ.n), pick = mine[n] || '';
+            const locked = isReading && curSt && curSt.status === 'pending';
+            qsHtml += `<div class="e2f-steps${isCloze ? ' is-cloze' : ''}">${u.qs.map((q, idx) => {
+              const qn = String(q.n), st = locMap[qn];
+              const cls = ['e2f-step'];
+              if (idx === activeIdx) cls.push('on');
+              if (mine[qn]) cls.push('done');
+              else if (st && st.status === 'hit') cls.push('loc');
+              return `<button type="button" class="${cls.join(' ')}" data-step="${idx}">${qn}</button>`;
+            }).join('')}</div>`;
+
+            let tacticHtml = '', anchorsHtml = '', statusStrip = '', gateHtml = '';
+            if (isReading) {
+              const tac = stemTactic(curQ.stem);
+              tacticHtml = `<div class="e2f-tac"><b>${tac.tag}</b><span>${tac.tip}</span></div>`;
+              const ancs = extractStemAnchors(curQ.stem);
+              if (ancs.length) {
+                anchorsHtml = `<div class="e2f-ancs"><span>扫原文：</span>${ancs.map(a => {
+                  const on = scanTerm && scanTerm.toLowerCase() === a.term.toLowerCase();
+                  return `<button type="button" class="e2f-achip${on ? ' on' : ''}" data-scan="${esc(a.term)}">${esc(a.label)}</button>`;
+                }).join('')}${scanTerm ? `<span class="e2f-acnt">原文 ${scanHits} 处</span>` : ''}</div>`;
+              }
+              const targets = parseLocTargets(curQ.note && curQ.note.loc);
+              const locPills = targets.map(t => `<button type="button" class="e2f-jloc" data-jloc="${esc(t.raw)}">${esc(t.raw)}</button>`).join('');
+              if (curSt.status === 'hit') {
+                statusStrip = `<div class="e2f-badge ok">
+                  <span class="e2f-locs">命中 ${locPills} · ${curSt.sec}s${curSt.tries === 1 ? '（一击）' : `（${curSt.tries}次）`}${targets.length > 1 ? ' · 多句合看' : ''}</span>
+                  <button type="button" class="e2f-mini" id="e2Relocate">重定位</button>
+                </div>`;
+              } else if (curSt.status === 'skipped') {
+                statusStrip = `<div class="e2f-badge skip">
+                  <span class="e2f-locs">已显影 ${locPills}</span>
+                  <button type="button" class="e2f-mini" id="e2Relocate">重定位</button>
+                </div>`;
+              }
+              if (locked) {
+                gateHtml = `<div class="e2f-gate">
+                  <div class="e2f-gt">点上方实词扫原文，再点击左侧答题依据句（精准判定后展开选项）</div>
+                  ${curSt.fb ? `<div class="e2f-fb ${curSt.fbKind}">${esc(curSt.fb)}</div>` : ''}
+                  <div class="e2f-gacts">
+                    <button type="button" class="e2f-skip" id="e2SkipLoc">跳过定位，直接看选项</button>
+                  </div>
+                </div>`;
+              }
+            }
+
+            const optsHtml = locked ? '' : `<div class="e2p-opts${isCloze ? ' o2' : ''}">
+              ${(curQ.opts || []).map(op => renderOptionRow(n, op, pick, '', false, true, false)).join('')}
             </div>`;
-          }).join('')}</div>`;
-          if (!showKey) {
-            qsHtml += `<button type="button" class="go e2p-submit" id="e2GradeBtn">交卷核对答案与定位（已选 ${up.done}/${up.total}）</button>`;
+
+            qsHtml += `<div class="e2p-q e2f-card" id="e2q-${n}">
+              ${tacticHtml}
+              <div class="e2p-qh"><span class="e2p-qn">${n}.</span>${curQ.stem ? `<span class="e2p-stem">${esc(curQ.stem)}</span>` : `<span class="e2p-stem">选择第 ${n} 空最佳词项（左侧已锁第 ¶${curClozeP} 段）</span>`}</div>
+              ${anchorsHtml}
+              ${statusStrip}
+              ${gateHtml}
+              ${optsHtml}
+            </div>`;
+
+            qsHtml += `<div class="e2f-nav">
+              <button type="button" class="e2p-sbtn" id="e2PrevQ" ${activeIdx === 0 ? 'disabled' : ''}>‹ 上一${isCloze ? '空' : '题'}</button>
+              ${activeIdx < u.qs.length - 1
+                ? `<button type="button" class="e2p-sbtn pri" id="e2NextQ">下一${isCloze ? '空' : '题'} ›</button>`
+                : `<button type="button" class="go e2f-go" id="e2GradeBtn">交卷核对（${up.done}/${up.total}）</button>`}
+            </div>`;
+            if (activeIdx < u.qs.length - 1 && up.done === up.total) {
+              qsHtml += `<button type="button" class="go e2p-submit" id="e2GradeBtn">全部已答，交卷核对答案与定位</button>`;
+            }
+          } else {
+            // 常规列表视图（支持排雷、决策标尺、Part B 首尾句显影 & 人名点击扫描）
+            qsHtml += `<div class="e2p-qlist">${u.qs.map((q, qIdx) => {
+              const n = String(q.n), pick = mine[n] || '', ans = (p.answers && p.answers[n]) || (q.note && q.note.a) || '';
+              const opts = isPartB
+                ? (u.type === 'tf'
+                    ? ['T. True', 'F. False']
+                    : (u.pool || []).map(o => `${o.k}. ${o.t}`))
+                : (q.opts || []);
+              const isOk = showKey && pick && pick === ans;
+              const isBad = showKey && pick && pick !== ans;
+              let noteHtml = '';
+              if (showKey && q.note) {
+                const wrongMap = q.note.w || {};
+                const wLines = Object.keys(wrongMap).map(L => `<div class="e2n-wrow"><b>${esc(L)}</b><span>${esc(wrongMap[L])}</span></div>`).join('');
+                const st = locMap[n];
+                const locMeta = st && st.status === 'hit' ? `<span class="e2p-why">定位 ${st.sec}s</span>` : '';
+                noteHtml = `<div class="e2p-note">
+                  <div class="e2p-nh">
+                    <span class="e2p-ans">正解 ${esc(ans)}</span>
+                    ${q.note.dwhy ? `<span class="e2p-why">${esc(q.note.dwhy)}</span>` : ''}
+                    ${locMeta}
+                    ${q.note.loc ? `<button type="button" class="e2p-loc" data-loc="${esc(q.note.loc)}">定位 ${esc(q.note.loc)}</button>` : ''}
+                  </div>
+                  ${q.note.key ? `<div class="e2p-key"><b>关键：</b>${esc(q.note.key)}</div>` : ''}
+                  ${wLines ? `<div class="e2p-wlist">${wLines}</div>` : ''}
+                </div>`;
+              }
+              let stemHtml = '';
+              if (q.stem) {
+                if (isPartB && u.type === 'sub') {
+                  const segCut = u.seg && u.seg[qIdx] && u.seg[qIdx].cut;
+                  stemHtml = `<span class="e2p-stem">${renderSubStemSkim(q.stem, segCut, skimOn, rulerOn, scanRe)}</span>`;
+                } else if (isPartB && u.type === 'match') {
+                  const isCurScan = scanTerm && scanTerm.toLowerCase() === q.stem.trim().toLowerCase();
+                  stemHtml = `<span class="e2p-stem is-scanbtn${isCurScan ? ' on' : ''}" data-scan="${esc(q.stem.trim())}" title="点击在原文中锁定此人名/条目">${esc(q.stem)}</span>`;
+                } else {
+                  stemHtml = `<span class="e2p-stem">${esc(q.stem)}</span>`;
+                }
+              }
+              const isGrid = isPartB && u.type !== 'tf';
+              return `<div class="e2p-q${isOk ? ' ok' : isBad ? ' bad' : ''}" id="e2q-${n}">
+                <div class="e2p-qh"><span class="e2p-qn">${n}.</span>${stemHtml}</div>
+                <div class="e2p-opts${isCloze ? ' o2' : isGrid ? ' ogrid' : ''}">
+                  ${opts.map(op => renderOptionRow(n, op, pick, ans, showKey, !isGrid, isGrid)).join('')}
+                </div>
+                ${noteHtml}
+              </div>`;
+            }).join('')}</div>`;
+            if (!showKey) {
+              qsHtml += `<button type="button" class="go e2p-submit" id="e2GradeBtn">交卷核对答案与定位（已选 ${up.done}/${up.total}）</button>`;
+            }
           }
         } else {
           const savedText = NOTES.get(u.id);
           const isSmall = u.id.includes('w47');
-          const tgtW = u.sec === 'translation' ? 0 : (isSmall ? 100 : 150);
+          const tgtW = isTrans ? 0 : (isSmall ? 100 : 150);
           const curW = wcEn(savedText);
-          qsHtml = `<div class="e2p-subbox">
-            <div class="e2p-sbh">
-              <b>${u.sec === 'translation' ? '英译汉练笔区' : isSmall ? '小作文练笔（目标 ≥ 100 词）' : '大作文练笔（目标 ≥ 150 词）'}</b>
-              ${tgtW ? `<span class="mono" id="e2Wc">${curW} / ${tgtW} words</span>` : ''}
-            </div>
-            <textarea class="e2p-ta" id="e2SubTa" placeholder="${u.sec === 'translation' ? '在此写下你的中文译文（自动保存），点上方原文英文词可随时查释义…' : '在此直接英文作答（自动保存，实时统计词数）…'}">${esc(savedText)}</textarea>
-            ${u.sec === 'writing' ? `<div class="e2p-wlinks"><a href="#/e2/writing/samples" class="e2n-sub-go">查看历年高分范文与模板 →</a></div>` : ''}
-          </div>`;
+          if (isTrans && transSplit) {
+            const sents = getTransSentences();
+            const savedLines = String(savedText || '').split('\n');
+            qsHtml = `<div class="e2p-subbox">
+              <div class="e2p-sbh"><b>英译汉逐句拆译台（共 ${sents.length} 句 · 自动合并保存）</b></div>
+              <div class="e2t-list">
+                ${sents.map((en, si) => `<div class="e2t-row">
+                  <div class="e2t-en"><span class="e2t-no">S${si + 1}</span>${transGuide ? highlightTextOnly(esc(en), CLAUSE_RE, 'e2-piv') : esc(en)}</div>
+                  <textarea class="e2t-ta" data-ts="${si}" placeholder="先抓主谓宾，再写第 ${si + 1} 句中文译文…">${esc(savedLines[si] || '')}</textarea>
+                </div>`).join('')}
+              </div>
+            </div>`;
+          } else {
+            qsHtml = `<div class="e2p-subbox">
+              <div class="e2p-sbh">
+                <b>${isTrans ? '英译汉练笔区' : isSmall ? '小作文练笔（目标 ≥ 100 词）' : '大作文练笔（目标 ≥ 150 词）'}</b>
+                ${tgtW ? `<span class="mono" id="e2Wc">${curW} / ${tgtW} words</span>` : ''}
+              </div>
+              <textarea class="e2p-ta" id="e2SubTa" placeholder="${isTrans ? '在此写下你的中文译文（自动保存），也可点上方「逐句拆译」按句精翻…' : '在此直接英文作答（自动保存，实时统计词数）…'}">${esc(savedText)}</textarea>
+              ${u.sec === 'writing' ? `<div class="e2p-wlinks"><a href="#/e2/writing/samples" class="e2n-sub-go">查看历年高分范文与模板 →</a></div>` : ''}
+            </div>`;
+          }
         }
 
         const splitCls = hasObj ? 'e2p-split' : 'e2p-split is-single';
+        const hintText = isBlindLocating
+          ? `定位中（第 ${curQ.n} 题）：点击文中依据句判定；命中后自动展开选项`
+          : '提示：点击文中任意英文单词可即刻查词并收入生词本';
         $app.innerHTML = `<div class="e2p-shell">
           <div class="e2p-bar">
             <a href="#/e2/y/${y}" class="e2n-back">‹ ${y}</a>
             <span class="e2p-title">${esc(u.label)}</span>
-            <button type="button" class="wr-timer" id="e2Timer">${Math.floor(defaultSecs / 60)}:00</button>
+            <button type="button" class="wr-timer${unitLeft === 0 ? ' over' : unitTimerOn ? ' on' : ''}" id="e2Timer">${(unitLeft === 0 ? '超时 ' : unitTimerOn ? '计时 ' : '') + fmtMMSS(unitLeft)}</button>
             <a href="e2/pdf/e2-${y}.pdf" download class="e2n-pdf">PDF</a>
           </div>
 
+          ${focusBarHtml}
+
           ${hasObj ? `<div class="e2p-mtabs">
-            <button type="button" class="${mobileTab === 'passage' ? 'on' : ''}" data-mt="passage">原文精读（点词查义）</button>
+            <button type="button" class="${mobileTab === 'passage' ? 'on' : ''}" data-mt="passage">${isBlindLocating ? '点句定位' : '原文精读'}</button>
             <button type="button" class="${mobileTab === 'qs' ? 'on' : ''}" data-mt="qs">题目与核对 (${up.done}/${up.total})</button>
           </div>` : ''}
 
           <div class="${splitCls} mt-${mobileTab}">
             <section class="e2p-left">
-              <div class="e2p-hint">提示：点击文中任意英文单词可即刻查词并收入生词本</div>
+              <div class="e2p-hint${isBlindLocating ? ' is-active' : ''}">${hintText}</div>
               ${passHtml}
             </section>
             <section class="e2p-right">
@@ -473,25 +950,110 @@
           <p class="ai-note">部分解析与释义为 AI 生成，请谨慎核对</p>
         </div>`;
 
-        // 绑定倒计时
+        if (savedLeftScroll !== null) {
+          const curLeft = $app.querySelector('.e2p-left');
+          if (curLeft) curLeft.scrollTop = savedLeftScroll;
+        }
+        if (scrollTargetSel) {
+          const tEl = $app.querySelector(scrollTargetSel);
+          if (tEl) tEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // 绑定整篇倒计时
         const tb = $('#e2Timer');
         if (tb) {
-          let left = defaultSecs, on = false;
-          const fmtT = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-          tb.textContent = fmtT(left);
           tb.onclick = () => {
-            if (left === 0) { left = defaultSecs; on = true; } else on = !on;
+            if (unitLeft === 0) { unitLeft = defaultSecs; unitTimerOn = true; } else unitTimerOn = !unitTimerOn;
             clearInterval(e2Tick); e2Tick = null;
-            if (on) e2Tick = setInterval(() => {
-              if (left > 0) left--;
-              if (left === 0) { on = false; clearInterval(e2Tick); e2Tick = null; }
-              tb.textContent = (left === 0 ? '超时 ' : on ? '计时 ' : '') + fmtT(left);
-              tb.className = 'wr-timer' + (left === 0 ? ' over' : on ? ' on' : '');
+            if (unitTimerOn) e2Tick = setInterval(() => {
+              if (unitLeft > 0) unitLeft--;
+              if (unitLeft === 0) { unitTimerOn = false; clearInterval(e2Tick); e2Tick = null; }
+              const btn = $('#e2Timer');
+              if (btn) {
+                btn.textContent = (unitLeft === 0 ? '超时 ' : unitTimerOn ? '计时 ' : '') + fmtMMSS(unitLeft);
+                btn.className = 'wr-timer' + (unitLeft === 0 ? ' over' : unitTimerOn ? ' on' : '');
+              }
             }, 1000);
-            tb.textContent = (left === 0 ? '超时 ' : on ? '计时 ' : '') + fmtT(left);
-            tb.className = 'wr-timer' + (left === 0 ? ' over' : on ? ' on' : '');
+            tb.textContent = (unitLeft === 0 ? '超时 ' : unitTimerOn ? '计时 ' : '') + fmtMMSS(unitLeft);
+            tb.className = 'wr-timer' + (unitLeft === 0 ? ' over' : unitTimerOn ? ' on' : '');
           };
         }
+
+        // 工具条开关
+        const tf = $('#e2ToggleFocus');
+        if (tf) tf.onclick = () => {
+          focusMode = !focusMode;
+          saveFPref();
+          scanTerm = '';
+          if (isReading && focusMode && curQ) {
+            const st = getLocState(String(curQ.n));
+            if (st.status === 'pending') st.startedAt = Date.now();
+          }
+          paint(true, isCloze && focusMode ? '.e2-gap.cur' : '');
+        };
+        const tr = $('#e2ToggleRuler');
+        if (tr) tr.onclick = () => { rulerOn = !rulerOn; saveFPref(); paint(true); };
+        const ts = $('#e2ToggleSkim');
+        if (ts) ts.onclick = () => { skimOn = !skimOn; saveFPref(); paint(true); };
+        const cs = $('#e2ClearScan');
+        if (cs) cs.onclick = () => { scanTerm = ''; paint(true); };
+        const tts = $('#e2ToggleTSplit');
+        if (tts) tts.onclick = () => { transSplit = !transSplit; saveFPref(); paint(true); };
+        const ttg = $('#e2ToggleTGuide');
+        if (ttg) ttg.onclick = () => { transGuide = !transGuide; saveFPref(); paint(true); };
+
+        // 题干/人名/备选池 锚点扫描
+        const toggleScan = term => {
+          const t = String(term || '').trim();
+          if (!t) return;
+          scanTerm = scanTerm.toLowerCase() === t.toLowerCase() ? '' : t;
+          if (scanTerm && isPartB && u.type === 'match') mobileTab = 'passage';
+          paint(true, scanTerm ? '.e2-scan' : '');
+        };
+        $app.querySelectorAll('[data-scan]').forEach(b => b.onclick = () => toggleScan(b.dataset.scan));
+        $app.querySelectorAll('[data-pscan]').forEach(b => b.onclick = () => toggleScan(b.dataset.pscan));
+
+        // 单题/逐空步进
+        const switchTo = idx => {
+          if (idx < 0 || idx >= u.qs.length) return;
+          activeIdx = idx;
+          scanTerm = '';
+          if (isReading) {
+            const st = getLocState(String(u.qs[activeIdx].n));
+            if (st.status === 'pending') st.startedAt = Date.now();
+          }
+          paint(true, isCloze ? '.e2-gap.cur' : '.e2-hit');
+        };
+        $app.querySelectorAll('[data-step]').forEach(b => b.onclick = () => switchTo(+b.dataset.step));
+        const pq = $('#e2PrevQ'), nq = $('#e2NextQ');
+        if (pq) pq.onclick = () => switchTo(activeIdx - 1);
+        if (nq) nq.onclick = () => switchTo(activeIdx + 1);
+
+        const sk = $('#e2SkipLoc');
+        if (sk && curQ) sk.onclick = () => {
+          const st = getLocState(String(curQ.n));
+          st.status = 'skipped';
+          st.sec = Math.max(1, Math.round((Date.now() - st.startedAt) / 1000));
+          paint(true, '.e2-hit');
+        };
+        const rl = $('#e2Relocate');
+        if (rl && curQ) rl.onclick = () => {
+          locMap[String(curQ.n)] = { status: 'pending', tries: 0, sec: 0, startedAt: Date.now(), fb: '', fbKind: '' };
+          paint(true);
+        };
+
+        // 多句定位独立跳转标牌
+        $app.querySelectorAll('[data-jloc]').forEach(b => b.onclick = () => {
+          const t = parseLocTargets(b.dataset.jloc)[0];
+          if (!t) return;
+          mobileTab = 'passage';
+          const sp = $('.e2p-split');
+          if (sp) sp.className = splitCls + ' mt-passage';
+          const elT = t.s
+            ? $app.querySelector(`.e2-sn[data-p="${t.p}"][data-s="${t.s}"]`)
+            : $app.querySelector(`.e2p-text p[data-p="${t.p}"]`);
+          if (elT) elT.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
 
         // 移动端切换原文/题目
         $app.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
@@ -501,31 +1063,57 @@
           $app.querySelectorAll('[data-mt]').forEach(x => x.classList.toggle('on', x.dataset.mt === mobileTab));
         });
 
-        // 选答案
-        $app.querySelectorAll('[data-q][data-a]').forEach(b => b.onclick = () => {
-          MY.set(y, b.dataset.q, b.dataset.a);
-          paint();
+        // 选答案 + 右键排雷 + × 排雷
+        $app.querySelectorAll('[data-q][data-a]').forEach(b => {
+          b.onclick = () => {
+            getElimSet(b.dataset.q).delete(b.dataset.a);
+            MY.set(y, b.dataset.q, b.dataset.a);
+            paint(true);
+          };
+          b.oncontextmenu = ev => {
+            if (showKey) return;
+            ev.preventDefault();
+            toggleElim(b.dataset.q, b.dataset.a);
+            paint(true);
+          };
+        });
+        $app.querySelectorAll('[data-eq][data-ea]').forEach(b => b.onclick = () => {
+          toggleElim(b.dataset.eq, b.dataset.ea);
+          paint(true);
         });
 
         // 完形空格跳题
         $app.querySelectorAll('[data-jumpq]').forEach(b => b.onclick = () => {
+          const qn = b.dataset.jumpq;
+          if (isCloze && focusMode && !showKey) {
+            const idx = u.qs.findIndex(x => String(x.n) === qn);
+            if (idx >= 0) { switchTo(idx); return; }
+          }
           mobileTab = 'qs';
           const sp = $('.e2p-split');
           if (sp) sp.className = splitCls + ' mt-qs';
           $app.querySelectorAll('[data-mt]').forEach(x => x.classList.toggle('on', x.dataset.mt === 'qs'));
-          const qEl = $('#e2q-' + b.dataset.jumpq);
+          const qEl = $('#e2q-' + qn);
           if (qEl) qEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
 
         // 交卷核对 / 隐藏 / 重做
         const gb = $('#e2GradeBtn');
-        if (gb) gb.onclick = () => { gradedUnits.add(u.id); paint(); };
+        if (gb) gb.onclick = () => { gradedUnits.add(u.id); scanTerm = ''; paint(true); };
         const hb = $('#e2HideKey');
-        if (hb) hb.onclick = () => { gradedUnits.delete(u.id); paint(); };
+        if (hb) hb.onclick = () => { gradedUnits.delete(u.id); paint(true); };
         const rb = $('#e2ResetU');
-        if (rb) rb.onclick = () => { MY.clearUnit(y, u.qs); gradedUnits.delete(u.id); paint(); };
+        if (rb) rb.onclick = () => {
+          MY.clearUnit(y, u.qs);
+          gradedUnits.delete(u.id);
+          Object.keys(locMap).forEach(k => delete locMap[k]);
+          Object.keys(elimMap).forEach(k => delete elimMap[k]);
+          scanTerm = '';
+          activeIdx = 0;
+          paint(false);
+        };
 
-        // 定位原文 ¶段·句 高亮
+        // 定位原文 ¶段·句 高亮（交卷解析区）
         $app.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => {
           const loc = b.dataset.loc;
           mobileTab = 'passage';
@@ -534,26 +1122,63 @@
           $app.querySelectorAll('[data-mt]').forEach(x => x.classList.toggle('on', x.dataset.mt === 'passage'));
           $app.querySelectorAll('.e2-hl').forEach(x => x.classList.remove('e2-hl'));
           let firstEl = null;
-          String(loc).split('+').forEach(part => {
-            const m = /^¶(\d+)(?:·(\d+))?$/.exec(part.trim());
-            if (!m) return;
-            const elT = m[2]
-              ? $app.querySelector(`.e2-sn[data-p="${m[1]}"][data-s="${m[2]}"]`)
-              : $app.querySelector(`.e2p-text [data-p="${m[1]}"]`);
+          parseLocTargets(loc).forEach(t => {
+            const elT = t.s
+              ? $app.querySelector(`.e2-sn[data-p="${t.p}"][data-s="${t.s}"]`)
+              : $app.querySelector(`.e2p-text [data-p="${t.p}"]`);
             if (elT) { elT.classList.add('e2-hl'); if (!firstEl) firstEl = elT; }
           });
           if (firstEl) firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
 
-        // 点原文单词查词收藏
+        // 原文点击：盲定位模式下精准判定句子（含往前/往后方向提示），其余点词查义
         const pBox = $('#e2PassText');
         if (pBox) pBox.onclick = ev => {
+          if (isBlindLocating && curQ) {
+            const sn = ev.target && ev.target.closest ? ev.target.closest('.e2-sn') : null;
+            if (!sn) return;
+            const cp = +sn.dataset.p, cs = +sn.dataset.s;
+            const targets = parseLocTargets(curQ.note && curQ.note.loc);
+            const st = getLocState(String(curQ.n));
+            st.tries++;
+            const exact = targets.some(t => t.p === cp && (t.s === null || t.s === cs));
+            const sameParaT = !exact ? targets.find(t => t.p === cp) : null;
+            if (exact) {
+              st.status = 'hit';
+              st.sec = Math.max(1, Math.round((Date.now() - st.startedAt) / 1000));
+              st.fb = ''; st.fbKind = '';
+              mobileTab = 'qs';
+              paint(true, '.e2-hit');
+            } else {
+              sn.classList.remove('e2-near', 'e2-miss');
+              void sn.offsetWidth;
+              sn.classList.add(sameParaT ? 'e2-near' : 'e2-miss');
+              st.fbKind = sameParaT ? 'near' : 'miss';
+              if (sameParaT && sameParaT.s) {
+                const dir = cs < sameParaT.s ? '往后再看一句' : '往前再看一句';
+                st.fb = `就在 ¶${cp}！你点了第 ${cs} 句，${dir}`;
+              } else {
+                st.fb = `偏了（点了 ¶${cp}），点上方题干实词扫原文再锁段`;
+              }
+              const fbBox = $app.querySelector('.e2f-gate');
+              if (fbBox) {
+                let fbEl = fbBox.querySelector('.e2f-fb');
+                if (!fbEl) {
+                  fbEl = el('div', 'e2f-fb');
+                  fbBox.insertBefore(fbEl, fbBox.querySelector('.e2f-gacts'));
+                }
+                fbEl.className = 'e2f-fb ' + st.fbKind;
+                fbEl.textContent = st.fb;
+              }
+            }
+            return;
+          }
           const hit = extractClickedWord(ev);
           if (!hit) return;
           showWordPopup(hit.word, hit.sentence, { type: 'paper', year: y, section: u.sec, label: u.label, unitId: u.id }, V);
         };
 
-        // 主观题自动保存与词数
+        // 主观题自动保存（整段 or 英译汉逐句合并）
         const ta = $('#e2SubTa');
         if (ta) {
           let st = 0;
@@ -564,14 +1189,46 @@
             st = setTimeout(() => NOTES.set(u.id, ta.value), 300);
           };
         }
+        const tSplitTas = $app.querySelectorAll('[data-ts]');
+        if (tSplitTas.length) {
+          let st = 0;
+          tSplitTas.forEach(box => box.oninput = () => {
+            clearTimeout(st);
+            st = setTimeout(() => {
+              const merged = Array.from($app.querySelectorAll('[data-ts]')).map(x => x.value.replace(/\n/g, ' ')).join('\n');
+              NOTES.set(u.id, merged);
+            }, 300);
+          });
+        }
 
         // 上/下单元
         const pu = $('#e2PrevU'), nu = $('#e2NextU');
         if (pu && prevU) pu.onclick = () => go(`#/e2/play/${y}/${prevU.id}`);
         if (nu && nextU) nu.onclick = () => go(`#/e2/play/${y}/${nextU.id}`);
+
+        // 键盘快捷键（专注模式下 ←/→ 切题，A–D 选答）
+        if (e2KeyFn) { document.removeEventListener('keydown', e2KeyFn); e2KeyFn = null; }
+        if ((isReading || isCloze) && focusMode && !showKey && curQ) {
+          e2KeyFn = ev => {
+            if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+            if (ev.key === 'ArrowLeft') { ev.preventDefault(); switchTo(activeIdx - 1); }
+            else if (ev.key === 'ArrowRight') { ev.preventDefault(); switchTo(activeIdx + 1); }
+            else if (/^[a-dA-D]$/.test(ev.key) && !isBlindLocating) {
+              const L = ev.key.toUpperCase();
+              const qn = String(curQ.n);
+              getElimSet(qn).delete(L);
+              MY.set(y, qn, L);
+              paint(true);
+            }
+          };
+          document.addEventListener('keydown', e2KeyFn);
+        }
+
+        startQTimer();
       }
 
-      paint();
+      paint(false);
       window.scrollTo(0, 0);
     } catch (e) {
       $app.innerHTML = `<div class="e2n-shell">${topTabsHtml('papers')}<div class="e2n-loading">${esc(e.message)}</div></div>`;

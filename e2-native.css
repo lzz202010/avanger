@@ -347,3 +347,192 @@
 .e2v-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--mute); }
 .e2v-meta a { color: var(--acc); font-weight: 500; }
 .e2v-del { border: 0; background: transparent; color: var(--bad); font-size: 12px; cursor: pointer; }
+
+/* ───── 全题型决策专注引擎 (阅读 / 完形 / 新题型 / 英译汉) ───── */
+.e2f-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; margin-bottom: 12px; border-radius: 11px;
+  border: 1px solid var(--line); background: var(--card);
+}
+.e2f-toggles { display: flex; gap: 6px; flex-wrap: wrap; }
+.e2f-pill {
+  padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--soft); font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: all .15s;
+}
+.e2f-pill.on { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+.e2f-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--mute); }
+.e2f-qt {
+  font-family: var(--mono); font-weight: 600; color: var(--ink);
+  padding: 2px 8px; border-radius: 99px; background: var(--bg2);
+}
+.e2f-qt.warn { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.e2f-stat { font-variant-numeric: tabular-nums; color: var(--soft); }
+.e2f-tip { font-size: 11.5px; color: var(--mute); }
+
+.e2p-hint.is-active { color: var(--acc); font-weight: 600; }
+.e2-pno {
+  display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 5px;
+  background: var(--bg2); color: var(--mute); font: 600 11px/1.6 var(--mono);
+  vertical-align: 1px; user-select: none;
+}
+
+/* 盲定位交互态 + 依据句高亮 */
+.e2p-text.is-locating .e2-sn { cursor: pointer; }
+.e2p-text.is-locating .e2-sn:hover { background: color-mix(in srgb, var(--acc) 13%, transparent); }
+.e2-sn.e2-hit, p.e2-hit {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  padding: 1px 3px; border-radius: 4px;
+}
+.e2-sn.e2-near {
+  background: color-mix(in srgb, var(--acc) 22%, transparent);
+  animation: e2Flash .7s ease;
+}
+.e2-sn.e2-miss {
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
+  animation: e2Flash .7s ease;
+}
+@keyframes e2Flash { 0% { opacity: .45; } 100% { opacity: 1; } }
+
+/* 降噪：非依据段柔化，悬停恢复 */
+.e2p-text p.e2-dim { opacity: .34; transition: opacity .2s; }
+.e2p-text p.e2-dim:hover { opacity: .94; }
+
+/* 精准决策标尺：仅在选项标方向分歧，仅在依据句标转折枢纽，扫描词高亮 */
+.e2-odir {
+  background: color-mix(in srgb, var(--acc) 16%, transparent);
+  color: var(--ink); padding: 0 3px; border-radius: 3px; font-weight: 600;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--acc) 55%, transparent);
+}
+.e2-piv {
+  background: color-mix(in srgb, var(--acc) 16%, transparent);
+  color: inherit; padding: 0 3px; border-radius: 3px; font-weight: 600;
+}
+.e2-scan {
+  background: color-mix(in srgb, var(--ok) 26%, transparent);
+  color: var(--ink); padding: 0 3px; border-radius: 3px; font-weight: 700;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
+/* 题型战术条 + 可点击锚点扫描芯片 */
+.e2f-tac {
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  padding: 6px 9px; margin-bottom: 8px; border-radius: 8px;
+  background: var(--bg2); font-size: 12px; color: var(--soft); line-height: 1.5;
+}
+.e2f-tac b {
+  flex: none; padding: 1px 6px; border-radius: 5px;
+  background: var(--card); color: var(--acc); font-size: 11px; border: 1px solid var(--line);
+}
+.e2f-ancs {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin-bottom: 9px; font-size: 11.5px; color: var(--mute);
+}
+.e2f-achip {
+  padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); font-size: 11.5px; font-weight: 500; cursor: pointer;
+}
+.e2f-achip.on {
+  border-color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, var(--card));
+  color: var(--ok); font-weight: 600;
+}
+.e2f-acnt { font-size: 11px; color: var(--ok); font-weight: 600; margin-left: 2px; }
+
+/* 单题/逐空步进条 */
+.e2f-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+.e2f-steps.is-cloze { grid-template-columns: repeat(10, 1fr); gap: 4px; }
+@media (max-width: 520px) { .e2f-steps.is-cloze { grid-template-columns: repeat(5, 1fr); } }
+.e2f-step {
+  height: 30px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--mute); font: 600 12px/1 var(--mono); cursor: pointer;
+}
+.e2f-step.loc { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); color: var(--ok); }
+.e2f-step.done { background: var(--bg2); color: var(--ink); border-color: color-mix(in srgb, var(--acc) 40%, var(--line)); }
+.e2f-step.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+.e2f-badge {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  padding: 7px 10px; margin-bottom: 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+}
+.e2f-badge.ok { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
+.e2f-badge.skip { background: var(--bg2); color: var(--soft); }
+.e2f-locs { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.e2f-jloc {
+  border: 1px solid currentColor; background: var(--card); color: inherit;
+  border-radius: 6px; padding: 1px 6px; font: 600 11px/1.4 var(--mono); cursor: pointer;
+}
+.e2f-mini {
+  border: 1px solid currentColor; background: transparent; color: inherit;
+  border-radius: 99px; padding: 2px 8px; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+
+.e2f-gate {
+  padding: 13px 12px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--acc) 45%, var(--line));
+  background: color-mix(in srgb, var(--acc) 4%, var(--bg));
+}
+.e2f-gt { font-size: 13px; color: var(--ink); font-weight: 500; line-height: 1.55; }
+.e2f-fb { margin-top: 8px; padding: 6px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+.e2f-fb.near { background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--acc); }
+.e2f-fb.miss { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.e2f-gacts { margin-top: 10px; display: flex; justify-content: flex-end; }
+.e2f-skip {
+  padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--soft); font-size: 12px; cursor: pointer;
+}
+
+/* 选项排雷（划除干扰项） */
+.e2p-orow { display: flex; align-items: stretch; gap: 4px; }
+.e2p-orow .e2p-opt { flex: 1; min-width: 0; }
+.e2p-elim {
+  flex: none; width: 28px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--mute); font-size: 13px; line-height: 1;
+  cursor: pointer; opacity: .55; transition: all .15s;
+}
+.e2p-elim:hover { opacity: 1; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.e2p-opt.elim { opacity: .38; text-decoration: line-through; background: var(--bg2); }
+.e2p-elim.on { opacity: 1; color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+
+/* 完形当前空高亮 + 错题维度复盘 */
+.e2-gap.cur {
+  border-color: var(--ink); background: var(--ink); color: var(--bg);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+.e2f-dwhy {
+  margin-bottom: 11px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); font-size: 12px; color: var(--soft);
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+}
+.e2f-dwhy b { color: var(--ink); margin-right: 2px; }
+.e2f-dtag { padding: 2px 7px; border-radius: 99px; background: color-mix(in srgb, var(--bad) 10%, var(--bg)); color: var(--bad); font-weight: 600; }
+
+/* Part B 备选池联动 + 首尾句显影 + 多项对应点人名扫描 */
+.e2p-po { cursor: pointer; border-radius: 7px; padding: 5px 7px; transition: opacity .15s, background .15s; }
+.e2p-po:hover { background: var(--bg2); }
+.e2p-po.used { opacity: .45; }
+.e2p-po.on { background: color-mix(in srgb, var(--ok) 13%, var(--card)); opacity: 1; }
+.e2p-pused {
+  margin-left: auto; flex: none; font: 600 11px/1.4 var(--mono);
+  padding: 1px 6px; border-radius: 99px; background: var(--bg2); color: var(--mute);
+}
+.e2-sub-sn.is-mid { opacity: .34; transition: opacity .2s; }
+.e2p-stem:hover .e2-sub-sn.is-mid { opacity: .95; }
+.e2p-stem.is-scanbtn { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, var(--acc) 60%, transparent); text-underline-offset: 3px; }
+.e2p-stem.is-scanbtn.on { color: var(--ok); }
+
+/* 英译汉逐句拆译台 */
+.e2t-list { display: flex; flex-direction: column; gap: 10px; }
+.e2t-row { padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.e2t-en { font: 14.5px/1.7 Georgia, serif; color: var(--ink); margin-bottom: 7px; }
+.e2t-no { font: 700 11.5px/1 var(--mono); color: var(--acc); margin-right: 6px; }
+.e2t-ta {
+  width: 100%; min-height: 54px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font: 14px/1.6 var(--sans); resize: vertical;
+}
+.e2t-ta:focus { outline: none; border-color: var(--acc); }
+
+.e2f-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+.e2f-nav .e2p-sbtn { padding: 8px 14px; font-size: 13px; font-weight: 600; }
+.e2f-nav .e2p-sbtn.pri { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.e2f-nav .e2p-sbtn:disabled { opacity: .4; cursor: default; }
+.e2f-go { margin: 0; padding: 8px 16px; border-radius: 9px; font-size: 13px; }

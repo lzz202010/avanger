@@ -1653,7 +1653,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120601';
+  const v = '?v=26120619';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1666,7 +1666,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120601';
+  t.src = 'e2-native.js?v=26120619';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1674,7 +1674,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120601';
+  t.src = 'data-math-formulas.js?v=26120619';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1682,7 +1682,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120601';
+  t.src = 'logic-notes-index.js?v=26120619';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2022,8 +2022,10 @@ function capSave(blob, pids, d, btn) {
     } else last();
   }).catch(() => capText(pids, d, btn));
 }
-function copyQImage(pids, btn) {
-  const d = DATA[S.cur.subj];
+function copyQImage(pids, btn, subjOverride) {
+  const subj = subjOverride || (S.cur && S.cur.subj) || S.subj;
+  const d = DATA[subj];
+  if (!d) { toast('题库尚未就绪'); return; }
   const node = captureSheet(pids, d);
   document.body.append(node);
   const blob = sheetBlob(node).finally(() => node.remove());
@@ -2404,7 +2406,7 @@ function orderTopicQs(list) {
   );
 }
 
-/* ───────────── 考点主页 (#/ · 大纲模块 + 进度总览 + 一键续刷) ───────────── */
+/* ───────────── 考点主页 (#/ · 极简工具栏 + 真题前置 + 卡片进行中标记) ───────────── */
 function viewHome() {
   if (S.homeTab === 'or' && !OFFLINE_MODS.or) return viewHomeOR();
   if (S.homeTab === 'wr') return viewHomeWR();
@@ -2412,29 +2414,24 @@ function viewHome() {
   sanitizeActiveState();
   const subj = S.subj;
   const onlyReal = S.realOnly !== false;
-  const resume = S.cur && S.cur.subj === subj && !S.cur.done;
+  const resume = !!(S.cur && S.cur.subj === subj && !S.cur.done);
   const resDone = resume ? Object.keys(S.cur.ans || {}).length : 0;
+  const resTot = resume && Array.isArray(S.cur.ids) ? S.cur.ids.length : 0;
 
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="tp-card" id="tpSummary">
-      <div class="tp-top">
-        <div class="tp-stat" id="tpStat"><span class="dim">加载中…</span></div>
-        <div class="seg sm2 tp-sw" role="tablist" aria-label="题源范围">
-          <button type="button" class="${onlyReal ? 'on' : ''}" data-ro="1">仅真题</button>
-          <button type="button" class="${!onlyReal ? 'on' : ''}" data-ro="0">全部</button>
-        </div>
+    <div class="tp-toolbar" id="tpToolbar">
+      <div class="seg sm2 tp-sw" role="tablist" aria-label="题源范围">
+        <button type="button" class="${onlyReal ? 'on' : ''}" data-ro="1">仅真题</button>
+        <button type="button" class="${!onlyReal ? 'on' : ''}" data-ro="0">全部</button>
       </div>
-      <div class="tp-mbar"><i id="tpMbarFill" style="width:0%"></i></div>
-      <div class="tp-act-bar">
-        <div class="tp-cta-row" id="tpCtaRow"></div>
-        <div class="tp-qlinks" id="tpQLinks"></div>
-      </div>
+      <div class="tp-qlinks" id="tpQLinks"></div>
     </div>
   </section>
-  <div id="tpPredict"></div>
+  <div id="tpRealPapers"></div>
   <div id="tpMods"></div>
-  <div id="tpPapers"></div>
+  <div id="tpPredict"></div>
+  <div id="tpMockPapers"></div>
   <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
   app.querySelectorAll('[data-ro]').forEach(btn => btn.onclick = () => {
@@ -2447,16 +2444,12 @@ function viewHome() {
 
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
     .then(([d]) => {
-    const statEl = $('#tpStat'), fillEl = $('#tpMbarFill'), qLinksEl = $('#tpQLinks');
-    const ctaEl = $('#tpCtaRow'), predEl = $('#tpPredict'), modsEl = $('#tpMods'), papersEl = $('#tpPapers');
+    const qLinksEl = $('#tpQLinks'), realPapersEl = $('#tpRealPapers'), modsEl = $('#tpMods');
+    const predEl = $('#tpPredict'), mockPapersEl = $('#tpMockPapers');
     if (!modsEl) return;
 
     const ts = topicsOf(subj);
-    const tMap = {};
-    ts.forEach(t => { tMap[t.id] = t; });
     const statsByT = {};
-    let totAll = 0, doneAll = 0, wrongAll = 0;
-
     ts.forEach(t => {
       const scoped = orderTopicQs(d.qs.filter(q => q.t === t.id && (!onlyReal || q.real)));
       let done = 0, wr = 0;
@@ -2465,16 +2458,9 @@ function viewHome() {
         if (c) { done++; if (isWrongC(c)) wr++; }
       });
       statsByT[t.id] = { t, scoped, tot: scoped.length, done, wr, undone: scoped.filter(q => !S.cards[q.id]) };
-      totAll += scoped.length;
-      doneAll += done;
-      wrongAll += wr;
     });
 
-    const allPct = totAll ? Math.round(doneAll / totAll * 100) : 0;
     const favCnt = favIds(subj).length, wrCnt = wrongIds(subj, []).length;
-    if (statEl) {
-      statEl.innerHTML = `<b class="tp-big-n mono">${doneAll}</b><span class="tp-of mono">/ ${totAll}</span><span class="tp-pct mono">${allPct}%</span>`;
-    }
     if (qLinksEl) {
       qLinksEl.innerHTML = `<button type="button" class="tp-qpill${favCnt ? ' has' : ''}" id="homeFav">★ 收藏${favCnt ? ' ' + favCnt : ''}</button>` +
         `<button type="button" class="tp-qpill${wrCnt ? ' is-wr' : ''}" id="homeWr">错题${wrCnt ? ' ' + wrCnt : ''}</button>` +
@@ -2484,48 +2470,38 @@ function viewHome() {
       if (hfWr) hfWr.onclick = () => openQuickCollectionDrawer(subj, 'gap');
       if (hfFm) hfFm.onclick = () => openFormulaDrawer((S.lastTopic && S.lastTopic.math) || 'm-ratio');
     }
-    if (fillEl) fillEl.style.width = allPct + '%';
 
+    // 识别正在进行中的考点或套卷，直接在对应卡片上标记
+    let activeTid = '', activePid = '';
+    if (resume) {
+      activePid = S.cur.pid || '';
+      activeTid = S.cur.tid || '';
+      if (!activePid && !activeTid && S.cur.ids && S.cur.ids.length) {
+        const curQ = d.byId[S.cur.ids[S.cur.i || 0]] || d.byId[S.cur.ids[0]];
+        if (curQ) activeTid = curQ.t || '';
+      }
+    }
     const lastTid = (S.lastTopic && S.lastTopic[subj]) || '';
+    const bindResumeBadges = (root) => {
+      root.querySelectorAll('[data-resume-now]').forEach(el => {
+        el.onclick = ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (S.cur && !S.cur.done) { S.cur.from = '#/'; S.cur.pushed = true; save(); location.hash = '#/s'; }
+        };
+      });
+    };
+
     const renderMods = () => {
       const modDefs = orderedModulesOf(subj, ts);
-      const orderedIds = modDefs.reduce((acc, m) => acc.concat(m.ids), []);
-      const nextTopic = (lastTid && statsByT[lastTid] && statsByT[lastTid].undone.length ? statsByT[lastTid] : null)
-        || orderedIds.map(id => statsByT[id]).find(x => x && x.undone.length > 0)
-        || statsByT[orderedIds[0] || ts[0].id];
-
-      if (ctaEl) {
-        if (resume) {
-          ctaEl.innerHTML = `<button type="button" class="tp-cta" id="tpGoMain"><span>继续：${esc(S.cur.title || '未完题目')}（${resDone}/${S.cur.ids.length}）</span><em>→</em></button><button type="button" class="tp-res-x" id="tpResX" aria-label="清除未完记录">×</button>`;
-          $('#tpGoMain').onclick = () => { S.cur.from = '#/'; S.cur.pushed = true; save(); location.hash = '#/s'; };
-          $('#tpResX').onclick = () => { S.cur = null; save(); viewHome(); };
-        } else if (nextTopic) {
-          const sn = nextTopic.t.name.split(' · ')[0];
-          const hasUnd = nextTopic.undone.length > 0;
-          const lbl = nextTopic.done > 0 && hasUnd
-            ? `继续：${sn}（${nextTopic.done}/${nextTopic.tot}）`
-            : hasUnd ? `开始：${sn}（${nextTopic.done}/${nextTopic.tot}）` : `重做：${sn}`;
-          ctaEl.innerHTML = `<button type="button" class="tp-cta" id="tpGoMain"><span>${esc(lbl)}</span><em>→</em></button>`;
-          $('#tpGoMain').onclick = () => {
-            const pool = hasUnd ? nextTopic.undone : nextTopic.scoped;
-            const ids = [];
-            pool.slice(0, 20).forEach(q => { if (ids.indexOf(q.id) < 0) pushQ({ ids }, d, q); });
-            S.lastTopic = S.lastTopic || {};
-            S.lastTopic[subj] = nextTopic.t.id;
-            startSession({ mode: 'list', subj: subj, tid: nextTopic.t.id, ids: ids, realOnly: onlyReal ? 1 : 0, title: sn });
-          };
-        }
-      }
-
       modsEl.innerHTML = modDefs.map((m, idx) => {
         const items = m.ids.map(id => statsByT[id]).filter(Boolean);
-        const mDone = items.reduce((acc, x) => acc + x.done, 0);
         const mTot = items.reduce((acc, x) => acc + x.tot, 0);
         return `<div class="tp-mod" data-mod="${esc(m.name)}">
           <div class="tp-mod-h">
             <span class="tp-mod-l">${modDefs.length > 1 ? '<span class="tp-grip" title="按住拖动排序" aria-label="拖动排序">⋮⋮</span>' : ''}<b>${esc(m.name)}</b></span>
             <span class="tp-mod-r">
-              <span class="mono">${mDone} / ${mTot}</span>
+              <span class="mono">${mTot} 题</span>
               ${idx > 0 ? `<button type="button" class="tp-pin" data-pin="${esc(m.name)}">置顶</button>` : ''}
             </span>
           </div>
@@ -2533,12 +2509,13 @@ function viewHome() {
             ${items.map(x => {
               const pct = x.tot ? Math.round(x.done / x.tot * 100) : 0;
               const isFull = x.tot > 0 && x.done >= x.tot;
-              const isLast = lastTid === x.t.id;
-              return `<a class="tp-cell${isFull ? ' is-full' : ''}${isLast ? ' is-last' : ''}" href="#/t/${subj}/${x.t.id}">
-                <div class="tp-cname">${esc(x.t.name)}</div>
+              const isActive = !activePid && activeTid === x.t.id;
+              const isLast = !isActive && lastTid === x.t.id;
+              return `<a class="tp-cell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : isLast ? ' is-last' : ''}" href="#/t/${subj}/${x.t.id}">
+                <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(x.t.name)}</div>
                 <div class="tp-cmeta">
                   <span class="mono">${x.done}/${x.tot}</span>
-                  ${x.wr ? `<em class="hot">错 ${x.wr}</em>` : isLast ? '<em class="tp-last-tag">上次</em>' : ''}
+                  ${isActive ? `<span class="tp-live-tag" data-resume-now="1" title="点击继续未完成练习">继续 ${resDone}/${resTot}</span>` : x.wr ? `<em class="hot">错 ${x.wr}</em>` : isLast ? '<em class="tp-last-tag">上次</em>' : ''}
                 </div>
                 <span class="tp-cbar"><i style="width:${pct}%"></i></span>
               </a>`;
@@ -2547,6 +2524,7 @@ function viewHome() {
         </div>`;
       }).join('');
 
+      bindResumeBadges(modsEl);
       modsEl.querySelectorAll('[data-pin]').forEach(btn => btn.onclick = () => {
         const name = btn.dataset.pin;
         const curNames = orderedModulesOf(subj, ts).map(m => m.name);
@@ -2566,6 +2544,46 @@ function viewHome() {
     renderMods();
 
     const ps = d.allPapers || d.papers || [];
+    const psRest = ps.filter(p => !p.predict);
+    const gReal = psRest.filter(p => !/模拟|经济类/.test(p.name));
+    const gEcon = psRest.filter(p => /经济类/.test(p.name));
+    const gMock = !onlyReal ? psRest.filter(p => /模拟/.test(p.name)) : [];
+    const shortPaperName = (p) => {
+      if (/经济类/.test(p.name)) return p.y ? '经综 ' + p.y : p.name;
+      if (/模拟/.test(p.name)) return p.name.replace(/^全真/, '');
+      return p.y ? String(p.y) : p.name.replace(/年.*$/, '');
+    };
+    const renderPGroup = (title, list) => {
+      if (!list.length) return '';
+      return `<div class="tp-mod">
+        <div class="tp-mod-h">
+          <span class="tp-mod-l"><b>${esc(title)}</b></span>
+          <span class="tp-mod-r"><span class="mono">${list.length} 套</span></span>
+        </div>
+        <div class="tp-pgrid">
+          ${list.map(p => {
+            const cnt = p.ids ? p.ids.length : 0;
+            const doneInP = cnt ? p.ids.filter(id => S.cards[id]).length : 0;
+            const pct = cnt ? Math.round(doneInP / cnt * 100) : 0;
+            const rec = S.papers[p.id];
+            const isFull = (cnt > 0 && doneInP >= cnt) || !!rec;
+            const isActive = activePid === p.id;
+            const meta = isActive ? `进行中 ${resDone}/${resTot}` : rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
+            return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : ''}" href="#/paper/${subj}/${p.id}">
+              <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(shortPaperName(p))}</div>
+              <div class="tp-cmeta"><span class="mono${isActive ? ' tp-live-tag' : ''}"${isActive ? ' data-resume-now="1"' : ''}>${esc(meta)}</span></div>
+              <span class="tp-cbar"><i style="width:${rec ? 100 : pct}%"></i></span>
+            </a>`;
+          }).join('')}
+        </div>
+      </div>`;
+    };
+
+    if (realPapersEl) {
+      realPapersEl.innerHTML = renderPGroup('历年真题', gReal) + renderPGroup('经济类真题', gEcon);
+      bindResumeBadges(realPapersEl);
+    }
+
     if (predEl) {
       const gPred = ps.filter(p => p.predict).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (gPred.length) {
@@ -2582,56 +2600,26 @@ function viewHome() {
               const pct = cnt ? Math.round(doneInP / cnt * 100) : 0;
               const rec = S.papers[p.id];
               const isFull = (cnt > 0 && doneInP >= cnt) || !!rec;
+              const isActive = activePid === p.id;
               const title = '预测' + (cn[(p.order || 1) - 1] || p.order || '');
-              const meta = rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
-              return `<a class="tp-cell tp-pred-cell${isFull ? ' is-full' : ''}" href="#/paper/${subj}/${p.id}">
-                <div class="tp-cname">${esc(title)}</div>
-                <div class="tp-cmeta"><span class="mono">${esc(meta)}</span></div>
+              const meta = isActive ? `继续 ${resDone}/${resTot}` : rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
+              return `<a class="tp-cell tp-pred-cell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : ''}" href="#/paper/${subj}/${p.id}">
+                <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(title)}</div>
+                <div class="tp-cmeta"><span class="mono${isActive ? ' tp-live-tag' : ''}"${isActive ? ' data-resume-now="1"' : ''}>${esc(meta)}</span></div>
                 <span class="tp-cbar"><i style="width:${rec ? 100 : pct}%"></i></span>
               </a>`;
             }).join('')}
           </div>
         </div>`;
+        bindResumeBadges(predEl);
       } else {
         predEl.innerHTML = '';
       }
     }
 
-    if (papersEl) {
-      const psRest = ps.filter(p => !p.predict);
-      const gReal = psRest.filter(p => !/模拟|经济类/.test(p.name));
-      const gEcon = !onlyReal ? psRest.filter(p => /经济类/.test(p.name)) : [];
-      const gMock = !onlyReal ? psRest.filter(p => /模拟/.test(p.name)) : [];
-      const shortPaperName = (p) => {
-        if (/经济类/.test(p.name)) return p.y ? '经综 ' + p.y : p.name;
-        if (/模拟/.test(p.name)) return p.name.replace(/^全真/, '');
-        return p.y ? String(p.y) : p.name.replace(/年.*$/, '');
-      };
-      const renderPGroup = (title, list) => {
-        if (!list.length) return '';
-        return `<div class="tp-mod">
-          <div class="tp-mod-h">
-            <span class="tp-mod-l"><b>${esc(title)}</b></span>
-            <span class="tp-mod-r"><span class="mono">${list.length} 套</span></span>
-          </div>
-          <div class="tp-pgrid">
-            ${list.map(p => {
-              const cnt = p.ids ? p.ids.length : 0;
-              const doneInP = cnt ? p.ids.filter(id => S.cards[id]).length : 0;
-              const pct = cnt ? Math.round(doneInP / cnt * 100) : 0;
-              const rec = S.papers[p.id];
-              const isFull = (cnt > 0 && doneInP >= cnt) || !!rec;
-              const meta = rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
-              return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}" href="#/paper/${subj}/${p.id}">
-                <div class="tp-cname">${esc(shortPaperName(p))}</div>
-                <div class="tp-cmeta"><span class="mono">${esc(meta)}</span></div>
-                <span class="tp-cbar"><i style="width:${rec ? 100 : pct}%"></i></span>
-              </a>`;
-            }).join('')}
-          </div>
-        </div>`;
-      };
-      papersEl.innerHTML = renderPGroup('历年真题', gReal) + renderPGroup('经济类真题', gEcon) + renderPGroup('全真模拟', gMock);
+    if (mockPapersEl) {
+      mockPapersEl.innerHTML = renderPGroup('全真模拟', gMock);
+      bindResumeBadges(mockPapersEl);
     }
 
     commitScroll(true);
@@ -2681,6 +2669,7 @@ function viewTopic(subj, tid) {
       </div>
     </section>
     ${subs.length > 1 ? '<div class="lv-flt tp-sub-bar" id="tpSubBar"></div>' : ''}
+    <div class="lv-flt tp-year-bar" id="tpYearBar"></div>
     <div class="tp-qbar">
       <div class="lv-flt" id="tpStFlt"></div>
     </div>
@@ -2706,9 +2695,17 @@ function viewTopic(subj, tid) {
       startSession({ mode: 'list', subj: subj, tid: tid, sub: subName || '', ids: ids, realOnly: onlyReal ? 1 : 0, title: title });
     };
 
-    let stPick = 'all', subPick = '';
+    const allYears = Array.from(new Set(scopedQs.map(q => q.y).filter(y => y && y >= 2000))).sort((a, b) => b - a);
+    const maxYear = allYears[0] || 2026;
+    let stPick = 'all', subPick = '', yearPick = 'all';
+    const matchYear = (q) => {
+      if (yearPick === 'all') return true;
+      if (yearPick === 'recent3') return (q.y || 0) >= maxYear - 2;
+      return String(q.y || '') === yearPick;
+    };
     const drawTp = () => {
       const subBar = $('#tpSubBar');
+      const yearBar = $('#tpYearBar');
       const stEl = $('#tpStFlt');
       const ulEl = $('#tpQList'), seqBtn = $('#drillSeq');
 
@@ -2722,7 +2719,28 @@ function viewTopic(subj, tid) {
       }
 
       const subScoped = subPick ? scopedQs.filter(q => q.sub === subPick) : scopedQs;
-      const filtered = subScoped.filter(q => {
+      if (yearBar) {
+        const yCounts = {};
+        subScoped.forEach(q => { if (q.y && q.y >= 2000) yCounts[q.y] = (yCounts[q.y] || 0) + 1; });
+        const availYears = Object.keys(yCounts).map(Number).sort((a, b) => b - a);
+        if (availYears.length >= 2) {
+          const r3Cnt = subScoped.filter(q => (q.y || 0) >= maxYear - 2).length;
+          yearBar.hidden = false;
+          yearBar.innerHTML = `<button type="button" class="${yearPick === 'all' ? 'on' : ''}" data-yp="all">全部年份<em>${subScoped.length}</em></button>`
+            + (r3Cnt > 0 && r3Cnt < subScoped.length ? `<button type="button" class="${yearPick === 'recent3' ? 'on' : ''}" data-yp="recent3">近3年<em>${r3Cnt}</em></button>` : '')
+            + availYears.map(yr => `<button type="button" class="${yearPick === String(yr) ? 'on' : ''}" data-yp="${yr}">${yr}<em>${yCounts[yr]}</em></button>`).join('');
+          yearBar.querySelectorAll('[data-yp]').forEach(b => b.onclick = () => {
+            yearPick = b.dataset.yp;
+            drawTp();
+          });
+        } else {
+          yearBar.hidden = true;
+          yearPick = 'all';
+        }
+      }
+
+      const yearScoped = subScoped.filter(matchYear);
+      const filtered = yearScoped.filter(q => {
         const c = S.cards[q.id];
         if (stPick === 'undone' && c) return false;
         if (stPick === 'wrong' && !(c && isWrongC(c))) return false;
@@ -2730,16 +2748,17 @@ function viewTopic(subj, tid) {
       });
 
       if (stEl) {
-        const uCnt = subScoped.filter(q => !S.cards[q.id]).length;
-        const wCnt = subScoped.filter(q => S.cards[q.id] && isWrongC(S.cards[q.id])).length;
-        const items = [['all', '全部', subScoped.length], ['undone', '未做', uCnt], ['wrong', '错题', wCnt]];
+        const uCnt = yearScoped.filter(q => !S.cards[q.id]).length;
+        const wCnt = yearScoped.filter(q => S.cards[q.id] && isWrongC(S.cards[q.id])).length;
+        const items = [['all', '全部', yearScoped.length], ['undone', '未做', uCnt], ['wrong', '错题', wCnt]];
         stEl.innerHTML = items.map(x => `<button type="button" class="${stPick === x[0] ? 'on' : ''}" data-tst="${x[0]}">${x[1]}<em>${x[2]}</em></button>`).join('');
         stEl.querySelectorAll('[data-tst]').forEach(b => b.onclick = () => { stPick = b.dataset.tst; drawTp(); });
       }
 
       const und = filtered.filter(q => !S.cards[q.id]);
       const seqPool = und.length ? und : filtered;
-      const lbl = [shortTitle, subPick].filter(Boolean).join(' · ');
+      const yLbl = yearPick === 'recent3' ? '近3年' : yearPick !== 'all' ? yearPick + '年' : '';
+      const lbl = [shortTitle, subPick, yLbl].filter(Boolean).join(' · ');
       if (seqBtn) {
         seqBtn.disabled = !seqPool.length;
         seqBtn.textContent = !seqPool.length ? '暂无题目'
@@ -2772,7 +2791,11 @@ function viewTopic(subj, tid) {
     $('#back').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
     const fmBtn = $('#tpFm');
     if (fmBtn) fmBtn.onclick = () => openFormulaDrawer(tid);
-    $('#pr').onclick = () => printAsk(subj, (subPick ? scopedQs.filter(q => q.sub === subPick) : scopedQs).map(q => q.id), subPick ? shortTitle + ' · ' + subPick : t.name, true);
+    $('#pr').onclick = () => {
+      const pool = (subPick ? scopedQs.filter(q => q.sub === subPick) : scopedQs).filter(matchYear);
+      const yLbl = yearPick === 'recent3' ? '近3年' : yearPick !== 'all' ? yearPick + '年' : '';
+      printAsk(subj, pool.map(q => q.id), [shortTitle, subPick, yLbl].filter(Boolean).join(' · ') || t.name, true);
+    };
   });
 }
 
@@ -2856,40 +2879,45 @@ function renderCasePanel(d, subj, q) {
   lk.reals.slice(0, 2).forEach(r => cases.push({ q: r, kind: '同源真题', cls: 'real' }));
   if (!cases.length) return '';
 
-  return `<details class="case-fold">
-    <summary><span>同源母题与例题（真题×${SL.realN || lk.reals.length}${SL.mockN ? ' · 例题×' + SL.mockN : ''}）</span><a href="#" class="case-pack-btn" data-pack5="${q.id}">连刷5题</a></summary>
-    <div class="case-panel">
+  return `<section class="case-card">
+    <div class="case-head">
+      <button type="button" class="case-tog" aria-expanded="false">
+        <span class="case-arrow" aria-hidden="true">▸</span>
+        <span class="case-title">同源母题</span>
+        <span class="case-cnt mono">真题 ${SL.realN || lk.reals.length}${SL.mockN ? ' · 例题 ' + SL.mockN : ''}</span>
+      </button>
+      <button type="button" class="case-pack-btn" data-pack5="${q.id}">连刷 5 题</button>
+    </div>
+    <div class="case-body" hidden>
       ${tags.length ? `<div class="law-bar"><div class="law-tags" style="margin-top:0">${tags.join('')}</div></div>` : ''}
-      <div class="case-sec">
-        <div class="case-list">
-          ${cases.map(item => {
-            const cq = item.q, stemPreview = plainText(cq.stem).slice(0, 72);
-            const opts = cq.kind === 'cond' ? COND_OPTS : (cq.opts || []);
-            const dlv = (cq.lv || 2) - (q.lv || 2);
-            const lvLabel = dlv < 0 ? '基础铺垫' : dlv > 0 ? '拔高变式' : '同级母题';
-            return `<div class="case-item" data-cid="${cq.id}">
-              <div class="case-top">
-                <span class="case-kind ${item.cls}">${item.kind}</span>
-                <span class="case-kind">${lvLabel}</span>
-                <span class="case-src">${esc(cq.src)}</span>
-                <span class="case-acts">
-                  <a href="#" data-peek="${cq.id}">对比解析</a>
-                  <a href="#" class="inject" data-inj="${cq.id}">+ 插到下一题练</a>
-                </span>
-              </div>
-              <div class="case-preview">${esc(stemPreview)}</div>
-              <div class="case-full" id="cf-${cq.id}" style="display:none">
-                <div>${cq.stem}</div>
-                ${cq.fig ? `<img class="fig" src="${cq.fig}" alt="">` : ''}
-                ${cq.kind === 'cond' ? `<div class="conds"><p>(1) ${cq.c1}</p><p>(2) ${cq.c2}</p></div>` : `<div class="cf-opts">${opts.map((o, i) => `<div><b>${LET[i]}.</b> ${o}</div>`).join('')}</div>`}
-                <div class="cf-sol"><b>答案 ${cq.ans}</b> · ${cq.sol || ''}</div>
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
+      <div class="case-list">
+        ${cases.map(item => {
+          const cq = item.q, stemPreview = plainText(cq.stem).slice(0, 72);
+          const opts = cq.kind === 'cond' ? COND_OPTS : (cq.opts || []);
+          const dlv = (cq.lv || 2) - (q.lv || 2);
+          const lvLabel = dlv < 0 ? '基础铺垫' : dlv > 0 ? '拔高变式' : '同级母题';
+          return `<div class="case-item" data-cid="${cq.id}">
+            <div class="case-top">
+              <span class="case-kind ${item.cls}">${item.kind}</span>
+              <span class="case-kind">${lvLabel}</span>
+              <span class="case-src">${esc(cq.src)}</span>
+              <span class="case-acts">
+                <a href="#" data-peek="${cq.id}">对比解析</a>
+                <a href="#" class="inject" data-inj="${cq.id}">+ 插到下一题</a>
+              </span>
+            </div>
+            <div class="case-preview">${esc(stemPreview)}</div>
+            <div class="case-full" id="cf-${cq.id}" style="display:none">
+              <div>${cq.stem}</div>
+              ${cq.fig ? `<img class="fig" src="${cq.fig}" alt="">` : ''}
+              ${cq.kind === 'cond' ? `<div class="conds"><p>(1) ${cq.c1}</p><p>(2) ${cq.c2}</p></div>` : `<div class="cf-opts">${opts.map((o, i) => `<div><b>${LET[i]}.</b> ${o}</div>`).join('')}</div>`}
+              <div class="cf-sol"><b>答案 ${cq.ans}</b> · ${cq.sol || ''}</div>
+            </div>
+          </div>`;
+        }).join('')}
       </div>
     </div>
-  </details>`;
+  </section>`;
 }
 
 function cleanWrongSnippet(raw, maxLen) {
@@ -3640,26 +3668,49 @@ function splitOutsideMath(str) {
   if (buf.trim()) out.push(buf.trim());
   return out;
 }
+function formatFastTrack(rawHtml) {
+  let s = String(rawHtml || '').trim();
+  if (!s) return '';
+  let lead = '';
+  const leadRe = /^<b>([^<]{2,64})<\/b>\s*[：:]?\s*(?:<br\s*\/?>|\n)+/i;
+  const lm = s.match(leadRe);
+  if (lm) {
+    lead = `<div class="sol-fast-lead">${lm[1].trim()}</div>`;
+    s = s.slice(lm[0].length).trim();
+  }
+  const hasCirc = /[①②③④⑤⑥]/.test(s);
+  if (hasCirc) {
+    const parts = splitOutsideMath(s)
+      .map(x => x.replace(/^(?:<br\s*\/?>|\s)*[①②③④⑤⑥]\s*/, '').replace(/(?:<br\s*\/?>|\s)+$/g, '').trim())
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      return `${lead}<ol class="sol-fast-steps">${parts.map(x => `<li>${x}</li>`).join('')}</ol>`;
+    }
+  }
+  return `${lead}<div class="sol-fast-p">${s}</div>`;
+}
 function renderDeepTop(q) {
   if (!q) return '';
   const t = q.tracks;
-  if (!t) return '';
-  if (t.fast) {
+  const svgHtml = q.svg
+    ? `<div class="sol-svg-box">${q.svg}${q.svgCap ? `<div class="sol-svg-cap">${esc(q.svgCap)}</div>` : ''}</div>`
+    : '';
+  if (t && t.fast) {
     return `<div class="sol-fast-hero">
       <div class="sol-fast-h">考场秒杀</div>
-      <div class="sol-fast-body">${t.fast}</div>
+      <div class="sol-fast-body">${formatFastTrack(t.fast)}</div>
       ${t.stopLoss ? `<div class="sol-stop-row"><span class="sol-stop-tag">止损</span><div>${t.stopLoss}</div></div>` : ''}
-    </div>`;
+    </div>${svgHtml}`;
   }
   const tRows = [];
-  if (!q.sol && t.std) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag std">通法</span><div>${t.std}</div></div>`);
-  if (t.stopLoss) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag stop">止损</span><div>${t.stopLoss}</div></div>`);
-  return tRows.length ? `<div class="sol-deep-blk sol-fast-top">${tRows.join('')}</div>` : '';
+  if (t && !q.sol && t.std) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag std">通法</span><div>${t.std}</div></div>`);
+  if (t && t.stopLoss) tRows.push(`<div class="sol-trk"><span class="sol-trk-tag stop">止损</span><div>${t.stopLoss}</div></div>`);
+  return (tRows.length ? `<div class="sol-deep-blk sol-fast-top">${tRows.join('')}</div>` : '') + svgHtml;
 }
-function renderDeepExtras(q, ax) {
+function renderDeepExtras(q, ax, skipSvg) {
   if (!q) return '';
   const parts = [];
-  if (q.svg) {
+  if (!skipSvg && q.svg) {
     parts.push(`<div class="sol-svg-box">${q.svg}${q.svgCap ? `<div class="sol-svg-cap">${esc(q.svgCap)}</div>` : ''}</div>`);
   }
   if (q.ironRule) {
@@ -3691,12 +3742,11 @@ function formatSol(subj, q, ax) {
     const vizHtml = (subj === 'math' && !q.svg) ? renderMathViz(q) : '';
     const deepTop = renderDeepTop(q);
     const hasFast = !!(q && q.tracks && q.tracks.fast);
-    const deepHtml = renderDeepExtras(q, ax);
+    const deepHtml = renderDeepExtras(q, ax, true);
     const isSlow = !!(ax && !ax.skip && !ax.peek && ax.t > secOf(subj, q.t) * 1.25);
     const needBoost = !!(ax && (!ax.ok || isSlow));
     const isFastOk = !!(ax && ax.ok && !isSlow && !ax.peek);
-    const gInfo = (needBoost && !deepTop) ? analyzeGuess(subj, q) : null;
-    const guessRev = (gInfo && gInfo.specific) ? `<div class="sol-guess"><b>${ax && ax.ok ? '提速捷径' : '捷径'} · ${esc(gInfo.tag)}</b>${esc(gInfo.clues[0])}</div>` : '';
+    const guessRev = '';
     if (subj === 'math') {
       let workRaw = raw, customTakeaway = '';
       const gainMatch = workRaw.match(/(?:<br\s*\/?>|\r?\n)+\s*(?:<b>)?((?:易错\/)?收获|易错(?:点)?)(?:<\/b>)?\s*[：:]\s*([\s\S]*)$/i);
@@ -4236,6 +4286,7 @@ function viewSession() {
       : '';
 
     const isSpecialTag = /例题|验收|压轴|提速|补刀|复查|高价值|必拿|抢分/.test(qTag);
+    const totalN = cur.dyn ? Math.max(cur.n || cur.ids.length, cur.ids.length) : cur.ids.length;
     const head = `<div class="qhead">
       <a class="x" href="#" id="quit" title="离开(进度保留)">✕</a>
       <div class="dots${(cur.combo || 0) >= 3 ? ' on-fire' : ''}">${cur.ids.map((x, k) => {
@@ -4243,6 +4294,7 @@ function viewSession() {
         const c = !r ? '' : (cur.mode === 'paper' && !cur.done) ? 'a' : r.skip ? 'u' : r.ok ? 'y' : 'n';
         return `<i class="${c}${k >= ps && k <= pe ? ' cur' : ''}${cur.boss === x ? ' boss' : ''}" data-go="${k}"></i>`;
       }).join('')}${cur.dyn ? '<i></i>'.repeat(Math.max(0, cur.n - cur.ids.length)) : ''}</div>
+      <button type="button" class="q-jump-btn mono" id="qJumpBtn" title="快速跳转题号">${ps + 1}/${totalN} ▾</button>
       ${cur.mode !== 'paper' && isSpecialTag ? `<span class="qtag hot">${esc(qTag)}</span>` : ''}
       ${cur.mode === 'paper' && !cur.done ? '<a href="#" class="subbtn" id="sub">交卷</a>' : `${paceGoalHtml}<span class="clock mono" id="clock"></span>`}
     </div>`;
@@ -4286,25 +4338,22 @@ function viewSession() {
         ? `<span class="score-up">提速 -${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))}s</span>`
         : (ax.ok && ax.prevW > 0) ? '<span class="score-up">攻克旧错</span>' : '';
       return `<div class="verdict ${ax.ok ? 'ok' : ax.skip ? 'skip' : 'bad'}">
-        <b>${ax.ok ? '✓ 正确' : ax.peek ? '拆解 · 答案 ' + qx.ans : ax.skip ? '未答 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
+        <b>${ax.ok ? '✓ 正确' : ax.skip ? '已放弃 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
         ${ax.ok && (ax.dEst || 0) >= 0.05 ? `<span class="score-up">+${fmt(ax.dEst, 2)} 分</span>` : ''}
         ${fastBadge}
-        ${ax.peek ? '' : `<span class="mono${!ax.skip && ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${!ax.skip && ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>`}
-        <a href="#" class="verdict-copy" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>
+        ${ax.skip ? '' : `<span class="mono${ax.t > stdSec * 1.25 ? ' hot' : ''}">${mmss(ax.t)}${ax.t > stdSec * 1.25 ? ' 超时' : ''}</span>`}
         ${ks ? `<span class="kind-pill ${ks.slip ? 'slip' : 'gap'}" data-kind="${x}" title="点击切换「手滑失误(3天复查)」与「知识漏洞(进错题本并推同型例题)」">${esc(ks.label)}</span>` : ''}
       </div>
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
-      ${renderLogicNotesHtml(cur.subj, x)}
       <div class="sol">${solHtml}</div>
+      ${renderLogicNotesHtml(cur.subj, x)}
       ${renderCasePanel(d, cur.subj, qx)}`;
     };
 
     let bodyL, bodyR;
     const canSwap = !!cur.dyn && !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
-    const gPre = (!multi && !reveal) ? analyzeGuess(cur.subj, q) : null;
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${cur.subj === 'math' ? '<a href="#" class="cp" id="openFm">公式</a>' : ''}${gPre ? '<a href="#" class="cp gbtn" id="togGuess">蒙猜</a>' : ''}${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
-      ${gPre ? `<div class="guess-box" id="guessBox" hidden><b>蒙猜 · ${esc(gPre.tag)}</b>${gPre.clues.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${cur.subj === 'math' ? '<a href="#" class="cp" id="openFm">公式</a>' : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}
@@ -4332,7 +4381,7 @@ function viewSession() {
     </article>
     <footer class="qfoot">
       <button class="ghost" id="prev" ${ps ? '' : 'disabled'}>‹</button>
-      ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="peekSol">看拆解</button>' : ''}
+      ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="giveUpBtn">放弃</button>' : ''}
       ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
       <button class="go sm" id="next">${nextLabel(cur)}</button>
     </footer>`);
@@ -4360,14 +4409,37 @@ function viewSession() {
     });
     const fmLink = $('#openFm');
     if (fmLink) fmLink.onclick = ev => { ev.preventDefault(); openFormulaDrawer(q.t); };
-    const tgG = $('#togGuess'), gBox = $('#guessBox');
-    if (tgG && gBox) {
-      tgG.onclick = ev => {
-        ev.preventDefault();
-        gBox.hidden = !gBox.hidden;
-        tgG.textContent = gBox.hidden ? '蒙猜' : '收起蒙猜';
-      };
-    }
+    // 顶部题号快速跳转弹层
+    const jumpBtn = $('#qJumpBtn');
+    if (jumpBtn) jumpBtn.onclick = () => {
+      const gridHtml = `<div class="jump-grid">${cur.ids.map((x, k) => {
+        const r = cur.ans[x];
+        const cls = !r ? '' : (cur.mode === 'paper' && !cur.done) ? ' is-a' : r.skip ? ' is-u' : r.ok ? ' is-y' : ' is-n';
+        const curCls = (k >= ps && k <= pe) ? ' is-cur' : '';
+        return `<button type="button" class="jump-cell mono${cls}${curCls}" data-jg="${k}">${k + 1}</button>`;
+      }).join('')}</div>
+      <div class="jump-legend"><span><i class="is-cur"></i>当前</span><span><i class="is-y"></i>正确</span><span><i class="is-n"></i>错误</span><span><i class="is-u"></i>放弃</span></div>`;
+      const dlg = sheet(`快速跳转（共 ${cur.ids.length} 题）`, gridHtml);
+      dlg.node.querySelectorAll('[data-jg]').forEach(b => b.onclick = () => {
+        const idx = +b.dataset.jg;
+        dlg.close();
+        clearAutoNext(); clearDsTimers();
+        cur.i = pageRange(cur, d, idx)[0];
+        cur.qt = 0;
+        save();
+        viewSession();
+      });
+    };
+    // 同源母题卡片展开/收起
+    app.querySelectorAll('.case-tog').forEach(btn => btn.onclick = () => {
+      const card = btn.closest('.case-card');
+      const body = card && card.querySelector('.case-body');
+      if (!body) return;
+      const open = body.hidden;
+      body.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      card.classList.toggle('is-open', open);
+    });
     // 关联模拟例题展开对比 & 一键插入下一题
     app.querySelectorAll('[data-peek]').forEach(a => a.onclick = function (ev) {
       ev.preventDefault();
@@ -4568,11 +4640,11 @@ function viewSession() {
     });
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { clearAutoNext(); clearDsTimers(); cur.i = +b.dataset.go; cur.qt = 0; save(); viewSession(); });
     $('#prev').onclick = () => { clearAutoNext(); clearDsTimers(); cur.i = pageRange(cur, d, ps - 1)[0]; cur.qt = 0; save(); viewSession(); };
-    const pkBtn = $('#peekSol');
-    if (pkBtn) pkBtn.onclick = () => {
+    const guBtn = $('#giveUpBtn');
+    if (guBtn) guBtn.onclick = () => {
       clearAutoNext(); clearDsTimers();
       const secs = (Date.now() - (cur.qt || Date.now())) / 1000;
-      pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: secs, skip: 1, peek: 1 }; });
+      pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: secs, skip: 1 }; });
       cur.qt = 0;
       save(); viewSession();
     };
@@ -4811,7 +4883,7 @@ function viewSum() {
 
     html(`<section class="home">
       <div class="big"><span class="num">${ok}</span><span class="of">/ ${n}</span></div>
-      <div class="cap">${topicProgTxt ? esc(topicProgTxt) + ' · ' : ''}均时 ${avgSec}s${peekN ? ' · 看拆解 ' + peekN : ''}${skipN ? ' · 未答 ' + skipN : ''}</div>
+      <div class="cap">${topicProgTxt ? esc(topicProgTxt) + ' · ' : ''}均时 ${avgSec}s${(peekN + skipN) ? ' · 放弃 ' + (peekN + skipN) : ''}</div>
       <div class="sum-wrap">
         <div class="sum-qstrip">${s.ids.map((id, k) => {
           const a = s.ans[id] || {}, q = d.byId[id];
@@ -4909,7 +4981,7 @@ function viewPapers() {
   });
 }
 
-/* ───────────── 套卷快速查答案与解析 (#/paper/:subj/:pid) ───────────── */
+/* ───────────── 真题/套卷浏览页 (#/paper/:subj/:pid · 默认遮罩答案，按需点击揭晓) ───────────── */
 function viewPaperLookup(subj, pid) {
   if (!SUBJ[subj] || OFFLINE_MODS[subj]) { location.replace('#/'); return; }
   html(`<div class="tp-head-bar"><a class="back" href="#/" id="pkBack">← 考点</a></div>
@@ -4921,12 +4993,10 @@ function viewPaperLookup(subj, pid) {
     const p = ps.find(x => x.id === pid);
     if (!p) { location.replace('#/'); return; }
     const qs = p.ids.map(id => d.byId[id]).filter(Boolean);
-    const r = S.papers[p.id];
-    const doneInP = qs.filter(q => S.cards[q.id]).length;
-    const pct = qs.length ? Math.round(doneInP / qs.length * 100) : 0;
     const markedSet = new Set(qs.filter(q => S.fav[q.id] || (S.cards[q.id] && isWrongC(S.cards[q.id]))).map(q => q.id));
+    let globalReveal = false;
 
-    const renderQBody = (q) => {
+    const renderQBody = (q, isRevealed) => {
       const os = q.kind === 'cond' ? [] : (q.opts || []);
       const shared = (q.grp && q.ask && q.stem && q.stem.length > q.ask.length)
         ? q.stem.slice(0, q.stem.length - q.ask.length).replace(/(<br>)+$/, '') : '';
@@ -4937,7 +5007,7 @@ function viewPaperLookup(subj, pid) {
       const optsHtml = os.length ? `<div class="pk-opts">${os.map((o, k) => {
         const L = LET[k];
         const isAns = q.ans === L;
-        return `<div class="pk-opt${isAns ? ' is-ans' : ''}"><b>${L}</b><span>${o}</span></div>`;
+        return `<div class="pk-opt${isAns ? ' is-ans-opt' : ''}"><b>${L}</b><span>${o}</span></div>`;
       }).join('')}</div>` : '';
       const solHtml = formatSol(subj, q, null);
       const favOn = !!S.fav[q.id];
@@ -4945,37 +5015,36 @@ function viewPaperLookup(subj, pid) {
         ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
         ${condHtml}
         ${optsHtml}
-        ${renderLogicNotesHtml(subj, q.id)}
-        <div class="sol">${solHtml}</div>
-        <div class="pk-qfoot">
-          <a href="#" data-pkfav="${q.id}" class="${favOn ? 'hot' : ''}">${favOn ? '★ 已收藏' : '☆ 收藏'}</a>
-          <a href="#" data-pkone="${q.id}">单题重刷 →</a>
+        <div class="pk-ans-gate${isRevealed ? ' is-revealed' : ''}">
+          <div class="pk-gate-bar">
+            <button type="button" class="pk-reveal-btn" data-pkrev="1">${isRevealed ? '隐藏答案' : '显示答案与解析'}</button>
+            <div class="pk-qtools">
+              <a href="#" data-pkcp="${q.id}" title="复制白纸卷面图">复制图</a>
+              <a href="#" data-pkfav="${q.id}" class="${favOn ? 'hot' : ''}">${favOn ? '★ 已收藏' : '☆ 收藏'}</a>
+              <a href="#" data-pkone="${q.id}">单题练</a>
+            </div>
+          </div>
+          <div class="pk-ans-panel"${isRevealed ? '' : ' hidden'}>
+            <div class="pk-ans-badge">参考答案 <b>${esc(q.ans || '-')}</b></div>
+            <div class="sol">${solHtml}</div>
+            ${renderLogicNotesHtml(subj, q.id)}
+          </div>
         </div>`;
     };
 
     html(`<div class="tp-head-bar">
       <a class="back" href="#/" id="pkBack">← 考点</a>
+      <span class="dim sm mono">${qs.length} 题</span>
     </div>
-    <section class="tp-dh">
+    <section class="tp-dh pk-head">
       <div class="tp-dh-top">
         <h1>${esc(p.name)}</h1>
-        <span class="tp-dprog mono">${r ? '最高 ' + r.best + ' 分' : doneInP + ' / ' + qs.length}</span>
       </div>
-      <div class="tp-mbar"><i style="width:${pct}%"></i></div>
       <div class="tp-dh-acts">
-        <button type="button" class="go sm" id="pkExam">限时模考（${p.min || 60}分）</button>
-        <button type="button" class="ghost" id="pkSeq">逐题练习</button>
+        <button type="button" class="go sm" id="pkTogAns">显示全部答案</button>
+        <button type="button" class="ghost" id="pkSeq">整卷练习</button>
         <button type="button" class="ghost" id="pkPrint">打印</button>
       </div>
-    </section>
-    <section class="pk-grid" id="pkGrid" aria-label="速查答案卡">
-      ${qs.map((q, idx) => {
-        const no = qNoOf(q, idx + 1);
-        const c = S.cards[q.id];
-        const stCls = c ? (c.p === q.ans ? ' is-ok' : c.kind === 'slip' ? ' is-slip' : ' is-bad') : '';
-        const favCls = S.fav[q.id] ? ' is-fav' : '';
-        return `<button type="button" class="pk-cell${stCls}${favCls}" data-jump="${idx}"><span class="pk-no mono">${no}</span><b class="pk-let">${esc(q.ans || '-')}</b></button>`;
-      }).join('')}
     </section>
     <div class="pk-bar">
       <div class="lv-flt" id="pkFlt">
@@ -4988,14 +5057,13 @@ function viewPaperLookup(subj, pid) {
       ${qs.map((q, idx) => {
         const no = qNoOf(q, idx + 1);
         const c = S.cards[q.id];
-        const prev = cleanPreview(q).slice(0, 64);
+        const prev = cleanPreview(q).slice(0, 68);
         const isMarked = markedSet.has(q.id) ? '1' : '0';
         return `<details class="pk-q" id="pkq-${idx}" data-idx="${idx}" data-marked="${isMarked}">
           <summary class="pk-sum">
             <div class="pk-sum-top">
               <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
               <span class="pk-qno mono">第 ${no} 题</span>
-              <b class="pk-ans">${esc(q.ans || '-')}</b>
               <em class="pk-sub">${esc(q.sub || topicName(subj, q.t).split(' · ')[0])}</em>
               ${lvBadge(q)}
             </div>
@@ -5007,15 +5075,44 @@ function viewPaperLookup(subj, pid) {
     </section>
     <p class="ai-note">AI 生成，请谨慎核对</p>`);
 
+    const applyRevealToDet = (det, show) => {
+      if (!det || !det.dataset.loaded) return;
+      det.classList.toggle('is-ans-shown', show);
+      const gate = det.querySelector('.pk-ans-gate');
+      const panel = det.querySelector('.pk-ans-panel');
+      const btn = det.querySelector('[data-pkrev]');
+      if (gate) gate.classList.toggle('is-revealed', show);
+      if (panel) {
+        panel.hidden = !show;
+        if (show) typeset(panel);
+      }
+      if (btn) btn.textContent = show ? '隐藏答案' : '显示答案与解析';
+    };
+
     const hydrateDetails = (det) => {
-      if (!det || det.dataset.loaded) return;
+      if (!det || det.dataset.loaded) {
+        if (det && det.dataset.loaded && globalReveal) applyRevealToDet(det, true);
+        return;
+      }
       const idx = +det.dataset.idx;
       const q = qs[idx];
       const body = det.querySelector('.pk-body');
       if (!q || !body) return;
-      body.innerHTML = renderQBody(q);
+      body.innerHTML = renderQBody(q, globalReveal);
       det.dataset.loaded = '1';
+      det.classList.toggle('is-ans-shown', globalReveal);
       typeset(body);
+
+      const revBtn = body.querySelector('[data-pkrev]');
+      if (revBtn) revBtn.onclick = () => {
+        const nowShow = !det.classList.contains('is-ans-shown');
+        applyRevealToDet(det, nowShow);
+      };
+      const cpBtn = body.querySelector('[data-pkcp]');
+      if (cpBtn) cpBtn.onclick = ev => {
+        ev.preventDefault();
+        copyQImage([q.id], cpBtn, subj);
+      };
       const fb = body.querySelector('[data-pkfav]');
       if (fb) fb.onclick = ev => {
         ev.preventDefault();
@@ -5023,8 +5120,6 @@ function viewPaperLookup(subj, pid) {
         const on = !!S.fav[q.id];
         fb.textContent = on ? '★ 已收藏' : '☆ 收藏';
         fb.classList.toggle('hot', on);
-        const cell = app.querySelector(`[data-jump="${idx}"]`);
-        if (cell) cell.classList.toggle('is-fav', on);
       };
       const ob = body.querySelector('[data-pkone]');
       if (ob) ob.onclick = ev => {
@@ -5040,18 +5135,14 @@ function viewPaperLookup(subj, pid) {
       det.addEventListener('toggle', () => { if (det.open) hydrateDetails(det); });
     });
 
-    app.querySelectorAll('[data-jump]').forEach(btn => btn.onclick = () => {
-      const idx = +btn.dataset.jump;
-      const det = $('#pkq-' + idx);
-      if (!det) return;
-      if (det.hidden) {
-        allDets.forEach(x => { x.hidden = false; });
-        app.querySelectorAll('[data-pkf]').forEach(b => b.classList.toggle('on', b.dataset.pkf === 'all'));
-      }
-      det.open = true;
-      hydrateDetails(det);
-      det.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    const togAnsBtn = $('#pkTogAns');
+    if (togAnsBtn) togAnsBtn.onclick = () => {
+      globalReveal = !globalReveal;
+      togAnsBtn.textContent = globalReveal ? '遮罩全部答案' : '显示全部答案';
+      allDets.forEach(det => {
+        if (det.dataset.loaded) applyRevealToDet(det, globalReveal);
+      });
+    };
 
     app.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => {
       const mode = b.dataset.pkf;
@@ -5072,7 +5163,6 @@ function viewPaperLookup(subj, pid) {
     };
 
     $('#pkBack').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
-    $('#pkExam').onclick = () => startPaper(subj, pid);
     $('#pkSeq').onclick = () => startSession({ mode: 'list', subj: subj, ids: p.ids.slice(), pid: pid, realOnly: 1, title: p.name });
     $('#pkPrint').onclick = ev => { ev.preventDefault(); printAsk(subj, p.ids, p.name, false); };
     commitScroll(true);
@@ -5796,12 +5886,193 @@ function viewE2(h) {
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '考点'], ['#/search', '搜题'], ['#/me', '我的']];
-  const activeHref = (r === 'search' || r === 'bank') ? '#/search'
-    : (r === 'wrongs' || r === 'me') ? '#/me'
-    : '#/';
+  const links = [['#/', '考点'], ['#/me', '我的']];
+  const activeHref = (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
   nav.innerHTML = links.map(([href, lbl]) =>
-    `<a href="${href}" class="${href === activeHref ? 'on' : ''}">${lbl}</a>`).join('');
+    `<a href="${href}" class="${href === activeHref ? 'on' : ''}"${href === activeHref ? ' aria-current="page"' : ''}>${lbl}</a>`).join('');
+}
+
+/* ───────────── 顶栏内置智能搜题（上下文推荐 + 实时检索） ───────────── */
+function ensureSearchIdx(d, subj) {
+  if (d._searchIdx) return d._searchIdx;
+  d._searchIdx = {};
+  d.qs.forEach(q => {
+    d._searchIdx[q.id] = (
+      (q.src || '') + ' ' + (q.y || '') + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' +
+      (q.tag || '') + ' ' + plainText(q.stem) + ' ' + plainText(q.c1) + ' ' + plainText(q.c2) + ' ' +
+      plainText((q.opts || []).join(' ')) + ' ' + plainText(q.sol)
+    ).toLowerCase();
+  });
+  return d._searchIdx;
+}
+function initHeaderSearch() {
+  const wrap = $('#hdrSearch'), hdr = $('#topHeader'), inp = $('#hdrSearchIn');
+  const clr = $('#hdrSearchClr'), pop = $('#hdrSearchPop');
+  const mobBtn = $('#hdrSearchMobBtn'), cancelBtn = $('#hdrSearchCancel');
+  if (!wrap || !inp || !pop) return;
+  let open = false, deb = null;
+
+  const openPop = () => {
+    open = true;
+    pop.hidden = false;
+    wrap.classList.add('is-open');
+    if (hdr) hdr.classList.add('is-searching');
+    renderPop();
+  };
+  const closePop = () => {
+    open = false;
+    pop.hidden = true;
+    wrap.classList.remove('is-open');
+    if (hdr) hdr.classList.remove('is-searching');
+  };
+  const openOneQ = (subj, d, q) => {
+    closePop();
+    inp.blur();
+    const ids = [];
+    pushQ({ ids }, d, q);
+    startSession({ mode: 'one', subj: subj, ids: ids, realOnly: 1, title: q.src || '搜题直达' });
+  };
+  const renderPop = () => {
+    const subj = SUBJ[S.subj] ? S.subj : 'math';
+    const kwRaw = (inp.value || '').trim();
+    if (clr) clr.hidden = !kwRaw;
+    const d = DATA[subj];
+    if (!d || !d.byId) {
+      pop.innerHTML = '<div class="hs-empty">正在加载题库…</div>';
+      loadData(subj).then(() => { if (open) renderPop(); }).catch(() => {
+        if (open) pop.innerHTML = '<div class="hs-empty">题库加载失败</div>';
+      });
+      return;
+    }
+
+    if (!kwRaw) {
+      // 上下文感知智能推荐：结合正在做/刚做过的题、同母型/同考点与近期错题
+      const refId = (S.cur && S.cur.subj === subj && S.cur.ids && S.cur.ids[S.cur.i || 0])
+        || (S.lastQ && S.lastQ.subj === subj && S.lastQ.id) || '';
+      const refQ = refId ? d.byId[refId] : null;
+      const lastTid = (refQ && refQ.t) || (S.lastTopic && S.lastTopic[subj]) || '';
+      const chips = [];
+      const addChip = (label, qv) => {
+        if (label && !chips.some(c => c.qv === qv)) chips.push({ label, qv });
+      };
+      if (refQ && refQ.sub) addChip(refQ.sub, refQ.sub);
+      if (lastTid && d.topic[lastTid]) addChip(d.topic[lastTid].name.split(' · ')[0], d.topic[lastTid].name.split(' · ')[0]);
+      addChip('2026', '2026');
+      addChip('2025', '2025');
+      if (subj === 'math') { addChip('绝对值', '绝对值'); addChip('概率', '概率'); addChip('数列', '数列'); }
+      else if (subj === 'logic') { addChip('削弱', '削弱'); addChip('支持', '支持'); addChip('排序', '排序'); }
+      else { addChip('资料分析', '资料分析'); addChip('图形推理', '图形推理'); }
+
+      const recs = [];
+      const seen = new Set(refQ ? [refQ.id] : []);
+      if (refQ) {
+        d.qs.filter(q => q.real && !seen.has(q.id) && (q.sub === refQ.sub || q.t === refQ.t) && !S.cards[q.id])
+          .sort((a, b) => (a.sub === refQ.sub ? 0 : 1) - (b.sub === refQ.sub ? 0 : 1) || (b.y || 0) - (a.y || 0))
+          .slice(0, 3)
+          .forEach(q => { seen.add(q.id); recs.push({ q, tag: q.sub === refQ.sub ? '同母型' : '同考点' }); });
+      }
+      wrongIds(subj, []).forEach(id => {
+        if (recs.length < 5 && !seen.has(id) && d.byId[id]) {
+          seen.add(id);
+          recs.push({ q: d.byId[id], tag: '近期错题' });
+        }
+      });
+      if (recs.length < 4) {
+        d.qs.filter(q => q.real && !seen.has(q.id) && !S.cards[q.id])
+          .sort((a, b) => (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b))
+          .slice(0, 4 - recs.length)
+          .forEach(q => { seen.add(q.id); recs.push({ q, tag: '最新真题' }); });
+      }
+
+      const ctxTip = refQ ? `结合你刚做的「${esc(refQ.sub || topicName(subj, refQ.t).split(' · ')[0])}」推荐` : `${esc(SUBJ[subj].name)} · 智能推荐`;
+      pop.innerHTML = `<div class="hs-sec">
+        <div class="hs-h"><span>${ctxTip}</span></div>
+        <div class="hs-chips">${chips.slice(0, 6).map(c => `<button type="button" class="hs-chip" data-hschip="${esc(c.qv)}">${esc(c.label)}</button>`).join('')}</div>
+      </div>
+      ${recs.length ? `<div class="hs-sec">
+        <div class="hs-h"><span>直达推荐</span></div>
+        <div class="hs-list">${recs.map(({ q, tag }) => `<button type="button" class="hs-item" data-hsq="${q.id}">
+          <div class="hs-itop"><span class="hs-tag${tag === '近期错题' ? ' is-wr' : ''}">${esc(tag)}</span><b>${esc(q.src)}</b><em>${esc(q.sub || '')}</em></div>
+          <div class="hs-iprev">${esc(cleanPreview(q).slice(0, 48))}</div>
+        </button>`).join('')}</div>
+      </div>` : ''}`;
+      pop.querySelectorAll('[data-hschip]').forEach(b => b.onclick = () => {
+        inp.value = b.dataset.hschip;
+        renderPop();
+        inp.focus();
+      });
+      pop.querySelectorAll('[data-hsq]').forEach(b => b.onclick = () => {
+        const q = d.byId[b.dataset.hsq];
+        if (q) openOneQ(subj, d, q);
+      });
+      return;
+    }
+
+    const idx = ensureSearchIdx(d, subj);
+    const kws = normSearchKw(kwRaw);
+    const hits = d.qs.filter(q => kws.every(k => (idx[q.id] || '').indexOf(k) >= 0))
+      .sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
+    const top8 = hits.slice(0, 8);
+    pop.innerHTML = top8.length
+      ? `<div class="hs-list">${top8.map(q => {
+          const c = S.cards[q.id];
+          return `<button type="button" class="hs-item" data-hsq="${q.id}">
+            <div class="hs-itop"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i><b>${esc(q.src)}</b><em>${esc(q.sub || topicName(subj, q.t).split(' · ')[0])}</em></div>
+            <div class="hs-iprev">${esc(cleanPreview(q).slice(0, 52))}</div>
+          </button>`;
+        }).join('')}</div>
+        <button type="button" class="hs-more" id="hsGoAll">查看全部 ${hits.length} 条「${esc(kwRaw)}」结果 →</button>`
+      : `<div class="hs-empty">未找到「${esc(kwRaw)}」相关题目</div>`;
+
+    pop.querySelectorAll('[data-hsq]').forEach(b => b.onclick = () => {
+      const q = d.byId[b.dataset.hsq];
+      if (q) openOneQ(subj, d, q);
+    });
+    const goAll = $('#hsGoAll');
+    if (goAll) goAll.onclick = () => {
+      S.bankState = S.bankState || {};
+      S.bankState[subj] = Object.assign({ src: 'all' }, S.bankState[subj] || {}, { q: kwRaw });
+      save();
+      closePop();
+      location.hash = '#/search';
+    };
+  };
+
+  inp.addEventListener('focus', openPop);
+  inp.addEventListener('input', () => {
+    if (!open) openPop();
+    clearTimeout(deb);
+    deb = setTimeout(renderPop, 100);
+  });
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); closePop(); inp.blur(); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const kw = (inp.value || '').trim();
+      if (!kw) return;
+      const subj = SUBJ[S.subj] ? S.subj : 'math';
+      S.bankState = S.bankState || {};
+      S.bankState[subj] = Object.assign({ src: 'all' }, S.bankState[subj] || {}, { q: kw });
+      save();
+      closePop();
+      inp.blur();
+      location.hash = '#/search';
+    }
+  });
+  if (clr) clr.onclick = () => { inp.value = ''; renderPop(); inp.focus(); };
+  if (mobBtn) mobBtn.onclick = () => { openPop(); setTimeout(() => inp.focus(), 20); };
+  if (cancelBtn) cancelBtn.onclick = () => { inp.value = ''; closePop(); inp.blur(); };
+  document.addEventListener('click', ev => {
+    if (open && !wrap.contains(ev.target)) closePop();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === '/' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !document.body.classList.contains('playing') && !/INPUT|TEXTAREA|SELECT/.test((ev.target || {}).tagName || '')) {
+      ev.preventDefault();
+      openPop();
+      inp.focus();
+    }
+  });
+  window.addEventListener('hashchange', closePop);
 }
 
 function route() {
@@ -5921,7 +6192,7 @@ document.addEventListener('av:bundle', function () {
     if (document.querySelector('.q') || (pred && !pred.innerHTML.trim())) route();
   } catch (e) {}
 });
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { initHeaderSearch(); route(); }); else { initHeaderSearch(); route(); }
 
 (function () {
   const vv = window.visualViewport, rs = document.documentElement.style;
