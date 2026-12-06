@@ -1,12 +1,12 @@
 /* avanger 离线缓存（核心壳层预缓存 + 导航网络优先 + 静态资源 SWR 瞬开） */
-const CACHE = 'avanger-26120629';
+const CACHE = 'avanger-26120630';
 const SHELL = [
   './',
   'index.html',
   'manifest.json?v=26120414',
-  'style.css?v=26120629',
-  'files.js?v=26120629',
-  'app.js?v=26120629',
+  'style.css?v=26120630',
+  'files.js?v=26120630',
+  'app.js?v=26120630',
   'vendor/katex/katex.min.css',
   'vendor/katex/katex.min.js',
   'vendor/katex/auto-render.min.js',

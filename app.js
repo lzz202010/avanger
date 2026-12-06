@@ -1717,7 +1717,7 @@ function ensureStyleSheet(part) {
 function loadWriting(cb) {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120629';
+  const v = '?v=26120630';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1731,7 +1731,7 @@ function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120629';
+  t.src = 'e2-native.js?v=26120630';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1739,7 +1739,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120629';
+  t.src = 'data-math-formulas.js?v=26120630';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1747,7 +1747,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120629';
+  t.src = 'logic-notes-index.js?v=26120630';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2231,6 +2231,12 @@ function viewHomeOR() {
   </div>`);
   $('#go').onclick = () => { location.hash = os.last ? '#/or/c/' + os.last : '#/or'; };
 }
+window.goWritingHome = function () {
+  S.homeTab = 'wr';
+  save();
+  if ((location.hash || '#/') === '#/') viewHome();
+  else location.hash = '#/';
+};
 function viewHomeWR() {
   const wr = load('gzb.wr.v1', {});
   const readMap = wr.read || {};
@@ -2238,17 +2244,17 @@ function viewHomeWR() {
   const lastId = wr.last || '';
   const gzYears = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
   const jzYears = [2026, 2025, 2024, 2023, 2022, 2021];
+  const mocks = [[1, '模拟一'], [2, '模拟二'], [3, '模拟三']];
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
-  const renderWall = (years, suffix, prefix) => years.map(y => {
-    const id = part + y + suffix;
+  const renderChip = (id, text) => {
     const done = !!readMap[id];
     const isLast = lastId === id;
     return `<a class="tp-cell tp-pcell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${id}">
       ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
-      <span class="tp-cname">${prefix ? prefix + ' ' : ''}${y}</span>
+      <span class="tp-cname">${text}</span>
       ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
     </a>`;
-  }).join('');
+  };
 
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
@@ -2258,7 +2264,7 @@ function viewHomeWR() {
         <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
       <div class="tp-qlinks">
-        <a class="tp-qpill" href="#/writing/guide">方法</a>
+        <a class="tp-qpill" href="#/writing/guide/${part}">方法</a>
         <a class="tp-qpill has" href="#/writing/kit">素材</a>
       </div>
     </div>
@@ -2266,16 +2272,23 @@ function viewHomeWR() {
   <div class="tp-mod">
     <div class="tp-mod-h">
       <span class="tp-mod-l"><b>${part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题'}</b></span>
-      <span class="tp-mod-r"><span class="mono">已练 ${doneN}</span><a class="tp-pin" href="#/writing">全部 →</a></span>
+      <span class="tp-mod-r"><span class="mono">已练 ${doneN}</span></span>
     </div>
-    <div class="tp-pgrid">${renderWall(gzYears, 'g', '')}</div>
+    <div class="tp-pgrid">${gzYears.map(y => renderChip(part + y + 'g', String(y))).join('')}</div>
   </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
       <span class="tp-mod-l"><b>经济类联考真题</b></span>
       <span class="tp-mod-r"><span class="mono">6 篇</span></span>
     </div>
-    <div class="tp-pgrid is-wide">${renderWall(jzYears, 'j', '经综')}</div>
+    <div class="tp-pgrid is-wide">${jzYears.map(y => renderChip(part + y + 'j', '经综 ' + y)).join('')}</div>
+  </div>
+  <div class="tp-mod">
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>考前模拟</b></span>
+      <span class="tp-mod-r"><span class="mono">3 篇</span></span>
+    </div>
+    <div class="tp-pgrid is-wide">${mocks.map(([n, lbl]) => renderChip(part + 'm' + n, lbl)).join('')}</div>
   </div>
   <p class="ai-note">AI 辅助整理，请结合真题核对</p>`);
   app.querySelectorAll('[data-wrp]').forEach(b => b.onclick = () => {
@@ -6325,7 +6338,10 @@ function route() {
   else if (r === 'sum') viewSum();
   else if (r === 'e2') viewE2(h);
   else if (r === 'learn' || r === 'or') loadOR(() => { if (location.hash.indexOf('#/or') === 0 || location.hash.indexOf('#/learn') === 0) window.renderOR(h); });
-  else if (r === 'writing') loadWriting(() => { if (location.hash.indexOf('#/writing') === 0) window.renderWriting(); });
+  else if (r === 'writing') {
+    if (h.length < 2 || !h[1]) { S.homeTab = 'wr'; save(); location.replace('#/'); return; }
+    loadWriting(() => { if (location.hash.indexOf('#/writing/') === 0) window.renderWriting(); });
+  }
   else viewHome();
 }
 

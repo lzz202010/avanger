@@ -58,7 +58,12 @@
     if (scrollFn) { window.removeEventListener('scroll', scrollFn); scrollFn = null; }
   }
 
-  /* ───────────── 路由入口（极简 4 主视图 + 全旧路由无缝兼容） ───────────── */
+  /* ───────────── 路由入口（1 层扁平直达，裸 #/writing 统一回首页写作页签） ───────────── */
+  function goHomeWR() {
+    if (typeof window.goWritingHome === 'function') window.goWritingHome();
+    else location.hash = '#/';
+  }
+
   window.renderWriting = function () {
     const rawHash = location.hash || '#/writing';
     const parts = rawHash.replace(/^#\/?/, '').split('/');
@@ -74,74 +79,16 @@
     if (sub === 'cases') return renderKit('cases');
     if (sub === 'templates') return renderKit('templates');
     if (sub === 'compare' || sub === 'fallacy') return renderGuide('lz');
-    return renderHub();
+    return goHomeWR();
   };
-
-  /* ───────────── 1. 写作主中心 (#/writing · 零冗余晶片墙) ───────────── */
-  function renderHub() {
-    const part = (wr.homePart === 'ls' || wr.filter === 'ls') ? 'ls' : 'lz';
-    const realGz = ITEMS.filter(x => x.part === part && x.kind === '管综');
-    const realJz = ITEMS.filter(x => x.part === part && x.kind === '经综');
-    const mocks = ITEMS.filter(x => x.part === part && x.kind === '模拟');
-    const doneN = ITEMS.filter(x => x.part === part && wr.read[x.id]).length;
-    const totN = ITEMS.filter(x => x.part === part).length;
-    const wall = (title, list, isWide) => {
-      if (!list.length) return '';
-      return `<div class="wr-sec"><span>${esc(title)}</span><small class="mono">${list.length} 篇</small></div>
-      <div class="wr-ygrid${isWide ? ' is-wide' : ''}">
-        ${list.map(it => {
-          const done = !!wr.read[it.id];
-          const isLast = wr.last === it.id;
-          const shortLbl = it.kind === '模拟' ? '模拟' + '一二三'[it.n - 1]
-            : it.kind === '经综' ? '经综 ' + it.y : String(it.y);
-          return `<a class="wr-ycell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${it.id}" title="${esc(titleOf(it))}">
-            ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
-            <span class="wr-ynum">${esc(shortLbl)}</span>
-            ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
-          </a>`;
-        }).join('')}
-      </div>`;
-    };
-
-    $app.innerHTML = `<div class="wr-shell">
-      <div class="wr-top">
-        <a href="#/" class="wr-home-back">‹ 首页</a>
-        <h1>写作</h1>
-        <span class="mono wr-done-cnt">${doneN}/${totN}</span>
-      </div>
-
-      <div class="tp-toolbar wr-tbar">
-        <div class="seg sm2 tp-sw">
-          <button type="button" class="${part === 'lz' ? 'on' : ''}" data-wf="lz">论证有效</button>
-          <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wf="ls">论说文</button>
-        </div>
-        <div class="tp-qlinks">
-          <a class="tp-qpill" href="#/writing/guide/${part}">方法</a>
-          <a class="tp-qpill has" href="#/writing/kit">素材</a>
-        </div>
-      </div>
-
-      ${wall(part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题', realGz, false)}
-      ${wall('经济类联考真题', realJz, true)}
-      ${wall('考前模拟题', mocks, true)}
-
-      <p class="ai-note">AI 辅助整理，请结合真题核对</p>
-    </div>`;
-
-    if (typeof syncSegThumbs === 'function') syncSegThumbs($app);
-    $app.querySelectorAll('[data-wf]').forEach(b => b.onclick = () => {
-      wr.filter = b.dataset.wf; wr.homePart = b.dataset.wf; save(); renderHub();
-    });
-    window.scrollTo(0, 0);
-  }
 
   /* ───────────── 通用阅读/实战壳层 ───────────── */
   function mountFrame(barTitle, backHash, build, footHtml, timerSecs) {
     $app.innerHTML = '';
     const shell = el('div', 'wr-read-shell');
     const bar = el('div', 'wr-bar');
-    const back = el('button', 'wr-bback', '‹ 写作');
-    back.onclick = () => go(backHash || '#/writing');
+    const back = el('button', 'wr-bback', '← 写作');
+    back.onclick = () => goHomeWR();
     const sp = el('span', 'wr-btitle', esc(barTitle));
     bar.append(back, sp);
 
@@ -310,8 +257,8 @@
     const foot = el('div', 'wr-foot');
     const pv = el('button', '', '‹ 上一篇'), nx = el('button', '', '下一篇 ›');
     pv.disabled = idx <= 0; nx.disabled = idx >= tr.length - 1;
-    pv.onclick = () => { revealedId = null; go('#/writing/read/' + tr[idx - 1].id); };
-    nx.onclick = () => { revealedId = null; go('#/writing/read/' + tr[idx + 1].id); };
+    pv.onclick = () => { revealedId = null; location.replace('#/writing/read/' + tr[idx - 1].id); };
+    nx.onclick = () => { revealedId = null; location.replace('#/writing/read/' + tr[idx + 1].id); };
     foot.append(pv, el('span', 'n', (idx + 1) + ' / ' + tr.length), nx);
 
     mountFrame(label(it) + ' · ' + PART_S[it.part], '#/writing', function (body) {
@@ -566,7 +513,7 @@
         box.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { tab = b.dataset.gt; paint(); });
       };
       paint();
-    }, '<a class="wr-foot-lnk" href="#/writing">去刷历年真题 →</a>', 0);
+    }, null, 0);
     document.title = '方法速览 · 写作';
   }
 
@@ -696,7 +643,7 @@
         box.querySelectorAll('[data-gid]').forEach(b => b.onclick = () => { curGid = b.dataset.gid; paint(); });
       };
       paint();
-    }, '<a class="wr-foot-lnk" href="#/writing">回真题年份墙 →</a>', 0);
+    }, null, 0);
     document.title = '素材与打印 · 写作';
   }
 

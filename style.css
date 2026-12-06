@@ -3601,6 +3601,17 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   flex: 0 0 auto;
   overflow: visible;
 }
+.tp-pcell,
+.tp-pred-cell {
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 8px;
+}
+.tp-pcell.is-active .tp-pbar i,
+.tp-pred-cell.is-active .tp-pbar i {
+  background: var(--acc);
+}
 .tp-cright {
   flex: none;
   display: inline-flex;
