@@ -143,6 +143,7 @@ function reindexBank(d, subj) {
   d.topics.forEach(function (t) { d.topic[t.id] = t; });
   d.allPapers = buildAllPapers(d, subj);
   indexBank(d, subj);
+  delete d._searchIdx;
 }
 /* 解析补丁包体积大（gzip 约 470KB），放到题库就绪之后的空闲时间再拉，不挡首屏 */
 function loadPatchBundle(subj, d) {
@@ -1511,32 +1512,33 @@ function dsDiagnosis() {
 
 /* ───────────── 单位时间得分率（分/分钟）与考场止损账单 ───────────── */
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-const _pendingTypeset = new Set();
+const _pendingTypeset = new Map();
 let _typesetScheduled = false;
 function flushPendingTypeset() {
   if (!window.renderMathInElement) return false;
-  _pendingTypeset.forEach(n => { if (n && n.isConnected) typeset(n); });
+  _pendingTypeset.forEach((compact, n) => { if (n && n.isConnected) typeset(n, compact); });
   _pendingTypeset.clear();
   return true;
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('load', () => { flushPendingTypeset(); });
 }
-function typeset(node) {
+function typeset(node, compact) {
   if (!node) return node;
   if (window.renderMathInElement) {
-    window.renderMathInElement(node, {
+    const opt = {
       delimiters: [
         { left: '$$', right: '$$', display: true },
         { left: '\\[', right: '\\]', display: true },
         { left: '$', right: '$', display: false },
         { left: '\\(', right: '\\)', display: false }
       ],
-      throwOnError: false,
-      macros: { '\\frac': '\\dfrac' }
-    });
+      throwOnError: false
+    };
+    if (!compact) opt.macros = { '\\frac': '\\dfrac' };
+    window.renderMathInElement(node, opt);
   } else {
-    _pendingTypeset.add(node);
+    _pendingTypeset.set(node, !!compact);
     if (!_typesetScheduled) {
       _typesetScheduled = true;
       const poll = () => {
@@ -1666,7 +1668,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120622';
+  const v = '?v=26120624';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1679,7 +1681,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120622';
+  t.src = 'e2-native.js?v=26120624';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1687,7 +1689,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120622';
+  t.src = 'data-math-formulas.js?v=26120624';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1695,7 +1697,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120622';
+  t.src = 'logic-notes-index.js?v=26120624';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2792,7 +2794,7 @@ function viewTopic(subj, tid) {
       if (ulEl) {
         ulEl.innerHTML = filtered.length ? filtered.map((q, idx) => {
           const c = S.cards[q.id];
-          const prev = cleanPreview(q).slice(0, 56);
+          const prevHtml = richPreviewHtml(q, 62, false);
           return `<li><a href="#" class="bk-item" data-qidx="${idx}">
             <div class="bk-itop">
               <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
@@ -2800,9 +2802,10 @@ function viewTopic(subj, tid) {
               ${!subPick ? `<em>${esc(q.sub || '')}</em>` : ''}
               ${lvBadge(q)}
             </div>
-            <div class="bk-iprev">${esc(prev)}</div>
+            <div class="bk-iprev">${prevHtml}</div>
           </a></li>`;
         }).join('') : '<li class="row-i off"><span>暂无符合条件的题目</span></li>';
+        typeset(ulEl, true);
         ulEl.querySelectorAll('[data-qidx]').forEach(a => a.onclick = ev => {
           ev.preventDefault();
           launchOrdered(filtered, +a.dataset.qidx, lbl, subPick);
@@ -4947,19 +4950,89 @@ function viewSum() {
 
 /* ───────────── 题库与出题规律雷达 (#/bank) ───────────── */
 function cleanPreview(q) {
-  return plainText(q.stem || '')
+  let s = String((q && q.stem) || '')
+    .replace(/<table[\s\S]*?<\/table>/gi, ' [表格] ')
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(?:p|div|span|b|i|em|strong|sup|sub|ol|ul|li|tr|td|th|thead|tbody)(?:\s[^<>]*)?\/?>/gi, ' ');
+  const supMap = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', 'n': 'ⁿ' };
+  const subMap = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', 'n': 'ₙ' };
+  const fmtFrac = (a, b) => {
+    const na = /[+\-]/.test(a) ? `(${a})` : a;
+    const nb = /[+\-]/.test(b) ? `(${b})` : b;
+    return `${na}/${nb}`;
+  };
+  return s
     .replace(/\$\$?/g, '')
-    .replace(/\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2')
-    .replace(/\\d?frac\s*([0-9a-zA-Z])\s*([0-9a-zA-Z])/g, '$1/$2')
+    .replace(/\\[,;:!]/g, ' ')
+    .replace(/\\(?:quad|qquad)\b/g, ' ')
+    .replace(/\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, (_, a, b) => fmtFrac(a, b))
+    .replace(/\\d?frac\s*([0-9a-zA-Z])\s*\{([^{}]+)\}/g, (_, a, b) => fmtFrac(a, b))
+    .replace(/\\d?frac\s*\{([^{}]+)\}\s*([0-9a-zA-Z])/g, (_, a, b) => fmtFrac(a, b))
+    .replace(/\\d?frac\s*([0-9a-zA-Z])\s*([0-9a-zA-Z])/g, (_, a, b) => fmtFrac(a, b))
+    .replace(/\\sqrt\s*\{([^{}]+)\}/g, '√$1')
+    .replace(/\\sqrt\s*([0-9a-zA-Z])/g, '√$1')
     .replace(/\^?\s*\\circ\b/g, '°')
+    .replace(/\\(?:cdots|ldots|dots)\b/g, '…')
+    .replace(/\\lt\b/g, '<').replace(/\\gt\b/g, '>')
     .replace(/\\ge\b/g, '≥').replace(/\\le\b/g, '≤').replace(/\\neq?\b/g, '≠')
     .replace(/\\times\b/g, '×').replace(/\\cdot\b/g, '·').replace(/\\pi\b/g, 'π')
-    .replace(/\\sqrt\b/g, '√').replace(/\\pm\b/g, '±').replace(/\\approx\b/g, '≈')
-    .replace(/\\(?:triangle|parallel|angle|left|right|text|mathbf|mathrm|rm|quad|qquad|,|;|:|!)\b/g, ' ')
+    .replace(/\\pm\b/g, '±').replace(/\\approx\b/g, '≈').replace(/\\infty\b/g, '∞')
+    .replace(/\\triangle\b/g, '△').replace(/\\angle\b/g, '∠').replace(/\\parallel\b/g, '∥').replace(/\\perp\b/g, '⊥')
+    .replace(/\\in\b/g, '∈').replace(/\\cup\b/g, '∪').replace(/\\cap\b/g, '∩')
+    .replace(/\\Rightarrow\b/g, '⇒').replace(/\\Leftrightarrow\b/g, '⇔').replace(/\\(?:to|rightarrow)\b/g, '→')
+    .replace(/\\(?:text|mathbf|mathrm|rm|left|right)\b/g, '')
     .replace(/\\[a-zA-Z]+/g, '')
+    .replace(/\^\{?([0-9n])\}?/g, (_, c) => supMap[c] || c)
+    .replace(/_\{?([0-9n])\}?/g, (_, c) => subMap[c] || c)
     .replace(/[{}^_\\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+function richPreviewHtml(q, maxChars, useAsk) {
+  maxChars = maxChars || 64;
+  let raw = (useAsk && q && q.grp && q.ask)
+    ? String(q.ask).replace(/^\s*第?\s*\d+\s*题[：:.\s]*/, '')
+    : String((q && q.stem) || '');
+  const slots = [];
+  raw = raw.replace(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$/g, m => {
+    const inner = m.startsWith('$$') ? ('$' + m.slice(2, -2).trim() + '$') : m;
+    slots.push(inner.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    return `@@M${slots.length - 1}@@`;
+  });
+  raw = raw
+    .replace(/<table[\s\S]*?<\/table>/gi, ' [表格] ')
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(?:p|div|span|b|i|em|strong|sup|sub|ol|ul|li|tr|td|th|thead|tbody|a)(?:\s[^<>]*)?\/?>/gi, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const toks = raw.split(/(@@M\d+@@)/g);
+  let out = '', used = 0, cut = false;
+  for (let i = 0; i < toks.length; i++) {
+    const tk = toks[i];
+    if (!tk) continue;
+    const mm = tk.match(/^@@M(\d+)@@$/);
+    if (mm) {
+      const mStr = slots[+mm[1]];
+      const vis = Math.min(14, Math.max(3, Math.ceil((mStr.length - 2) / 3)));
+      if (used > 0 && used + vis > maxChars + 6) { cut = true; break; }
+      out += mStr;
+      used += vis;
+    } else {
+      const rem = maxChars - used;
+      if (rem <= 0) { cut = true; break; }
+      if (tk.length > rem) {
+        out += esc(tk.slice(0, rem));
+        cut = true;
+        break;
+      }
+      out += esc(tk);
+      used += tk.length;
+    }
+  }
+  return cut ? out + '…' : out;
 }
 function normSearchKw(raw) {
   return String(raw || '').trim().toLowerCase()
@@ -5018,13 +5091,7 @@ function viewPaperLookup(subj, pid) {
     let globalReveal = false;
     let onlyMarked = false;
 
-    const previewOf = (q) => {
-      if (q.grp && q.ask) {
-        const askTxt = plainText(q.ask).replace(/^\s*第?\s*\d+\s*题[：:.\s]*/, '').trim();
-        if (askTxt) return askTxt.slice(0, 64);
-      }
-      return cleanPreview(q).slice(0, 64);
-    };
+    const previewOf = (q) => richPreviewHtml(q, 68, true);
 
     const renderQBody = (q, isRevealed) => {
       const os = q.kind === 'cond' ? [] : (q.opts || []);
@@ -5091,7 +5158,7 @@ function viewPaperLookup(subj, pid) {
           <summary class="pk-sum">
             <span class="pk-no-col mono"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>${no}</span>
             <div class="pk-sum-main">
-              <div class="pk-sum-prev">${esc(prev)}</div>
+              <div class="pk-sum-prev">${prev}</div>
               <div class="pk-sum-meta">${q.grp ? '<span class="pk-grp-tag">材料题</span>' : ''}<span>${esc(subLbl)}</span></div>
             </div>
             <b class="pk-sum-ans mono" hidden>${esc(q.ans || '-')}</b>
@@ -5205,6 +5272,7 @@ function viewPaperLookup(subj, pid) {
     $('#pkBack').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
     $('#pkSeq').onclick = () => startSession({ mode: 'list', subj: subj, ids: p.ids.slice(), pid: pid, realOnly: 1, title: p.name });
     $('#pkPrint').onclick = ev => { ev.preventDefault(); printAsk(subj, p.ids, p.name, false); };
+    typeset($('#pkList'), true);
     commitScroll(true);
   });
 }
@@ -5239,16 +5307,7 @@ function viewSearch() {
     const inp = $('#bkQ'), clrBtn = $('#bkClr'), srcBox = $('#bkSrc');
     const barBox = $('#bkSbar'), resBox = $('#bkRes'), moreWrap = $('#bkMoreWrap');
 
-    if (!d._searchIdx) {
-      d._searchIdx = {};
-      d.qs.forEach(q => {
-        d._searchIdx[q.id] = (
-          (q.src || '') + ' ' + (q.y || '') + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' +
-          (q.tag || '') + ' ' + plainText(q.stem) + ' ' + plainText(q.c1) + ' ' + plainText(q.c2) + ' ' +
-          plainText((q.opts || []).join(' ')) + ' ' + plainText(q.sol)
-        ).toLowerCase();
-      });
-    }
+    ensureSearchIdx(d, subj);
 
     let pageLimit = 60, debTimer = null;
     const drawSearch = function (resetLimit) {
@@ -5256,17 +5315,16 @@ function viewSearch() {
       curB.q = inp.value;
       if (clrBtn) clrBtn.hidden = !curB.q;
       save();
-      const kws = normSearchKw(curB.q);
 
-      const hits = d.qs.filter(function (q) {
-        if (curB.src === 'real' && !q.real) return false;
-        if (curB.src === 'mock' && q.real) return false;
-        if (!kws.length) return true;
-        const txt = d._searchIdx[q.id] || '';
-        return kws.every(k => txt.indexOf(k) >= 0);
-      });
-
-      hits.sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
+      let hits;
+      if (curB.q.trim()) {
+        hits = searchBank(subj, d, curB.q)
+          .filter(x => (curB.src === 'real' ? x.q.real : curB.src === 'mock' ? !x.q.real : true))
+          .map(x => x.q);
+      } else {
+        hits = d.qs.filter(q => (curB.src === 'real' ? q.real : curB.src === 'mock' ? !q.real : true))
+          .sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
+      }
       const undoneHits = hits.filter(q => !S.cards[q.id]);
 
       srcBox.innerHTML = [['all', '全部'], ['real', '仅真题'], ['mock', '仅模拟']]
@@ -5300,7 +5358,7 @@ function viewSearch() {
       const slice = hits.slice(0, pageLimit);
       resBox.innerHTML = slice.length ? slice.map(function (q, idx) {
         const c = S.cards[q.id];
-        const prev = cleanPreview(q).slice(0, 56);
+        const prevHtml = richPreviewHtml(q, 62, false);
         return `<li><a href="#" class="bk-item" data-qidx="${idx}">
           <div class="bk-itop">
             <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
@@ -5308,9 +5366,10 @@ function viewSearch() {
             <em>${esc(q.sub || '')}</em>
             ${lvBadge(q)}
           </div>
-          <div class="bk-iprev">${esc(prev)}</div>
+          <div class="bk-iprev">${prevHtml}</div>
         </a></li>`;
       }).join('') : '<li class="row-i off"><span>没有符合条件的题目</span></li>';
+      typeset(resBox, true);
 
       resBox.querySelectorAll('[data-qidx]').forEach(el => el.onclick = function (ev) {
         ev.preventDefault();
@@ -5932,35 +5991,120 @@ function syncNav(r) {
     `<a href="${href}" class="${href === activeHref ? 'on' : ''}"${href === activeHref ? ' aria-current="page"' : ''}>${lbl}</a>`).join('');
 }
 
-/* ───────────── 顶栏内置智能搜题（上下文推荐 + 实时检索） ───────────── */
+/* ───────────── 顶栏内置高精度搜题（无空输入推荐 · 多字段加权 + 同义词 + 跨科兜底 + 键盘导航） ───────────── */
+const SEARCH_SYNONYMS = {
+  '条充': ['条充', '条件充分性'],
+  '条件充分性': ['条件充分性', '条充'],
+  '经综': ['经济类', '经综'],
+  '经济类': ['经济类', '经综'],
+  '排组': ['排列组合', '排列', '组合'],
+  '平几': ['平面几何', '三角形', '圆', '四边形'],
+  '解几': ['解析几何', '直线', '抛物线', '圆'],
+  '立几': ['立体几何', '正方体', '球', '圆柱', '长方体'],
+  '韦达': ['韦达', '韦达定理'],
+  '逆否': ['逆否', '逆否命题'],
+  '削弱': ['削弱', '质疑'],
+  '质疑': ['质疑', '削弱'],
+  '支持': ['支持', '加强'],
+  '加强': ['加强', '支持'],
+  '容斥': ['容斥', '集合'],
+  '浓度': ['浓度', '溶液', '酒精', '盐水'],
+  '均值': ['均值', '均值不等式', '基本不等式'],
+  '行程': ['行程', '相遇', '追及', '车速']
+};
+function compactStr(s) {
+  const norm = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9' };
+  return String(s || '').toLowerCase()
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]/g, c => norm[c] || c)
+    .replace(/[\s^_{}$\\，,。；;：:（）()【】\[\]“”"'、·]+/g, '');
+}
 function ensureSearchIdx(d, subj) {
   if (d._searchIdx) return d._searchIdx;
-  d._searchIdx = {};
+  const idx = d._searchIdx = {};
   d.qs.forEach(q => {
-    d._searchIdx[q.id] = (
-      (q.src || '') + ' ' + (q.y || '') + ' ' + (q.sub || '') + ' ' + topicName(subj, q.t) + ' ' +
-      (q.tag || '') + ' ' + plainText(q.stem) + ' ' + plainText(q.c1) + ' ' + plainText(q.c2) + ' ' +
-      plainText((q.opts || []).join(' ')) + ' ' + plainText(q.sol)
-    ).toLowerCase();
+    const no = qNoOf(q, 0);
+    const y = q.y || 0;
+    const kindLbl = q.kind === 'cond' ? '条充 条件充分性判断' : '问题求解';
+    const typeLbl = q.real ? '真题' : (/预测/.test(q.src || '') ? '预测 模拟' : '模拟');
+    const src = `${q.src || ''} ${y ? `${y} ${String(y).slice(-2)}年 ${y}-${no} ${y}年${no}题` : ''} ${no ? `第${no}题` : ''} ${q.id || ''}`.toLowerCase();
+    const meta = `${topicName(subj, q.t)} ${q.sub || ''} ${q.tag || ''} ${kindLbl} ${typeLbl}`.toLowerCase();
+    const stemRaw = `${cleanPreview(q)} ${plainText(q.stem)} ${plainText(q.c1)} ${plainText(q.c2)} ${plainText((q.opts || []).join(' '))}`.toLowerCase();
+    const fast = `${plainText(q.tracks && q.tracks.fast)} ${plainText(q.ironRule)}`.toLowerCase();
+    const blasts = q.blasts ? Object.values(q.blasts).map(plainText).join(' ') : '';
+    const sol = `${plainText(q.sol)} ${blasts}`.toLowerCase();
+    idx[q.id] = { y, no, src, meta, stem: stemRaw, stemC: compactStr(stemRaw), fast, sol };
   });
-  return d._searchIdx;
+  return idx;
+}
+function parseSearchQuery(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  let wantYear = 0, wantNo = 0;
+  const ym = s.match(/(?:^|\D)(20[0-2]\d)(?:\D|$)/) || s.match(/(?:^|\s)([12]\d)年/);
+  if (ym) wantYear = ym[1].length === 2 ? +(20 + ym[1]) : +ym[1];
+  const nm = s.match(/第\s*(\d{1,2})\s*题/) || s.match(/(?:20[0-2]\d|[12]\d年)\s*[-_/.\s]\s*(\d{1,2})(?:\D|$)/);
+  if (nm) wantNo = +nm[1];
+  const kws = normSearchKw(s);
+  const terms = kws.map(k => {
+    const alts = SEARCH_SYNONYMS[k] || [k];
+    return { raw: k, alts, compact: compactStr(k) };
+  });
+  return { wantYear, wantNo, terms };
+}
+function searchBank(subj, d, rawQuery) {
+  const idx = ensureSearchIdx(d, subj);
+  const pq = parseSearchQuery(rawQuery);
+  if (!pq.terms.length) return [];
+  const scored = [];
+  for (let i = 0; i < d.qs.length; i++) {
+    const q = d.qs[i];
+    const row = idx[q.id];
+    if (!row) continue;
+    let score = 0, matchedAll = true, hitIn = '';
+    const exactYN = pq.wantYear && pq.wantNo && row.y === pq.wantYear && row.no === pq.wantNo;
+    if (exactYN) { score += 120; hitIn = '题号直达'; }
+    for (let j = 0; j < pq.terms.length; j++) {
+      const tm = pq.terms[j];
+      // 若该词就是已精确命中的年份或题号，直接视为通过
+      if (exactYN && (tm.raw === String(pq.wantYear) || tm.raw === String(pq.wantNo))) continue;
+      let best = 0, where = '';
+      for (let a = 0; a < tm.alts.length; a++) {
+        const kw = tm.alts[a];
+        if (row.meta.indexOf(kw) >= 0) { if (30 > best) { best = 30; where = '母型'; } }
+        else if (row.src.indexOf(kw) >= 0) { if (25 > best) { best = 25; where = '来源'; } }
+        else if (row.stem.indexOf(kw) >= 0 || (tm.compact.length >= 2 && row.stemC.indexOf(tm.compact) >= 0)) {
+          if (20 > best) { best = 20; where = ''; }
+        } else if (row.fast.indexOf(kw) >= 0) { if (12 > best) { best = 12; where = '秒杀命中'; } }
+        else if (row.sol.indexOf(kw) >= 0) { if (6 > best) { best = 6; where = '解析命中'; } }
+      }
+      if (!best) { matchedAll = false; break; }
+      score += best;
+      if (!hitIn && (where === '秒杀命中' || where === '解析命中')) hitIn = where;
+    }
+    if (!matchedAll) continue;
+    if (pq.wantYear && row.y === pq.wantYear) score += 18;
+    if (pq.wantNo && row.no === pq.wantNo) score += 16;
+    if (q.real) score += 3;
+    scored.push({ q, subj, score, hitIn });
+  }
+  scored.sort((a, b) => b.score - a.score || (b.q.y || 0) - (a.q.y || 0) || qNoOf(a.q) - qNoOf(b.q));
+  return scored;
 }
 function initHeaderSearch() {
   const wrap = $('#hdrSearch'), hdr = $('#topHeader'), inp = $('#hdrSearchIn');
   const clr = $('#hdrSearchClr'), pop = $('#hdrSearchPop');
   const mobBtn = $('#hdrSearchMobBtn'), cancelBtn = $('#hdrSearchCancel');
   if (!wrap || !inp || !pop) return;
-  let open = false, deb = null;
+  let open = false, deb = null, selIdx = -1, curItems = [];
 
-  const openPop = () => {
-    open = true;
-    pop.hidden = false;
+  const showBarOnly = () => {
     wrap.classList.add('is-open');
     if (hdr) hdr.classList.add('is-searching');
-    renderPop();
   };
   const closePop = () => {
+    clearTimeout(deb);
     open = false;
+    selIdx = -1;
+    curItems = [];
     pop.hidden = true;
     wrap.classList.remove('is-open');
     if (hdr) hdr.classList.remove('is-searching');
@@ -5972,122 +6116,117 @@ function initHeaderSearch() {
     pushQ({ ids }, d, q);
     startSession({ mode: 'one', subj: subj, ids: ids, realOnly: 1, title: q.src || '搜题直达' });
   };
-  const renderPop = () => {
-    const subj = SUBJ[S.subj] ? S.subj : 'math';
-    const kwRaw = (inp.value || '').trim();
-    if (clr) clr.hidden = !kwRaw;
-    const d = DATA[subj];
-    if (!d || !d.byId) {
-      pop.innerHTML = '<div class="hs-empty">正在加载题库…</div>';
-      loadData(subj).then(() => { if (open) renderPop(); }).catch(() => {
-        if (open) pop.innerHTML = '<div class="hs-empty">题库加载失败</div>';
-      });
+  const syncSel = () => {
+    pop.querySelectorAll('.hs-item').forEach((el, i) => {
+      el.classList.toggle('is-sel', i === selIdx);
+      if (i === selIdx) el.scrollIntoView({ block: 'nearest' });
+    });
+  };
+  const renderList = (hits, kwRaw, crossSubj, primarySubj) => {
+    curItems = hits.slice(0, 10);
+    selIdx = curItems.length ? 0 : -1;
+    pop.hidden = false;
+    open = true;
+    if (!curItems.length) {
+      pop.innerHTML = `<div class="hs-empty">未找到「${esc(kwRaw)}」相关题目</div>`;
       return;
     }
+    pop.innerHTML = `<div class="hs-list">${curItems.map((it, i) => {
+      const q = it.q, c = S.cards[q.id];
+      const subjTag = crossSubj ? `<span class="hs-tag">${esc(SUBJ[it.subj].name)}</span>` : '';
+      const hitTag = it.hitIn ? `<span class="hs-hit-tag">${esc(it.hitIn)}</span>` : '';
+      return `<button type="button" class="hs-item${i === selIdx ? ' is-sel' : ''}" data-hsidx="${i}">
+        <div class="hs-itop"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>${subjTag}<b>${esc(q.src)}</b>${hitTag}<em>${esc(q.sub || topicName(it.subj, q.t).split(' · ')[0])}</em></div>
+        <div class="hs-iprev">${richPreviewHtml(q, 54, true)}</div>
+      </button>`;
+    }).join('')}</div>
+    <button type="button" class="hs-more" id="hsGoAll">查看全部 ${hits.length} 条「${esc(kwRaw)}」结果 →</button>`;
+    typeset(pop, true);
 
-    if (!kwRaw) {
-      // 上下文感知智能推荐：结合正在做/刚做过的题、同母型/同考点与近期错题
-      const refId = (S.cur && S.cur.subj === subj && S.cur.ids && S.cur.ids[S.cur.i || 0])
-        || (S.lastQ && S.lastQ.subj === subj && S.lastQ.id) || '';
-      const refQ = refId ? d.byId[refId] : null;
-      const lastTid = (refQ && refQ.t) || (S.lastTopic && S.lastTopic[subj]) || '';
-      const chips = [];
-      const addChip = (label, qv) => {
-        if (label && !chips.some(c => c.qv === qv)) chips.push({ label, qv });
-      };
-      if (refQ && refQ.sub) addChip(refQ.sub, refQ.sub);
-      if (lastTid && d.topic[lastTid]) addChip(d.topic[lastTid].name.split(' · ')[0], d.topic[lastTid].name.split(' · ')[0]);
-      addChip('2026', '2026');
-      addChip('2025', '2025');
-      if (subj === 'math') { addChip('绝对值', '绝对值'); addChip('概率', '概率'); addChip('数列', '数列'); }
-      else if (subj === 'logic') { addChip('削弱', '削弱'); addChip('支持', '支持'); addChip('排序', '排序'); }
-      else { addChip('资料分析', '资料分析'); addChip('图形推理', '图形推理'); }
-
-      const recs = [];
-      const seen = new Set(refQ ? [refQ.id] : []);
-      if (refQ) {
-        d.qs.filter(q => q.real && !seen.has(q.id) && (q.sub === refQ.sub || q.t === refQ.t) && !S.cards[q.id])
-          .sort((a, b) => (a.sub === refQ.sub ? 0 : 1) - (b.sub === refQ.sub ? 0 : 1) || (b.y || 0) - (a.y || 0))
-          .slice(0, 3)
-          .forEach(q => { seen.add(q.id); recs.push({ q, tag: q.sub === refQ.sub ? '同母型' : '同考点' }); });
-      }
-      wrongIds(subj, []).forEach(id => {
-        if (recs.length < 5 && !seen.has(id) && d.byId[id]) {
-          seen.add(id);
-          recs.push({ q: d.byId[id], tag: '近期错题' });
-        }
-      });
-      if (recs.length < 4) {
-        d.qs.filter(q => q.real && !seen.has(q.id) && !S.cards[q.id])
-          .sort((a, b) => (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b))
-          .slice(0, 4 - recs.length)
-          .forEach(q => { seen.add(q.id); recs.push({ q, tag: '最新真题' }); });
-      }
-
-      const ctxTip = refQ ? `结合你刚做的「${esc(refQ.sub || topicName(subj, refQ.t).split(' · ')[0])}」推荐` : `${esc(SUBJ[subj].name)} · 智能推荐`;
-      pop.innerHTML = `<div class="hs-sec">
-        <div class="hs-h"><span>${ctxTip}</span></div>
-        <div class="hs-chips">${chips.slice(0, 6).map(c => `<button type="button" class="hs-chip" data-hschip="${esc(c.qv)}">${esc(c.label)}</button>`).join('')}</div>
-      </div>
-      ${recs.length ? `<div class="hs-sec">
-        <div class="hs-h"><span>直达推荐</span></div>
-        <div class="hs-list">${recs.map(({ q, tag }) => `<button type="button" class="hs-item" data-hsq="${q.id}">
-          <div class="hs-itop"><span class="hs-tag${tag === '近期错题' ? ' is-wr' : ''}">${esc(tag)}</span><b>${esc(q.src)}</b><em>${esc(q.sub || '')}</em></div>
-          <div class="hs-iprev">${esc(cleanPreview(q).slice(0, 48))}</div>
-        </button>`).join('')}</div>
-      </div>` : ''}`;
-      pop.querySelectorAll('[data-hschip]').forEach(b => b.onclick = () => {
-        inp.value = b.dataset.hschip;
-        renderPop();
-        inp.focus();
-      });
-      pop.querySelectorAll('[data-hsq]').forEach(b => b.onclick = () => {
-        const q = d.byId[b.dataset.hsq];
-        if (q) openOneQ(subj, d, q);
-      });
-      return;
-    }
-
-    const idx = ensureSearchIdx(d, subj);
-    const kws = normSearchKw(kwRaw);
-    const hits = d.qs.filter(q => kws.every(k => (idx[q.id] || '').indexOf(k) >= 0))
-      .sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
-    const top8 = hits.slice(0, 8);
-    pop.innerHTML = top8.length
-      ? `<div class="hs-list">${top8.map(q => {
-          const c = S.cards[q.id];
-          return `<button type="button" class="hs-item" data-hsq="${q.id}">
-            <div class="hs-itop"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i><b>${esc(q.src)}</b><em>${esc(q.sub || topicName(subj, q.t).split(' · ')[0])}</em></div>
-            <div class="hs-iprev">${esc(cleanPreview(q).slice(0, 52))}</div>
-          </button>`;
-        }).join('')}</div>
-        <button type="button" class="hs-more" id="hsGoAll">查看全部 ${hits.length} 条「${esc(kwRaw)}」结果 →</button>`
-      : `<div class="hs-empty">未找到「${esc(kwRaw)}」相关题目</div>`;
-
-    pop.querySelectorAll('[data-hsq]').forEach(b => b.onclick = () => {
-      const q = d.byId[b.dataset.hsq];
-      if (q) openOneQ(subj, d, q);
+    pop.querySelectorAll('[data-hsidx]').forEach(b => b.onclick = () => {
+      const it = curItems[+b.dataset.hsidx];
+      if (it && DATA[it.subj]) openOneQ(it.subj, DATA[it.subj], it.q);
     });
     const goAll = $('#hsGoAll');
     if (goAll) goAll.onclick = () => {
+      const targetSubj = crossSubj ? curItems[0].subj : primarySubj;
+      S.subj = targetSubj;
       S.bankState = S.bankState || {};
-      S.bankState[subj] = Object.assign({ src: 'all' }, S.bankState[subj] || {}, { q: kwRaw });
+      S.bankState[targetSubj] = Object.assign({ src: 'all' }, S.bankState[targetSubj] || {}, { q: kwRaw });
       save();
       closePop();
       location.hash = '#/search';
     };
   };
+  const renderPop = () => {
+    const subj = SUBJ[S.subj] ? S.subj : 'math';
+    const kwRaw = (inp.value || '').trim();
+    if (clr) clr.hidden = !kwRaw;
+    // 关闭空输入搜索推荐：未输入关键词时绝不弹出推荐面板
+    if (!kwRaw) {
+      open = false;
+      selIdx = -1;
+      curItems = [];
+      pop.hidden = true;
+      return;
+    }
+    const d = DATA[subj];
+    if (!d || !d.byId) {
+      pop.hidden = false;
+      open = true;
+      pop.innerHTML = '<div class="hs-empty">正在加载题库…</div>';
+      loadData(subj).then(() => { if ((inp.value || '').trim() === kwRaw) renderPop(); }).catch(() => {
+        if ((inp.value || '').trim() === kwRaw) pop.innerHTML = '<div class="hs-empty">题库加载失败</div>';
+      });
+      return;
+    }
+    const hits = searchBank(subj, d, kwRaw);
+    if (hits.length) {
+      renderList(hits, kwRaw, false, subj);
+      return;
+    }
+    // 跨科目智能兜底：当前科目无命中时自动查另一主科（math <-> logic）
+    const altSubj = subj === 'math' ? 'logic' : 'math';
+    if (DATA[altSubj] && DATA[altSubj].byId) {
+      renderList(searchBank(altSubj, DATA[altSubj], kwRaw), kwRaw, true, subj);
+      return;
+    }
+    pop.hidden = false;
+    open = true;
+    pop.innerHTML = `<div class="hs-empty">正在跨科检索「${esc(kwRaw)}」…</div>`;
+    loadData(altSubj).then(ad => {
+      if (!open || (inp.value || '').trim() !== kwRaw) return;
+      renderList(searchBank(altSubj, ad, kwRaw), kwRaw, true, subj);
+    }).catch(() => {
+      if (open && (inp.value || '').trim() === kwRaw) renderList([], kwRaw, false, subj);
+    });
+  };
 
-  inp.addEventListener('focus', openPop);
+  inp.addEventListener('focus', () => {
+    showBarOnly();
+    if ((inp.value || '').trim()) renderPop();
+  });
   inp.addEventListener('input', () => {
-    if (!open) openPop();
+    showBarOnly();
     clearTimeout(deb);
-    deb = setTimeout(renderPop, 100);
+    deb = setTimeout(renderPop, 90);
   });
   inp.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') { ev.preventDefault(); closePop(); inp.blur(); }
-    else if (ev.key === 'Enter') {
+    else if (ev.key === 'ArrowDown' && open && curItems.length) {
       ev.preventDefault();
+      selIdx = (selIdx + 1) % curItems.length;
+      syncSel();
+    } else if (ev.key === 'ArrowUp' && open && curItems.length) {
+      ev.preventDefault();
+      selIdx = (selIdx - 1 + curItems.length) % curItems.length;
+      syncSel();
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (open && selIdx >= 0 && curItems[selIdx]) {
+        const it = curItems[selIdx];
+        if (DATA[it.subj]) { openOneQ(it.subj, DATA[it.subj], it.q); return; }
+      }
       const kw = (inp.value || '').trim();
       if (!kw) return;
       const subj = SUBJ[S.subj] ? S.subj : 'math';
@@ -6100,15 +6239,21 @@ function initHeaderSearch() {
     }
   });
   if (clr) clr.onclick = () => { inp.value = ''; renderPop(); inp.focus(); };
-  if (mobBtn) mobBtn.onclick = () => { openPop(); setTimeout(() => inp.focus(), 20); };
+  if (mobBtn) mobBtn.onclick = () => { showBarOnly(); setTimeout(() => inp.focus(), 20); };
   if (cancelBtn) cancelBtn.onclick = () => { inp.value = ''; closePop(); inp.blur(); };
   document.addEventListener('click', ev => {
-    if (open && !wrap.contains(ev.target)) closePop();
+    if ((open || wrap.classList.contains('is-open')) && !wrap.contains(ev.target)) closePop();
   });
   document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && (open || wrap.classList.contains('is-open'))) {
+      ev.preventDefault();
+      closePop();
+      inp.blur();
+      return;
+    }
     if (ev.key === '/' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !document.body.classList.contains('playing') && !/INPUT|TEXTAREA|SELECT/.test((ev.target || {}).tagName || '')) {
       ev.preventDefault();
-      openPop();
+      showBarOnly();
       inp.focus();
     }
   });
