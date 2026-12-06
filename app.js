@@ -1653,7 +1653,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120619';
+  const v = '?v=26120620';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1666,7 +1666,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120619';
+  t.src = 'e2-native.js?v=26120620';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1674,7 +1674,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120619';
+  t.src = 'data-math-formulas.js?v=26120620';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1682,7 +1682,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120619';
+  t.src = 'logic-notes-index.js?v=26120620';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -4353,7 +4353,7 @@ function viewSession() {
     let bodyL, bodyR;
     const canSwap = !!cur.dyn && !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}${cur.subj === 'math' ? '<a href="#" class="cp" id="openFm">公式</a>' : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}
@@ -4407,8 +4407,6 @@ function viewSession() {
       btn.className = 'kind-pill ' + (ks.slip ? 'slip' : 'gap');
       toast(nk === 'slip' ? '已标为手滑' : '已标为漏洞');
     });
-    const fmLink = $('#openFm');
-    if (fmLink) fmLink.onclick = ev => { ev.preventDefault(); openFormulaDrawer(q.t); };
     // 顶部题号快速跳转弹层
     const jumpBtn = $('#qJumpBtn');
     if (jumpBtn) jumpBtn.onclick = () => {
@@ -4981,10 +4979,10 @@ function viewPapers() {
   });
 }
 
-/* ───────────── 真题/套卷浏览页 (#/paper/:subj/:pid · 默认遮罩答案，按需点击揭晓) ───────────── */
+/* ───────────── 真题/套卷浏览页 (#/paper/:subj/:pid · 统一纸面列表 + 整条遮罩揭晓) ───────────── */
 function viewPaperLookup(subj, pid) {
   if (!SUBJ[subj] || OFFLINE_MODS[subj]) { location.replace('#/'); return; }
-  html(`<div class="tp-head-bar"><a class="back" href="#/" id="pkBack">← 考点</a></div>
+  html(`<div class="pk-top"><a class="back" href="#/" id="pkBack">← 考点</a></div>
   <p class="dim sm">加载套卷…</p>`, { async: true });
 
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
@@ -4995,6 +4993,15 @@ function viewPaperLookup(subj, pid) {
     const qs = p.ids.map(id => d.byId[id]).filter(Boolean);
     const markedSet = new Set(qs.filter(q => S.fav[q.id] || (S.cards[q.id] && isWrongC(S.cards[q.id]))).map(q => q.id));
     let globalReveal = false;
+    let onlyMarked = false;
+
+    const previewOf = (q) => {
+      if (q.grp && q.ask) {
+        const askTxt = plainText(q.ask).replace(/^\s*第?\s*\d+\s*题[：:.\s]*/, '').trim();
+        if (askTxt) return askTxt.slice(0, 64);
+      }
+      return cleanPreview(q).slice(0, 64);
+    };
 
     const renderQBody = (q, isRevealed) => {
       const os = q.kind === 'cond' ? [] : (q.opts || []);
@@ -5015,59 +5022,57 @@ function viewPaperLookup(subj, pid) {
         ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
         ${condHtml}
         ${optsHtml}
+        <div class="pk-qtools">
+          <a href="#" data-pkcp="${q.id}" title="复制白纸卷面图">复制图</a>
+          <a href="#" data-pkfav="${q.id}" class="${favOn ? 'hot' : ''}">${favOn ? '★ 已收藏' : '☆ 收藏'}</a>
+          <a href="#" data-pkone="${q.id}">单题练</a>
+        </div>
         <div class="pk-ans-gate${isRevealed ? ' is-revealed' : ''}">
-          <div class="pk-gate-bar">
-            <button type="button" class="pk-reveal-btn" data-pkrev="1">${isRevealed ? '隐藏答案' : '显示答案与解析'}</button>
-            <div class="pk-qtools">
-              <a href="#" data-pkcp="${q.id}" title="复制白纸卷面图">复制图</a>
-              <a href="#" data-pkfav="${q.id}" class="${favOn ? 'hot' : ''}">${favOn ? '★ 已收藏' : '☆ 收藏'}</a>
-              <a href="#" data-pkone="${q.id}">单题练</a>
-            </div>
-          </div>
+          <button type="button" class="pk-mask" data-pkrev="1" aria-expanded="${isRevealed ? 'true' : 'false'}">
+            <span class="pk-mask-l">${isRevealed ? `参考答案 <b class="mono">${esc(q.ans || '-')}</b>` : '答案与解析已遮罩'}</span>
+            <span class="pk-mask-r">${isRevealed ? '隐藏答案 ▴' : '点击显示 ▾'}</span>
+          </button>
           <div class="pk-ans-panel"${isRevealed ? '' : ' hidden'}>
-            <div class="pk-ans-badge">参考答案 <b>${esc(q.ans || '-')}</b></div>
             <div class="sol">${solHtml}</div>
             ${renderLogicNotesHtml(subj, q.id)}
           </div>
         </div>`;
     };
 
-    html(`<div class="tp-head-bar">
+    html(`<div class="pk-top">
       <a class="back" href="#/" id="pkBack">← 考点</a>
-      <span class="dim sm mono">${qs.length} 题</span>
+      <div class="pk-top-acts">
+        <button type="button" class="pk-link" id="pkSeq">整卷练习</button>
+        <button type="button" class="pk-link" id="pkPrint">打印</button>
+      </div>
     </div>
-    <section class="tp-dh pk-head">
-      <div class="tp-dh-top">
+    <div class="pk-title-bar">
+      <div class="pk-title-l">
         <h1>${esc(p.name)}</h1>
+        <span class="pk-cnt mono">${qs.length} 题</span>
       </div>
-      <div class="tp-dh-acts">
-        <button type="button" class="go sm" id="pkTogAns">显示全部答案</button>
-        <button type="button" class="ghost" id="pkSeq">整卷练习</button>
-        <button type="button" class="ghost" id="pkPrint">打印</button>
+      <div class="pk-ctrls">
+        ${markedSet.size ? `<button type="button" class="pk-pill" id="pkFltMarked">错题/收藏 ${markedSet.size}</button>` : ''}
+        <button type="button" class="pk-pill" id="pkTogAll">全部展开</button>
+        <button type="button" class="pk-pill" id="pkTogAns">显示答案</button>
       </div>
-    </section>
-    <div class="pk-bar">
-      <div class="lv-flt" id="pkFlt">
-        <button type="button" class="on" data-pkf="all">全部<em>${qs.length}</em></button>
-        ${markedSet.size ? `<button type="button" data-pkf="marked">错题/收藏<em>${markedSet.size}</em></button>` : ''}
-      </div>
-      <button type="button" class="pk-tog-all" id="pkTogAll">全部展开</button>
     </div>
-    <section class="pk-list" id="pkList">
+    <section class="pk-sheet" id="pkList">
       ${qs.map((q, idx) => {
         const no = qNoOf(q, idx + 1);
         const c = S.cards[q.id];
-        const prev = cleanPreview(q).slice(0, 68);
+        const prev = previewOf(q);
         const isMarked = markedSet.has(q.id) ? '1' : '0';
+        const subLbl = q.sub || topicName(subj, q.t).split(' · ')[0];
         return `<details class="pk-q" id="pkq-${idx}" data-idx="${idx}" data-marked="${isMarked}">
           <summary class="pk-sum">
-            <div class="pk-sum-top">
-              <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
-              <span class="pk-qno mono">第 ${no} 题</span>
-              <em class="pk-sub">${esc(q.sub || topicName(subj, q.t).split(' · ')[0])}</em>
-              ${lvBadge(q)}
+            <span class="pk-no-col mono"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>${no}</span>
+            <div class="pk-sum-main">
+              <div class="pk-sum-prev">${esc(prev)}</div>
+              <div class="pk-sum-meta">${q.grp ? '<span class="pk-grp-tag">材料题</span>' : ''}<span>${esc(subLbl)}</span></div>
             </div>
-            <div class="pk-sum-prev">${esc(prev)}</div>
+            <b class="pk-sum-ans mono" hidden>${esc(q.ans || '-')}</b>
+            <span class="pk-chev" aria-hidden="true">›</span>
           </summary>
           <div class="pk-body"></div>
         </details>`;
@@ -5077,6 +5082,8 @@ function viewPaperLookup(subj, pid) {
 
     const applyRevealToDet = (det, show) => {
       if (!det || !det.dataset.loaded) return;
+      const idx = +det.dataset.idx;
+      const q = qs[idx];
       det.classList.toggle('is-ans-shown', show);
       const gate = det.querySelector('.pk-ans-gate');
       const panel = det.querySelector('.pk-ans-panel');
@@ -5086,7 +5093,12 @@ function viewPaperLookup(subj, pid) {
         panel.hidden = !show;
         if (show) typeset(panel);
       }
-      if (btn) btn.textContent = show ? '隐藏答案' : '显示答案与解析';
+      if (btn) {
+        btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+        const l = btn.querySelector('.pk-mask-l'), r = btn.querySelector('.pk-mask-r');
+        if (l) l.innerHTML = show ? `参考答案 <b class="mono">${esc((q && q.ans) || '-')}</b>` : '答案与解析已遮罩';
+        if (r) r.textContent = show ? '隐藏答案 ▴' : '点击显示 ▾';
+      }
     };
 
     const hydrateDetails = (det) => {
@@ -5138,22 +5150,27 @@ function viewPaperLookup(subj, pid) {
     const togAnsBtn = $('#pkTogAns');
     if (togAnsBtn) togAnsBtn.onclick = () => {
       globalReveal = !globalReveal;
-      togAnsBtn.textContent = globalReveal ? '遮罩全部答案' : '显示全部答案';
+      togAnsBtn.textContent = globalReveal ? '遮罩答案' : '显示答案';
+      togAnsBtn.classList.toggle('on', globalReveal);
       allDets.forEach(det => {
+        const sumAns = det.querySelector('.pk-sum-ans');
+        if (sumAns) sumAns.hidden = !globalReveal;
         if (det.dataset.loaded) applyRevealToDet(det, globalReveal);
       });
     };
 
-    app.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => {
-      const mode = b.dataset.pkf;
-      app.querySelectorAll('[data-pkf]').forEach(x => x.classList.toggle('on', x === b));
-      allDets.forEach(det => { det.hidden = (mode === 'marked' && det.dataset.marked !== '1'); });
-    });
+    const fltMarkedBtn = $('#pkFltMarked');
+    if (fltMarkedBtn) fltMarkedBtn.onclick = () => {
+      onlyMarked = !onlyMarked;
+      fltMarkedBtn.classList.toggle('on', onlyMarked);
+      allDets.forEach(det => { det.hidden = (onlyMarked && det.dataset.marked !== '1'); });
+    };
 
     let allOpen = false;
     const togBtn = $('#pkTogAll');
     if (togBtn) togBtn.onclick = () => {
       allOpen = !allOpen;
+      togBtn.classList.toggle('on', allOpen);
       allDets.forEach(det => {
         if (det.hidden) return;
         det.open = allOpen;
