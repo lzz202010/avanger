@@ -1717,7 +1717,7 @@ function ensureStyleSheet(part) {
 function loadWriting(cb) {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120626';
+  const v = '?v=26120627';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1725,13 +1725,13 @@ function loadWriting(cb) {
     t.onerror = opt ? done : () => toast('写作内容加载失败');
     document.head.append(t);
   };
-  one('writing-data.js', () => one('writing-method-data.js', () => one('patches/writing-bundle.js', () => one('writing.js', cb), true)));
+  one('writing-data.js', () => one('writing-method-data.js', () => one('patches/writing-bundle.js', () => one('patches/writing-structured.js', () => one('writing.js', cb), true), true)));
 }
 function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120626';
+  t.src = 'e2-native.js?v=26120627';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1739,7 +1739,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120626';
+  t.src = 'data-math-formulas.js?v=26120627';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1747,7 +1747,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120626';
+  t.src = 'logic-notes-index.js?v=26120627';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2236,9 +2236,23 @@ function viewHomeWR() {
   const readMap = wr.read || {};
   const doneN = Object.keys(readMap).length;
   const lastId = wr.last || '';
-  const years = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
+  const gzYears = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
+  const jzYears = [2026, 2025, 2024, 2023, 2022, 2021];
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
-  const idOf = y => (part === 'lz' ? 'lz' : 'ls') + y + 'g';
+  const cue = part === 'lz'
+    ? '26 分钟 · 读一句画「前 → 后」箭头 · 挑最稳 4 处按「引原句 + 指跳步 + 给反例」各写 100 字'
+    : '35 分钟 · 3 分钟定「谁 + 做什么 + 得什么」· 纸上写下：标题 + 3 个分论点 + 1 个真案例';
+  const renderWall = (years, suffix, prefix) => years.map(y => {
+    const id = part + y + suffix;
+    const done = !!readMap[id];
+    const isLast = lastId === id;
+    return `<a class="tp-cell tp-pcell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${id}">
+      ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+      <span class="tp-cname">${prefix ? prefix + ' ' : ''}${y}</span>
+      ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
+    </a>`;
+  }).join('');
+
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
@@ -2247,44 +2261,27 @@ function viewHomeWR() {
         <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
       <div class="tp-qlinks">
-        <a class="tp-qpill" href="#/writing/fallacy">漏洞狙击</a>
-        <a class="tp-qpill" href="#/writing/traps">审题防偏</a>
-        <a class="tp-qpill" href="#/writing/kit">武器库·打印</a>
+        <a class="tp-qpill" href="#/writing/guide">考场套路</a>
+        <a class="tp-qpill has" href="#/writing/kit">武器库·打印</a>
       </div>
     </div>
+    <div class="wr-cue-strip">${cue}</div>
   </section>
   <div class="tp-mod">
     <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>${part === 'lz' ? '论证有效性分析 · 历年真题' : '论说文 · 历年真题'}</b></span>
-      <span class="tp-mod-r"><span class="mono">${doneN} 已练</span><a class="tp-pin" href="#/writing">全部 →</a></span>
+      <span class="tp-mod-l"><b>${part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题'}</b></span>
+      <span class="tp-mod-r"><span class="mono">已练 ${doneN}</span><a class="tp-pin" href="#/writing">全部 →</a></span>
     </div>
-    <div class="tp-pgrid">
-      ${years.map(y => {
-        const id = idOf(y);
-        const done = !!readMap[id];
-        const isLast = lastId === id;
-        const hit = wr.hits && typeof wr.hits[id] === 'number' ? wr.hits[id] : null;
-        return `<a class="tp-cell tp-pcell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${id}">
-          ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
-          <span class="tp-cname">${y}</span>
-          ${hit != null ? `<span class="tp-pmeta">${hit}%</span>` : ''}
-          ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
-        </a>`;
-      }).join('')}
-    </div>
+    <div class="tp-pgrid">${renderWall(gzYears, 'g', '')}</div>
   </div>
   <div class="tp-mod">
-    <div class="tp-mod-h"><span class="tp-mod-l"><b>纸笔实战武器</b></span><span class="tp-mod-r"><span class="mono">6 项</span></span></div>
-    <div class="tp-grid">
-      <a class="tp-cell" href="#/writing/kit"><span class="tp-cname">便携武器库 &amp; A4打印</span><span class="tp-cright"><span class="tp-pmeta">打印</span></span></a>
-      <a class="tp-cell" href="#/writing/fallacy"><span class="tp-cname">高频谬误狙击</span><span class="tp-cright"><span class="tp-pmeta">1分钟刷</span></span></a>
-      <a class="tp-cell" href="#/writing/traps"><span class="tp-cname">审题防偏快测</span><span class="tp-cright"><span class="tp-pmeta">20题</span></span></a>
-      <a class="tp-cell" href="#/writing/cases"><span class="tp-cname">商业案例库</span><span class="tp-cright"><span class="tp-pmeta">40例</span></span></a>
-      <a class="tp-cell" href="#/writing/method/lz"><span class="tp-cname">论效 4 步速成</span><span class="tp-cright"><span class="tp-pmeta">方法</span></span></a>
-      <a class="tp-cell" href="#/writing/method/ls"><span class="tp-cname">论说 3 步速成</span><span class="tp-cright"><span class="tp-pmeta">方法</span></span></a>
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>经济类联考真题</b></span>
+      <span class="tp-mod-r"><span class="mono">6 篇</span></span>
     </div>
+    <div class="tp-pgrid is-wide">${renderWall(jzYears, 'j', '经综')}</div>
   </div>
-  <p class="ai-note">纸笔实战伴侣 · 审题列提纲后一键核对作战卡</p>`);
+  <p class="ai-note">纸笔实战伴侣 · 纸上列提纲后一键核对原文定位与成文蓝图</p>`);
   app.querySelectorAll('[data-wrp]').forEach(b => b.onclick = () => {
     wr.homePart = b.dataset.wrp;
     store('gzb.wr.v1', wr);
