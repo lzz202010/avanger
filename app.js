@@ -177,7 +177,14 @@ function loadData(subj) {
       if (seenMap.size < d.qs.length) d.qs = Array.from(seenMap.values());
       reindexBank(d, subj);
       ok(d);
-      setTimeout(function () { loadPatchBundle(subj, d); }, 0);
+      const isHome = !location.hash || location.hash === '#' || location.hash === '#/';
+      const runPatch = () => loadPatchBundle(subj, d);
+      if (isHome) {
+        if (window.requestIdleCallback) window.requestIdleCallback(runPatch, { timeout: 600 });
+        else setTimeout(runPatch, 250);
+      } else {
+        setTimeout(runPatch, 0);
+      }
     };
     const pre = (window.__QS && window.__QS.subj === subj && window.__QS.data) ? window.__QS.data : null;
     (pre ? pre.catch(function () { return scriptInject(window.UFILES[subj]); }) : scriptInject(window.UFILES[subj])).then(function () {
@@ -1520,9 +1527,31 @@ function flushPendingTypeset() {
   _pendingTypeset.clear();
   return true;
 }
+let _katexP = null;
+function ensureKaTeX(urgent) {
+  if (window.renderMathInElement) return Promise.resolve();
+  if (_katexP) return _katexP;
+  const loadOne = (src, prio) => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    try { if (prio) s.fetchPriority = prio; } catch (e) {}
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  const p = urgent ? 'high' : 'low';
+  _katexP = loadOne('vendor/katex/katex.min.js', p)
+    .then(() => loadOne('vendor/katex/auto-render.min.js', p))
+    .then(() => { flushPendingTypeset(); })
+    .catch(() => { _katexP = null; });
+  return _katexP;
+}
 if (typeof window !== 'undefined') {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { flushPendingTypeset(); });
-  window.addEventListener('load', () => { flushPendingTypeset(); });
+  const warmKaTeX = () => {
+    const idle = window.requestIdleCallback || (fn => setTimeout(fn, 600));
+    idle(() => { ensureKaTeX(false); });
+  };
+  if (document.readyState === 'complete') warmKaTeX();
+  else window.addEventListener('load', warmKaTeX, { once: true });
 }
 let _tsGen = 0;
 function typesetChunked(container, sel, compact) {
@@ -1579,14 +1608,7 @@ function typeset(node, compact) {
     window.renderMathInElement(node, opt);
   } else {
     _pendingTypeset.set(node, !!compact);
-    if (!_typesetScheduled) {
-      _typesetScheduled = true;
-      const poll = () => {
-        if (flushPendingTypeset()) { _typesetScheduled = false; return; }
-        setTimeout(poll, 40);
-      };
-      setTimeout(poll, 40);
-    }
+    ensureKaTeX(true);
   }
   return node;
 }
@@ -1714,24 +1736,35 @@ function ensureStyleSheet(part) {
     }
   }
 }
-function loadWriting(cb) {
+let _wrLoadP = null;
+function prefetchWriting() {
   ensureStyleSheet('writing.css');
-  if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120630';
-  const one = (f, done, opt) => {
+  if (window.renderWriting) return Promise.resolve();
+  if (_wrLoadP) return _wrLoadP;
+  const v = '?v=26120631';
+  const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
-    t.src = f + v;
-    t.onload = done;
-    t.onerror = opt ? done : () => toast('写作内容加载失败');
+    t.src = f + v; t.async = true;
+    t.onload = res;
+    t.onerror = opt ? res : () => rej(new Error('写作内容加载失败'));
     document.head.append(t);
-  };
-  one('writing-data.js', () => one('writing-method-data.js', () => one('patches/writing-bundle.js', () => one('patches/writing-structured.js', () => one('writing.js', cb), true), true)));
+  });
+  _wrLoadP = Promise.all([
+    loadJs('writing-data.js', false),
+    loadJs('writing-method-data.js', false),
+    loadJs('patches/writing-bundle.js', true),
+    loadJs('patches/writing-structured.js', true)
+  ]).then(() => loadJs('writing.js', false)).catch(e => { _wrLoadP = null; throw e; });
+  return _wrLoadP;
+}
+function loadWriting(cb) {
+  prefetchWriting().then(() => { if (cb) cb(); }).catch(() => toast('写作内容加载失败'));
 }
 function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120630';
+  t.src = 'e2-native.js?v=26120631';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1739,7 +1772,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120630';
+  t.src = 'data-math-formulas.js?v=26120631';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1747,7 +1780,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120630';
+  t.src = 'logic-notes-index.js?v=26120631';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2296,6 +2329,8 @@ function viewHomeWR() {
     store('gzb.wr.v1', wr);
     viewHomeWR();
   });
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 180));
+  idle(() => { prefetchWriting().catch(() => {}); });
 }
 function readE2Summary() {
   const now = Date.now();
@@ -2525,6 +2560,30 @@ function viewHome() {
     save();
     viewHome();
   });
+
+  // 0ms 瞬时首帧直出：利用 2KB window.UMETA 立即渲染完整年份墙与考点墙，不等 1MB 题库下载
+  if (!(DATA[subj] && DATA[subj].byId) && META && META[subj]) {
+    const qLinksEl0 = $('#tpQLinks'), realEl0 = $('#tpRealPapers'), modsEl0 = $('#tpMods');
+    if (qLinksEl0) {
+      qLinksEl0.innerHTML = `<button type="button" class="tp-qpill" id="homeFav">★ 收藏</button><button type="button" class="tp-qpill" id="homeWr">错题</button>${subj === 'math' ? '<button type="button" class="tp-qpill" id="homeFm">公式</button>' : ''}`;
+    }
+    const metaPapers = (META[subj].papers || []).filter(p => p.y > 0);
+    if (realEl0 && metaPapers.length) {
+      realEl0.innerHTML = `<div class="tp-mod"><div class="tp-mod-h"><span class="tp-mod-l"><b>历年真题</b></span><span class="tp-mod-r"><span class="mono">${metaPapers.length} 套</span></span></div><div class="tp-pgrid">${metaPapers.map(p => {
+        const rec = S.papers[p.id];
+        return `<a class="tp-cell tp-pcell${rec ? ' is-full' : ''}" href="#/paper/${subj}/${p.id}"><span class="tp-cname">${p.y}</span>${rec ? `<span class="tp-pmeta">${rec.best}分</span><span class="tp-pbar"><i style="width:100%"></i></span>` : ''}</a>`;
+      }).join('')}</div></div>`;
+    }
+    if (modsEl0) {
+      const ts0 = topicsOf(subj);
+      const tMap0 = Object.fromEntries(ts0.map(t => [t.id, t]));
+      const modDefs0 = orderedModulesOf(subj, ts0);
+      modsEl0.innerHTML = modDefs0.map(m => {
+        const items = m.ids.map(id => tMap0[id]).filter(Boolean);
+        return `<div class="tp-mod" data-mod="${esc(m.name)}"><div class="tp-mod-h"><span class="tp-mod-l"><b>${esc(m.name)}</b></span><span class="tp-mod-r"><span class="mono">${items.reduce((a, x) => a + (x.n || 0), 0)} 题</span></span></div><div class="tp-grid">${items.map(t => `<a class="tp-cell" href="#/t/${subj}/${t.id}"><span class="tp-cname">${esc(t.name)}</span><span class="tp-cright"><span class="tp-pmeta">${t.n || ''}</span></span></a>`).join('')}</div></div>`;
+      }).join('');
+    }
+  }
 
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
     .then(([d]) => {
