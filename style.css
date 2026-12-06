@@ -3541,25 +3541,294 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
 }
 
 
-/* 9. 列表预览原生 KaTeX 适配（v26120623 · 2行呼吸不裁切公式） */
+/* 9. 列表预览原生 KaTeX 适配（v26120626 · 不裁切分式根号 + 搜题卡片 + 考点晶片统一） */
 .pk-sheet .pk-sum-prev,
 .bk-iprev,
 .hs-iprev {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: 5.5em;
   overflow: hidden;
   white-space: normal;
-  line-height: 1.68;
-  padding: 1px 0;
+  word-break: break-word;
+  line-height: 1.78;
+  padding: 2px 0;
 }
 .pk-sheet .pk-sum-prev .katex,
 .bk-iprev .katex,
 .hs-iprev .katex {
   font-size: 0.94em;
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  scrollbar-width: none;
+}
+.pk-sheet .pk-sum-prev .katex::-webkit-scrollbar,
+.bk-iprev .katex::-webkit-scrollbar { display: none; }
+
+/* 10. 首页考点卡片统一「真题晶片墙」排布 */
+.tp-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 599px) {
+  .tp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+}
+.tp-cell {
+  position: relative;
+  overflow: hidden;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: 9px;
+  touch-action: manipulation;
+  transition: transform .12s var(--ease), border-color .14s var(--ease), background-color .14s var(--ease);
+}
+.tp-cell:active, .tp-pcell:active, .tp-pred-cell:active { transform: scale(.978); }
+.tp-cell .tp-cname {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.tp-cright {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tp-wr-chip {
+  font-style: normal;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+.tp-last-chip {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--soft);
+  background: var(--bg2);
+}
+.tp-cell.is-full {
+  border-color: color-mix(in srgb, var(--ok) 36%, var(--line));
+  background: color-mix(in srgb, var(--ok) 5%, var(--card));
+}
+.tp-cell.is-full .tp-pbar i { background: var(--ok); }
+.tp-cell.is-active {
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--acc) 55%, var(--line));
+  background: color-mix(in srgb, var(--acc) 7%, var(--card));
+}
+@media (max-width: 700px) {
+  .tp-cell { padding: 0 10px; min-height: 40px; gap: 5px; }
+  .tp-cell .tp-cname { font-size: 13px; }
+}
+
+/* 11. 搜题页底层重构样式 (.bk-chips / .bk-hots / .bk-card / .bk-hl) */
+.bk-sbox { position: relative; margin-bottom: 8px; }
+.bk-sico {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; color: var(--mute); pointer-events: none;
+}
+.bk-sbox .bk-sin {
+  width: 100%; height: 42px; padding: 0 38px 0 36px; margin-bottom: 0;
+  border-radius: 11px; font-size: 15px;
+}
+@media (max-width: 700px) { .bk-sbox .bk-sin { font-size: 16px; } }
+.bk-chips {
+  display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding: 2px 0 8px; margin-bottom: 4px;
+}
+.bk-chips::-webkit-scrollbar { display: none; }
+.bk-chip {
+  flex: none; height: 30px; padding: 0 11px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--card); color: var(--soft);
+  font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  touch-action: manipulation; transition: background-color .12s, color .12s, border-color .12s;
+}
+.bk-chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+.bk-csep { flex: none; width: 1px; height: 16px; background: var(--line); margin: 0 1px; }
+.bk-csel {
+  flex: none; height: 30px; padding: 0 22px 0 9px; border-radius: 99px;
+  border: 1px solid var(--line); background-color: var(--card); color: var(--soft);
+  font: inherit; font-size: 12.5px; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%238b95a5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; background-size: 10px 10px;
+}
+.bk-hots {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.bk-hot-l { font-size: 11.5px; color: var(--mute); font-weight: 600; }
+.bk-hot-chip {
+  padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--bg2); color: var(--soft); font-size: 12px;
+  touch-action: manipulation;
+}
+.bk-hot-chip:hover { border-color: var(--acc); color: var(--acc); }
+.bk-cards { display: flex; flex-direction: column; gap: 7px; }
+.bk-card {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 11px 13px; border-radius: 11px;
+  border: 1px solid var(--line); background: var(--card);
+  text-decoration: none; color: var(--ink);
+  content-visibility: auto; contain-intrinsic-size: auto 76px;
+  touch-action: manipulation;
+  transition: transform .12s var(--ease), border-color .14s var(--ease);
+}
+.bk-card:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
+.bk-card:active { transform: scale(.985); }
+.bk-card .bk-iprev { padding-left: 0; font-size: 13.5px; color: var(--ink); }
+.bk-sub-t {
+  flex: 0 1 auto; max-width: 120px; font-size: 11.5px; color: var(--mute);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bk-kind-tag {
+  flex: none; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600;
+  color: var(--soft); background: var(--bg2);
+}
+.bk-hl {
+  background: color-mix(in srgb, var(--acc) 18%, transparent);
+  color: var(--acc); border-radius: 3px; padding: 0 2px; font-weight: 600;
+}
+.bk-empty {
+  padding: 36px 16px; text-align: center; font-size: 13.5px; color: var(--mute);
+  border-radius: 12px; border: 1px dashed var(--line); background: var(--card);
+}
+
+/* 12. iOS Safari 与「添加到主屏幕 (PWA Standalone)」安全区与丝滑度精修 */
+.pk-sheet .pk-item, .wr-pack-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+@media (display-mode: standalone) {
+  .top {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+  .nav {
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+  .wr-bar, .e2p-bar {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+}
+html.is-standalone main {
+  padding-top: calc(58px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+html.is-standalone body.reading main,
+html.is-standalone body.playing main {
+  padding-top: 0;
+}
+@media (max-width: 700px) {
+  input, textarea, select { font-size: 16px; }
+  .bk-csel { font-size: 13px; }
+  .e2p-bar {
+    position: sticky; top: 0; z-index: 20;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    background: var(--bg);
+  }
 }
 
 @media (max-width: 520px) {
   .tp-pcell { padding: 0 5px; gap: 3px; }
   .tp-pcell .tp-cname { overflow: visible; text-overflow: clip; font-size: 13px; }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   顶层 iPhone Safari 友好 A4 打印容器 (#avPrintRoot · 脱离滚动/固定祖先)
+   ═══════════════════════════════════════════════════════════════════════ */
+.av-print-root { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 12mm 13mm; }
+  html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.av-printing > *:not(#avPrintRoot) { display: none !important; }
+  body.av-printing > #avPrintRoot {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", Georgia, "Times New Roman", serif !important;
+    font-size: 10.5pt !important;
+    line-height: 1.55 !important;
+  }
+  .avp-hdr {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 6pt;
+    margin-bottom: 10pt;
+    border-bottom: 1.2pt solid #111;
+  }
+  .avp-hdr h1 { margin: 0; font-size: 14pt; font-weight: 700; color: #111; }
+  .avp-hdr span { font-size: 9pt; color: #444; }
+  .avp-unit { margin-bottom: 14pt; }
+  .avp-unit.is-break { break-before: page; page-break-before: always; }
+  .avp-uh {
+    font-size: 11.5pt;
+    font-weight: 700;
+    margin: 0 0 4pt;
+    padding-bottom: 3pt;
+    border-bottom: 0.6pt solid #999;
+    color: #111;
+    break-after: avoid;
+  }
+  .avp-dir { font-size: 9.5pt; color: #333; font-style: italic; margin: 0 0 8pt; }
+  .avp-en {
+    font-family: Georgia, "Times New Roman", Times, serif;
+    font-size: 10.5pt;
+    line-height: 1.62;
+    color: #111;
+  }
+  .avp-en p { margin: 0 0 6pt; text-align: justify; }
+  .avp-pno { font-weight: 700; color: #444; margin-right: 4pt; font-size: 9pt; }
+  .avp-en u.gap { text-decoration: none; border-bottom: 0.8pt solid #111; padding: 0 8pt; font-weight: 700; }
+  .avp-qs { margin-top: 8pt; }
+  .avp-q { margin-bottom: 7pt; break-inside: avoid; page-break-inside: avoid; }
+  .avp-qstem { font-weight: 600; margin-bottom: 3pt; }
+  .avp-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2pt 12pt; padding-left: 12pt; }
+  .avp-opts.is-col1 { grid-template-columns: 1fr; }
+  .avp-opts.is-cloze { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2pt 8pt; }
+  .avp-pool { margin: 6pt 0 8pt; padding: 6pt 8pt; border: 0.6pt solid #888; break-inside: avoid; }
+  .avp-pool-row { margin: 2pt 0; font-size: 10pt; }
+  .avp-fig { display: block; max-width: 82%; max-height: 95mm; margin: 8pt auto; object-fit: contain; }
+  .avp-lines { margin-top: 10pt; }
+  .avp-lines i { display: block; height: 22pt; border-bottom: 0.5pt solid #aaa; }
+  .avp-ans-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4pt 14pt; font-size: 9.5pt; }
+  .avp-ans-row { padding: 3pt 0; border-bottom: 0.4pt dotted #ccc; break-inside: avoid; }
+  .avp-ans-row b { font-weight: 700; margin-right: 4pt; }
+  .avp-ans-loc { color: #444; margin-right: 4pt; }
+  .avp-ans-w { display: block; font-size: 8.8pt; color: #444; margin-top: 1pt; }
+  .avp-vtable { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  .avp-vtable th, .avp-vtable td { padding: 5pt 8pt; border-bottom: 0.5pt solid #ccc; vertical-align: top; text-align: left; }
+  .avp-vtable th { border-bottom: 1pt solid #111; font-size: 9.5pt; }
+  .avp-vtable td.avp-vfold { border-left: 0.8pt dashed #666; }
+  .avp-vtable tr { break-inside: avoid; }
+  .avp-card { margin-bottom: 8pt; padding: 6pt 8pt; border: 0.6pt solid #999; break-inside: avoid; }
+  .avp-card h3 { margin: 0 0 3pt; font-size: 10.5pt; }
+  .avp-card p { margin: 2pt 0; font-size: 9.5pt; }
 }

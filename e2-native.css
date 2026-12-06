@@ -536,3 +536,88 @@
 .e2f-nav .e2p-sbtn.pri { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .e2f-nav .e2p-sbtn:disabled { opacity: .4; cursor: default; }
 .e2f-go { margin: 0; padding: 8px 16px; border-radius: 9px; font-size: 13px; }
+
+/* ───── v26120626 英语二底层重构 + iPhone A4 打印工坊 + 极速对答案 ───── */
+.e2n-tbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.e2n-chipgrid { margin-bottom: 12px; }
+.e2y-acts { margin-bottom: 12px; }
+.e2n-sub-go.on { border-color: var(--acc); color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, var(--card)); }
+
+.e2n-urow-wrap { display: flex; align-items: stretch; gap: 6px; }
+.e2n-urow-wrap .e2n-urow { flex: 1; min-width: 0; }
+.e2n-uprint {
+  flex: none; padding: 0 11px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--soft); font-size: 12px; font-weight: 600;
+  cursor: pointer; touch-action: manipulation; white-space: nowrap;
+}
+.e2n-uprint:hover { border-color: var(--acc); color: var(--acc); }
+.e2n-uprint:active { transform: scale(.96); }
+
+/* 极速对答案面板 */
+.e2qa-panel {
+  margin-bottom: 14px; padding: 12px 13px; border-radius: 13px;
+  border: 1px solid var(--line); background: var(--card);
+}
+.e2qa-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.e2qa-bar b { font-size: 13px; color: var(--ink); }
+.e2qa-btn {
+  padding: 5px 11px; border-radius: 99px; border: 1px solid var(--acc);
+  background: color-mix(in srgb, var(--acc) 10%, var(--card)); color: var(--acc);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.e2qa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 600px) { .e2qa-grid { grid-template-columns: 1fr; } }
+.e2qa-row {
+  display: flex; align-items: center; gap: 5px; padding: 5px 7px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+}
+.e2qa-row.is-ok { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.e2qa-row.is-bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--bg)); }
+.e2qa-no { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--mute); width: 20px; text-align: right; flex: none; }
+.e2qa-opts { display: flex; gap: 3px; flex: 1; flex-wrap: wrap; }
+.e2qa-o {
+  min-width: 24px; height: 24px; padding: 0 5px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--card); color: var(--soft);
+  font-family: var(--mono); font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.e2qa-o.pick { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.e2qa-o.ans { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+.e2qa-o.pick.ans { background: var(--ok); border-color: var(--ok); color: #fff; }
+.e2qa-mask {
+  flex: none; min-width: 34px; height: 24px; padding: 0 7px; border-radius: 6px;
+  border: 1px dashed var(--line); background: var(--card); color: var(--mute);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.e2qa-mask.on { border-style: solid; border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); color: var(--ok); font-family: var(--mono); }
+.e2qa-jump { flex: none; font-size: 11px; font-weight: 600; color: var(--acc); white-space: nowrap; }
+
+/* iPhone A4 打印工坊 */
+.e2pr-head { margin-bottom: 10px; }
+.e2pr-head h1 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.e2pr-head p { margin: 0; font-size: 12.5px; color: var(--mute); line-height: 1.55; }
+.e2pr-units { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+@media (max-width: 560px) { .e2pr-units { grid-template-columns: 1fr; } }
+.e2pr-u {
+  display: flex; align-items: center; gap: 7px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+  cursor: pointer; font-size: 13px; color: var(--ink);
+}
+.e2pr-u.on { border-color: color-mix(in srgb, var(--acc) 45%, var(--line)); background: color-mix(in srgb, var(--acc) 5%, var(--card)); }
+.e2pr-u input { accent-color: var(--acc); width: 15px; height: 15px; margin: 0; flex: none; }
+.e2pr-u b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.e2pr-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 14px; }
+@media (max-width: 560px) { .e2pr-modes { grid-template-columns: 1fr; } }
+.e2pr-m {
+  display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; touch-action: manipulation;
+}
+.e2pr-m.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 8%, var(--card)); }
+.e2pr-m b { font-size: 13.5px; color: var(--ink); }
+.e2pr-m span { font-size: 11.5px; color: var(--mute); line-height: 1.45; }
+.e2pr-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.e2pr-go { flex: 1; min-width: 220px; margin: 0; padding: 12px 16px; border-radius: 11px; font-size: 14px; }
+.e2pr-pdf { flex: none; margin: 0; padding: 11px 14px; border-radius: 11px; font-size: 13px; text-align: center; }
+.e2v-bacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.e2v-item { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.e2h-links { width: 100%; }

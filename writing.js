@@ -98,7 +98,8 @@
     if (parts[1] === 'read' && BY[parts[2]]) return renderRead(BY[parts[2]]);
     if (parts[1] === 'method') return renderMethod(parts[2] === 'ls' ? 'ls' : 'lz');
     if (parts[1] === 'doc' && DOCS[parts[2]]) return renderDoc(parts[2]);
-    if (parts[1] === 'fallacy' && parts[2]) return renderFallacyDrill(decodeURIComponent(parts[2]));
+    if (parts[1] === 'fallacy') return parts[2] ? renderFallacyDrill(decodeURIComponent(parts[2])) : renderFallacyIndex();
+    if (parts[1] === 'kit') return renderKit(parts[2] || 'cases');
     if (parts[1] === 'cases') return renderCases();
     if (parts[1] === 'compare') return renderFallacyCompare();
     if (parts[1] === 'traps') return renderShentiTraps();
@@ -179,141 +180,126 @@
     draw(cur);
   }
 
-  /* ───────────── 写作驾驶舱 (#/writing) ───────────── */
+  /* ───────────── 写作纸笔驾驶舱 (#/writing) ───────────── */
   function renderHub() {
-    const st = wrStats();
-    const tab = ['list', 'fallacy', 'docs'].includes(wr.tab) ? wr.tab : 'list';
-    const flt = ['all', 'lz', 'ls', 'todo'].includes(wr.filter) ? wr.filter : 'all';
-    const lastIt = wr.last && BY[wr.last] ? BY[wr.last] : null;
+    const part = wr.filter === 'ls' ? 'ls' : 'lz';
+    const realGz = ITEMS.filter(x => x.part === part && x.kind === '管综');
+    const realJz = ITEMS.filter(x => x.part === part && x.kind === '经综');
+    const mocks = ITEMS.filter(x => x.part === part && x.kind === '模拟');
+    const doneInPart = ITEMS.filter(x => x.part === part && wr.read[x.id]).length;
+    const totalInPart = ITEMS.filter(x => x.part === part).length;
 
-    let bodyHtml = '';
-    if (tab === 'list') {
-      const list = ITEMS.filter(it => {
-        if (flt === 'lz') return it.part === 'lz';
-        if (flt === 'ls') return it.part === 'ls';
-        if (flt === 'todo') return !wr.read[it.id];
-        return true;
-      });
-      const lzN = ITEMS.filter(x => x.part === 'lz').length;
-      const lsN = ITEMS.filter(x => x.part === 'ls').length;
-      const todoN = ITEMS.filter(x => !wr.read[x.id]).length;
-      bodyHtml = `<div class="wr-flt">
-        <button type="button" class="${flt === 'all' ? 'on' : ''}" data-wf="all">全部 (${ITEMS.length})</button>
-        <button type="button" class="${flt === 'lz' ? 'on' : ''}" data-wf="lz">论证 (${lzN})</button>
-        <button type="button" class="${flt === 'ls' ? 'on' : ''}" data-wf="ls">论说文 (${lsN})</button>
-        <button type="button" class="${flt === 'todo' ? 'on' : ''}" data-wf="todo">未练 (${todoN})</button>
-      </div>
-      <div class="wr-list">
-        ${list.length ? list.map(it => {
+    const chipWall = (title, list, isWide) => {
+      if (!list.length) return '';
+      return `<div class="wr-sec"><span>${esc(title)}</span><small class="mono">${list.length} 篇</small></div>
+      <div class="wr-ygrid${isWide ? ' is-wide' : ''}">
+        ${list.map(it => {
           const done = !!wr.read[it.id];
+          const isLast = wr.last === it.id;
           const hit = typeof wr.hits[it.id] === 'number' ? wr.hits[it.id] : null;
-          const badge = hit != null ? `命中 ${hit}%` : done ? '已练' : '未练';
-          const bCls = hit != null ? (hit >= 75 ? 'ok' : 'warn') : done ? 'ok' : '';
-          const meta = it.part === 'lz'
-            ? `${(it.points || []).length} 个核心漏洞 · 26 分钟`
-            : `${it.rel ? it.rel + ' · ' : ''}审题四步 · 35 分钟`;
-          return `<a class="wr-item${done ? ' is-done' : ''}" href="#/writing/read/${it.id}">
-            <span class="wr-kind ${it.part}">${PART_S[it.part]}</span>
-            <div class="wr-imain">
-              <div class="wr-itop"><b>${esc(titleOf(it))}</b><span class="wr-yr">${esc(label(it))}</span></div>
-              <div class="wr-isub">${esc(meta)}</div>
-            </div>
-            <span class="wr-st ${bCls}">${badge}</span>
-          </a>`;
-        }).join('') : '<div class="wr-empty">当前筛选下没有题目，全部已练完。</div>'}
-      </div>`;
-    } else if (tab === 'fallacy') {
-      const maxC = Math.max(1, ...Object.values(FALLACY_MAP));
-      bodyHtml = `<div class="wr-fintro">基于 2011–2026 管综/经综真题统计，点任意谬误直接抽取考过该类型的真题片段专项连刷。</div>
-      <div class="wr-flist">
-        ${FALLACIES.map((name, i) => {
-          const cnt = FALLACY_MAP[name] || 0;
-          const pct = Math.round(cnt / maxC * 100);
-          return `<a class="wr-frow" href="#/writing/fallacy/${encodeURIComponent(name)}">
-            <span class="wr-fno">${String(i + 1).padStart(2, '0')}</span>
-            <div class="wr-fmain">
-              <div class="wr-ftop"><b>${esc(name)}</b><span class="mono">真题考过 ${cnt} 次</span></div>
-              <div class="wr-fbar"><i style="width:${pct}%"></i></div>
-            </div>
-            <span class="wr-fgo">专项刷 →</span>
+          const shortLbl = it.kind === '模拟' ? '模拟' + '一二三'[it.n - 1]
+            : it.kind === '经综' ? '经综 ' + it.y
+            : String(it.y);
+          return `<a class="wr-ycell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${it.id}" title="${esc(titleOf(it))}">
+            ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+            <span class="wr-ynum">${esc(shortLbl)}</span>
+            ${hit != null ? `<span class="wr-ymeta">${hit}%</span>` : ''}
+            ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
           </a>`;
         }).join('')}
       </div>`;
-    } else {
-      const docCards = [
-        ['cheat', '考前一页纸', '考前 5 分钟速扫：谬误句式 + 审题公式'],
-        ['pattern', '近六年规律与预测', '12 套真题漏洞分布与论说文高频立意落点'],
-        ['guide-lz', '论证有效性分析 · 原指南', '26 分钟时间分配 · 找错三步 · 精批示范'],
-        ['guide-ls', '论说文 · 原指南', '审题四步法 · 说理段落骨架 · 考场模板']
-      ];
-      bodyHtml = `<div class="wr-mgrid">
-        <a class="wr-mhero" href="#/writing/method/lz">
-          <span class="wr-kind lz">核心体系</span>
-          <b>论证有效性分析 · 4 步速成</b>
-          <span>找错三步 · 五大漏洞 · 1+6 模板 · 十大解题思路</span>
-        </a>
-        <a class="wr-mhero" href="#/writing/method/ls">
-          <span class="wr-kind ls">核心体系</span>
-          <b>论说文 · 3 步速成</b>
-          <span>万能审题三步 · 四大命题类型 · 联想法 · 20 篇立意</span>
-        </a>
-      </div>
-      <div class="wr-sec"><span>专项实战资料包</span></div>
-      <div class="wr-dgrid">
-        <a class="wr-dcard" href="#/writing/cases"><b>商业案例 &amp; 一材多用库</b><span>10 大高频母题 × 40 个鲜活案例与考场论证段</span></a>
-        <a class="wr-dcard" href="#/writing/compare"><b>论证漏洞低分 vs 高分对比</b><span>15 类高频漏洞触发词、拆错骨架与真题升格示范</span></a>
-        <a class="wr-dcard" href="#/writing/traps"><b>论说文审题快测与偏题雷区</b><span>20 道易偏题材料 1 分钟快刷 + 误读诊断</span></a>
-        <a class="wr-dcard" href="#/writing/templates"><b>功能段落句式库</b><span>5 大功能模块 32 句克制型模板（含让步反驳段）</span></a>
-      </div>
-      <div class="wr-sec"><span>原有资料与考前速查</span></div>
-      <div class="wr-dgrid">
-        ${docCards.map(([id, t, sub]) => `<a class="wr-dcard" href="#/writing/doc/${id}">
-          <b>${esc(t)}</b><span>${esc(sub)}</span>
-        </a>`).join('')}
-      </div>`;
-    }
+    };
 
     $app.innerHTML = `<div class="wr-shell">
       <div class="wr-top">
         <a href="#/" class="wr-home-back">‹ 首页</a>
-        <h1>管综写作实战</h1>
-        <button type="button" class="wr-method-pill" id="wrHubMethod">速查抽屉</button>
+        <h1>写作纸笔实战</h1>
+        <button type="button" class="wr-method-pill" id="wrHubMethod">速查</button>
       </div>
 
-      <section class="wr-stats">
-        <div><b>${st.doneAll}<em>/${st.total}</em></b><span>已精练篇数</span></div>
-        <div><b>${st.avgHit != null ? st.avgHit + '%' : '—'}</b><span>论证漏洞命中率</span></div>
-        <div><b>${st.lsDone}<em>/${st.lsTotal}</em></b><span>论说文审题</span></div>
-      </section>
-
-      ${lastIt ? `<a class="wr-resume" href="#/writing/read/${lastIt.id}">
-        <div class="wr-rmain">
-          <small>继续上次实战 · ${esc(label(lastIt))} · ${PART_S[lastIt.part]}</small>
-          <b>${esc(titleOf(lastIt))}</b>
+      <div class="tp-toolbar wr-tbar">
+        <div class="seg sm2 tp-sw">
+          <button type="button" class="${part === 'lz' ? 'on' : ''}" data-wf="lz">论证有效</button>
+          <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wf="ls">论说文</button>
         </div>
-        <span class="wr-rbtn">继续</span>
-      </a>` : ''}
-
-      <div class="seg wr-seg">
-        <button type="button" class="${tab === 'list' ? 'on' : ''}" data-wt="list">真题实战</button>
-        <button type="button" class="${tab === 'fallacy' ? 'on' : ''}" data-wt="fallacy">漏洞狙击</button>
-        <button type="button" class="${tab === 'docs' ? 'on' : ''}" data-wt="docs">速成方法</button>
+        <div class="tp-qlinks">
+          <a class="tp-qpill" href="#/writing/fallacy">漏洞狙击</a>
+          <a class="tp-qpill" href="#/writing/traps">审题防偏</a>
+          <a class="tp-qpill" href="#/writing/kit">武器库·打印</a>
+        </div>
       </div>
 
-      ${bodyHtml}
-      <p class="ai-note">AI 辅助整理，请结合真题核对</p>
+      <div class="wr-hub-meta">
+        <span>纸上列提纲 / 找漏洞，点年份核对作战卡（已精练 ${doneInPart}/${totalInPart}）</span>
+      </div>
+
+      ${chipWall(part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题', realGz, false)}
+      ${chipWall('经济类联考真题', realJz, true)}
+      ${chipWall('高质量模拟题', mocks, true)}
+
+      <div class="wr-sec"><span>高频实战工具</span></div>
+      <div class="wr-act-grid">
+        <a class="wr-act-card" href="#/writing/fallacy">
+          <b>1 分钟漏洞狙击</b>
+          <span>按历年高频谬误直抽真题片段快刷</span>
+        </a>
+        <a class="wr-act-card" href="#/writing/traps">
+          <b>审题防偏快测</b>
+          <span>20 道易偏题材料 1 分钟测立意与雷区</span>
+        </a>
+        <a class="wr-act-card is-accent" href="#/writing/kit">
+          <b>便携武器库 &amp; A4 打印</b>
+          <span>40 商业案例 · 15 漏洞升格 · 32 句式 · 考前速记单</span>
+        </a>
+      </div>
+
+      <details class="wr-fold wr-more-docs">
+        <summary><b>速成方法与考前速查资料</b><span>论效4步 · 论说3步 · 考前一页纸</span></summary>
+        <div class="wr-comp-in">
+          <div class="wr-mini-links">
+            <a href="#/writing/method/lz">论效 · 4 步速成</a>
+            <a href="#/writing/method/ls">论说 · 3 步速成</a>
+            <a href="#/writing/doc/cheat">考前一页纸</a>
+            <a href="#/writing/doc/pattern">近六年规律</a>
+            <a href="#/writing/doc/guide-lz">论效原指南</a>
+            <a href="#/writing/doc/guide-ls">论说原指南</a>
+          </div>
+        </div>
+      </details>
+      <p class="ai-note">纸笔实战伴侣 · 资料含 AI 辅助整理，请结合真题核对</p>
     </div>`;
 
     if (typeof syncSegThumbs === 'function') syncSegThumbs($app);
     const mb = $app.querySelector('#wrHubMethod');
-    if (mb) mb.onclick = () => openWrMethodDrawer(flt === 'ls' ? 'ls-shenti' : 'lz-ideas');
-    $app.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => {
-      wr.tab = b.dataset.wt; save(); renderHub();
-    });
+    if (mb) mb.onclick = () => openWrMethodDrawer(part === 'ls' ? 'ls-shenti' : 'lz-ideas');
     $app.querySelectorAll('[data-wf]').forEach(b => b.onclick = () => {
-      wr.filter = b.dataset.wf; save(); renderHub();
+      wr.filter = b.dataset.wf; wr.homePart = b.dataset.wf; save(); renderHub();
     });
     window.scrollTo(0, 0);
+  }
+
+  /* ───────────── 谬误狙击总览 (#/writing/fallacy) ───────────── */
+  function renderFallacyIndex() {
+    const maxC = Math.max(1, ...Object.values(FALLACY_MAP));
+    mountFrame('高频谬误狙击', '#/writing', function (body) {
+      body.innerHTML = `<div class="wr-eye">论证有效性 · 1 分钟专项狙击</div>
+        <h1>高频谬误排行</h1>
+        <p class="wr-lead">基于 2011–2026 管综/经综真题统计，点任意谬误直接抽取真题片段专项找错。</p>
+        <div class="wr-flist">
+          ${FALLACIES.map((name, i) => {
+            const cnt = FALLACY_MAP[name] || 0;
+            const pct = Math.round(cnt / maxC * 100);
+            return `<a class="wr-frow" href="#/writing/fallacy/${encodeURIComponent(name)}">
+              <span class="wr-fno">${String(i + 1).padStart(2, '0')}</span>
+              <div class="wr-fmain">
+                <div class="wr-ftop"><b>${esc(name)}</b><span class="mono">考过 ${cnt} 次</span></div>
+                <div class="wr-fbar"><i style="width:${pct}%"></i></div>
+              </div>
+              <span class="wr-fgo">狙击 →</span>
+            </a>`;
+          }).join('')}
+        </div>`;
+    }, '<a class="wr-foot-lnk" href="#/writing/kit/compare">看低分 vs 高分拆错 →</a>', 0, 'lz-ideas');
   }
 
   /* ───────────── 阅读/实战壳层 ───────────── */
@@ -668,6 +654,78 @@
     </details>`;
   }
 
+  /* ───────────── 智能挂载：单题自动匹配低高分对比 / 偏题雷区 / 商业案例 / 功能句式 ───────────── */
+  function matchFallaciesForLZ(it) {
+    const pool = (WB.fallacies && WB.fallacies.items) || [];
+    if (!pool.length) return [];
+    const bag = ((it.chips || []).join(' ') + ' ' + (it.points || []).map(p => p[0] + ' ' + p[1]).join(' '));
+    const scored = pool.map(f => {
+      let s = 0;
+      const fn = normChip(f.name);
+      if (fn && bag.includes(fn)) s += 20;
+      fn.split(/[与和、/]/).filter(w => w.length >= 2).forEach(w => { if (bag.includes(w)) s += 8; });
+      if (f.category && bag.includes(f.category)) s += 4;
+      (f.triggers || []).forEach(tr => {
+        tr.split(/[、，,]/).filter(w => w.length >= 2).forEach(w => { if (bag.includes(w)) s += 2; });
+      });
+      return { f, s };
+    }).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+    const picked = scored.slice(0, 3).map(x => x.f);
+    return picked.length ? picked : pool.slice(0, 2);
+  }
+
+  function matchTrapsForLS(it) {
+    const pool = (WB.traps && WB.traps.items) || [];
+    if (!pool.length) return [];
+    const yStr = it.y ? String(it.y) : '';
+    const bag = `${it.title || ''} ${it.kw || ''} ${it.rel || ''} ${(it.material || []).join(' ')}`;
+    const scored = pool.map(tr => {
+      let s = 0;
+      if (yStr && String(tr.src || '').includes(yStr)) s += 40;
+      const toks = String(tr.title || '').match(/[\u4e00-\u9fa5]{2,4}/g) || [];
+      toks.forEach(w => { if (bag.includes(w)) s += 5; });
+      return { tr, s };
+    }).filter(x => x.s >= 10).sort((a, b) => b.s - a.s);
+    return scored.slice(0, 2).map(x => x.tr);
+  }
+
+  function matchCasesForLS(it) {
+    const pool = (WB.cases && WB.cases.items) || [];
+    if (!pool.length) return [];
+    const bag = `${it.title || ''} ${it.kw || ''} ${it.rel || ''} ${(it.shenti || []).join(' ')} ${(it.material || []).join(' ')}`;
+    const scored = pool.map(c => {
+      let s = 0;
+      const kws = [c.theme].concat(c.tags || []);
+      kws.forEach(k => {
+        const clean = String(k || '').replace(/[与和、/·]/g, ' ');
+        clean.split(/\s+/).filter(w => w.length >= 2).forEach(w => {
+          if (bag.includes(w)) s += 10;
+          else if (w.length >= 4 && (bag.includes(w.slice(0, 2)) || bag.includes(w.slice(-2)))) s += 4;
+        });
+      });
+      return { c, s };
+    }).sort((a, b) => b.s - a.s);
+    const pos = scored.find(x => x.s > 0 && x.c.polarity === '正') || scored.find(x => x.c.polarity === '正');
+    const neg = scored.find(x => x.s > 0 && x.c.polarity === '反') || scored.find(x => x.c.polarity === '反');
+    const out = [];
+    if (pos) out.push(pos.c);
+    if (neg && (!pos || neg.c.id !== pos.c.id)) out.push(neg.c);
+    for (const x of scored) {
+      if (out.length >= 3) break;
+      if (!out.some(o => o.id === x.c.id)) out.push(x.c);
+    }
+    return out;
+  }
+
+  function matchTemplatesForLS() {
+    const groups = (WB.templates && WB.templates.groups) || [];
+    const out = [];
+    groups.slice(0, 4).forEach(g => {
+      if (g.items && g.items[0]) out.push({ grp: g.name.replace(/（.*）/, ''), item: g.items[0] });
+    });
+    return out;
+  }
+
   function renderRead(it) {
     const tr = track(it), idx = tr.indexOf(it);
     wr.last = it.id; save();
@@ -682,17 +740,31 @@
     mountFrame(label(it) + ' · ' + PART_S[it.part], '#/writing', function (body) {
       const markedSet = new Set(wr.marks[it.id] || []);
       const pickedSet = new Set(wr.picks[it.id] || []);
-      const isOpen = revealedId === it.id;
+      let isOpen = revealedId === it.id;
 
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
         <h1>${esc(titleOf(it))}</h1>
-        <div class="wr-sec"><span>真题材料</span><small>${isLz ? '点击段落可标记疑似漏洞段' : '提取核心措施/品质与隐含目的'}</small></div>
+        <div class="wr-sec"><span>真题材料</span><small>${isLz ? '点击段落标红疑似漏洞段，纸上列完 4 点再核对' : '纸上 3 分钟定好「措施 + 目的 + 三段骨架」再展开作战卡'}</small></div>
         <div class="wr-mat" id="wrMat">
           ${(it.material || []).map((p, i) => `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>¶${i + 1}</em>${esc(p)}</p>`).join('')}
         </div>
-        <div id="wrWork"></div>
+        ${isLz ? `<details class="wr-fold wr-pick-fold">
+          <summary><b>自测点选谬误类型（可选）</b><span class="mono" id="wrPickCnt">已选 ${pickedSet.size} / 4</span></summary>
+          <div class="wr-comp-in">
+            <p class="wr-scan-hint">排查序：1.混淆概念 → 2.论据不成立 → 3.不支持结论 → 4.条件不充分 → 5.结论不成立</p>
+            <div class="wr-pick-grid">
+              ${Array.from(new Set(FALLACIES.concat(it.chips || []))).map(c => `<button type="button" class="wr-pk${pickedSet.has(c) ? ' on' : ''}" data-pk="${esc(c)}">${esc(c)}</button>`).join('')}
+            </div>
+          </div>
+        </details>` : ''}
+        <button type="button" class="wr-mask${isOpen ? ' is-open' : ''}" id="wrMaskBtn">
+          <span class="wr-mask-l">${isOpen
+            ? (isLz ? '考场核对卡已展开' : '考场作战卡已展开')
+            : (isLz ? '考场核对卡已遮罩 · 纸上列完 4 点后点击展开' : '考场作战卡已遮罩 · 纸上定好立意后点击展开')}</span>
+          <span class="wr-mask-r">${isOpen ? '收起 ▴' : '显示 ▾'}</span>
+        </button>
         <div id="wrAns"></div>
-        <p class="ai-note">AI 辅助整理，请结合真题核对</p>`;
+        <p class="ai-note">纸笔实战伴侣 · 资料含 AI 辅助整理，请结合真题核对</p>`;
 
       if (isLz) {
         body.querySelectorAll('.wr-mp').forEach(pEl => pEl.onclick = () => {
@@ -702,12 +774,31 @@
           wr.marks[it.id] = [...markedSet];
           save();
         });
+        body.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => {
+          const c = b.dataset.pk;
+          if (pickedSet.has(c)) pickedSet.delete(c); else pickedSet.add(c);
+          b.classList.toggle('on', pickedSet.has(c));
+          wr.picks[it.id] = [...pickedSet];
+          save();
+          const cnt = body.querySelector('#wrPickCnt');
+          if (cnt) cnt.textContent = `已选 ${pickedSet.size} / 4`;
+          if (isOpen) renderAnswers();
+        });
       }
 
-      const workBox = body.querySelector('#wrWork');
+      const maskBtn = body.querySelector('#wrMaskBtn');
       const ansBox = body.querySelector('#wrAns');
 
+      function renderDoneBarHtml() {
+        const done = !!wr.read[it.id];
+        return `<div class="wr-end">
+          <a class="wr-foot-lnk" href="#/writing/kit">打开武器库 &amp; A4打印</a>
+          <button type="button" class="wr-done-btn${done ? ' on' : ''}" id="wrMarkDone">${done ? '已精练 ✓（点此取消）' : '标为已精练'}</button>
+        </div>`;
+      }
+
       function renderAnswers() {
+        if (!isOpen) { ansBox.innerHTML = ''; return; }
         if (isLz) {
           const ansNorms = (it.chips || []).map(c => ({ raw: c, norm: normChip(c) }));
           const userList = [...pickedSet];
@@ -716,11 +807,12 @@
           const extraChips = userList.filter(u => !ansNorms.some(a => a.norm === normChip(u)));
           const scorePct = ansNorms.length ? Math.round(hitChips.length / ansNorms.length * 100) : 0;
           if (userList.length) { wr.hits[it.id] = scorePct; save(); }
+          const matchedF = matchFallaciesForLZ(it);
 
-          ansBox.innerHTML = `<section class="wr-grade">
+          ansBox.innerHTML = `<section class="wr-battle-card">
             <div class="wr-gh">
-              <b>漏洞定性核对</b>
-              <span class="mono ${scorePct >= 75 ? 'ok' : ''}">${userList.length ? `命中 ${hitChips.length}/${ansNorms.length}（${scorePct}%）` : `本题共 ${ansNorms.length} 类核心漏洞`}</span>
+              <b>核心漏洞核对</b>
+              <span class="mono ${scorePct >= 75 ? 'ok' : ''}">${userList.length ? `命中 ${hitChips.length}/${ansNorms.length}（${scorePct}%）` : `共 ${(it.points || []).length} 个核心漏洞`}</span>
             </div>
             <div class="wr-gchips">
               ${hitChips.map(x => `<span class="wr-gc hit">命中 · ${esc(x.raw)}</span>`).join('')}
@@ -732,40 +824,60 @@
           <ol class="wr-pts">
             ${(it.points || []).map((pt, i) => `<li><div class="wr-pt-h"><span>${String(i + 1).padStart(2, '0')}</span><b>${esc(pt[0] || '逻辑漏洞')}</b></div><p>${esc(pt[1])}</p></li>`).join('')}
           </ol>
+          ${matchedF.length ? `<div class="wr-sec"><span>本题匹配 · 低分 vs 高分升格示范</span><small>直抄拆错骨架</small></div>
+          <div class="wr-pack-list">
+            ${matchedF.map(f => {
+              const cmp = f.compare || {};
+              return `<article class="wr-pack-card wr-auto-card">
+                <div class="wr-pack-top"><span class="wr-kind lz">${esc(f.category || '漏洞')}</span><b>${esc(f.name)}</b></div>
+                ${(f.skeletons || []).length ? `<div class="wr-skels">${f.skeletons.slice(0, 2).map((s, i) => `<p><b>拆错骨架 ${i + 1}：</b>${esc(s)}</p>`).join('')}</div>` : ''}
+                ${cmp.quote ? `<div class="wr-cmp-grid">
+                  <div class="wr-cmp-low"><b>低分敷衍</b><p>${esc(cmp.lowScore || '')}</p></div>
+                  <div class="wr-cmp-hi"><b>高分拆透</b><p>${esc(cmp.highScore || '')}</p></div>
+                </div>` : ''}
+              </article>`;
+            }).join('')}
+          </div>` : ''}
           ${essayBlock(it.essay)}
-          ${renderNoteHtml()}`;
+          ${renderDoneBarHtml()}`;
         } else {
-          ansBox.innerHTML = `<div class="wr-sec"><span>审题四步标准对照</span></div>
-          <div class="wr-ana">${labelledHtml(it.shenti)}</div>
-          <div class="wr-sec"><span>段落写作思路</span></div>
+          const traps = matchTrapsForLS(it);
+          const cases = matchCasesForLS(it);
+          const tpls = matchTemplatesForLS();
+
+          ansBox.innerHTML = `<section class="wr-battle-card">
+            <div class="wr-bch"><b>① 立意红线</b>${it.rel ? `<span class="wr-tag is-main">${esc(it.rel)}</span>` : ''}</div>
+            <div class="wr-ana wr-ana-plain">${labelledHtml(it.shenti)}</div>
+            ${traps.length ? `<div class="wr-trap-inline">
+              <b>偏题雷区提醒</b>
+              ${traps.map(tr => (tr.traps || []).slice(0, 2).map(x => `<p><span>误读：${esc(x.wrong)}</span><small>原因：${esc(x.why)}</small></p>`).join('')).join('')}
+            </div>` : ''}
+          </section>
+          <div class="wr-sec"><span>② 三段骨架提纲</span><small>对照纸面提纲核对层次</small></div>
           <div class="wr-ana">${labelledHtml(it.silu)}</div>
+          ${cases.length ? `<div class="wr-sec"><span>③ 本题直挂 · 精选商业案例（${cases.length} 例）</span><small>纸上写作直接借用</small></div>
+          <div class="wr-pack-list">
+            ${cases.map(c => `<article class="wr-pack-card wr-auto-card">
+              <div class="wr-pack-top">
+                <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
+                <b>${esc(c.name)}</b>
+                <span class="wr-tag is-main">${esc(c.theme)}</span>
+              </div>
+              <p class="wr-pack-fact">${esc(c.fact || '')}</p>
+              <div class="wr-pack-para"><span>考场论证段</span><p>${esc(c.argPara || '')}</p></div>
+            </article>`).join('')}
+          </div>` : ''}
+          ${tpls.length ? `<div class="wr-sec"><span>④ 配套功能句式</span><small>破题 / 辩证 / 让步 / 收尾</small></div>
+          <div class="wr-tpl-strip">
+            ${tpls.map(x => `<div class="wr-tpl-mini">
+              <b>${esc(x.grp)} · ${esc(x.item.scene || '')}</b>
+              <p>${esc(x.item.pattern || '').replace(/【([^】]+)】/g, '<em>【$1】</em>')}</p>
+            </div>`).join('')}
+          </div>` : ''}
           ${essayBlock(it.essay)}
-          ${renderNoteHtml()}`;
+          ${renderDoneBarHtml()}`;
         }
-        bindNoteHandlers();
-      }
 
-      function renderNoteHtml() {
-        const done = !!wr.read[it.id];
-        return `<div class="wr-sec"><span>我的复盘笔记</span></div>
-        <textarea class="wr-note" id="wrNote" placeholder="${isLz ? '记下我漏掉的漏洞类型和对应信号词…' : '记下我没想到的立意角度或客观事实句…'}">${esc(wr.notes[it.id] || '')}</textarea>
-        <div class="wr-end">
-          <button type="button" class="wr-done-btn${done ? ' on' : ''}" id="wrMarkDone">${done ? '已精练 ✓（点此取消）' : '标为已精练'}</button>
-        </div>`;
-      }
-
-      function bindNoteHandlers() {
-        const ta = ansBox.querySelector('#wrNote');
-        if (ta) {
-          let t = 0;
-          ta.oninput = () => {
-            clearTimeout(t);
-            t = setTimeout(() => {
-              if (ta.value.trim()) wr.notes[it.id] = ta.value; else delete wr.notes[it.id];
-              save();
-            }, 350);
-          };
-        }
         const mk = ansBox.querySelector('#wrMarkDone');
         if (mk) mk.onclick = () => {
           if (wr.read[it.id]) delete wr.read[it.id]; else wr.read[it.id] = Date.now();
@@ -776,97 +888,151 @@
         };
       }
 
-      function renderWork() {
-        if (isLz) {
-          const chipPool = Array.from(new Set(FALLACIES.concat(it.chips || [])));
-          workBox.innerHTML = `<section class="wr-box">
-            <div class="wr-bh"><b>第一步：勾选你找出的谬误类型</b><span class="mono" id="wrPickCnt">已选 ${pickedSet.size} / 4</span></div>
-            <p class="wr-scan-hint">排查序：1.混淆概念 → 2.论据不成立 → 3.不支持结论 → 4.条件不充分 → 5.结论不成立</p>
-            <div class="wr-pick-grid">
-              ${chipPool.map(c => `<button type="button" class="wr-pk${pickedSet.has(c) ? ' on' : ''}" data-pk="${esc(c)}">${esc(c)}</button>`).join('')}
-            </div>
-            <textarea class="wr-draft" id="wrDraft" placeholder="可选：按「评论（A未必B）+ 分析（理想法/其他因素/前后词变化…）」简记 4 个漏洞…">${esc(wr.notes[it.id] || '')}</textarea>
-            <div class="wr-wacts">
-              <button type="button" class="go wr-submit" id="wrRevealBtn">${isOpen ? '重新核对并刷新' : '交卷核对漏洞与范文'}</button>
-            </div>
-          </section>`;
-          workBox.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => {
-            const c = b.dataset.pk;
-            if (pickedSet.has(c)) pickedSet.delete(c); else pickedSet.add(c);
-            b.classList.toggle('on', pickedSet.has(c));
-            wr.picks[it.id] = [...pickedSet];
-            save();
-            const cnt = workBox.querySelector('#wrPickCnt');
-            if (cnt) cnt.textContent = `已选 ${pickedSet.size} / 4`;
-          });
-          const df = workBox.querySelector('#wrDraft');
-          if (df) {
-            let t = 0;
-            df.oninput = () => {
-              clearTimeout(t);
-              t = setTimeout(() => { if (df.value.trim()) wr.notes[it.id] = df.value; else delete wr.notes[it.id]; save(); }, 350);
-            };
-          }
-          const rv = workBox.querySelector('#wrRevealBtn');
-          if (rv) rv.onclick = () => {
-            revealedId = it.id;
-            if (!wr.read[it.id]) { wr.read[it.id] = Date.now(); save(); }
-            renderAnswers();
-            ansBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          };
-        } else {
-          const d = Object.assign({ c1: '', c2: '', c3: '', c4: '', text: '' }, wr.drafts[it.id] || {});
-          const cntChars = s => String(s || '').replace(/\s+/g, '').length;
-          const nChar = cntChars(d.text);
-          workBox.innerHTML = `<section class="wr-box">
-            <div class="wr-bh"><b>审题与联想法构思卡</b><span>自动保存，填完再对照标准解析</span></div>
-            <div class="wr-4grid">
-              <label><span>1. 写作范围 + 措施/品质</span><input type="text" data-d="c1" value="${esc(d.c1)}" placeholder="范围（企业/社会/个人）+ 材料原词或必要条件"></label>
-              <label><span>2. 目的 → 中心论点</span><input type="text" data-d="c2" value="${esc(d.c2)}" placeholder="措施 + 有助于 + 目的（如：企业长远发展 / 成就美好人生）"></label>
-              <label><span>3. 拟定标题</span><input type="text" data-d="c3" value="${esc(d.c3)}" placeholder="由中心论点精炼，直击措施与目的"></label>
-              <label><span>4. 联想法三段构思（主体 → 不足/要求/困难 → 分论点）</span><textarea rows="2" data-d="c4" placeholder="段1(B不足)… / 段2(C1要求)… / 段3(C2困难)…">${esc(d.c4)}</textarea></label>
-            </div>
-            <details class="wr-fold wr-compose"${d.text ? ' open' : ''}>
-              <summary><b>考场练笔正文（带 700 字红线监控）</b><span class="mono" id="wrWcTop">${nChar} / 700 字</span></summary>
-              <div class="wr-comp-in">
-                <textarea class="wr-draft wr-full" data-d="text" placeholder="可在此直接限时写完整篇论说文（目标 680–760 字）…">${esc(d.text)}</textarea>
-                <div class="wr-wcbar"><i id="wrWcFill" style="width:${Math.min(100, Math.round(nChar / 700 * 100))}%"></i></div>
-                <div class="wr-wcsub" id="wrWcHint">${nChar >= 650 && nChar <= 820 ? '字数处于考场黄金区间（650–820 字）' : nChar > 820 ? '字数偏多，注意考场时间控制' : `距离 700 字目标还差 ${Math.max(0, 700 - nChar)} 字`}</div>
-              </div>
-            </details>
-            <div class="wr-wacts">
-              <button type="button" class="go wr-submit" id="wrRevealBtn">${isOpen ? '刷新审题对照' : '对照标准审题与范文'}</button>
-            </div>
-          </section>`;
-          let dt = 0;
-          workBox.querySelectorAll('[data-d]').forEach(inp => inp.oninput = () => {
-            d[inp.dataset.d] = inp.value;
-            if (inp.dataset.d === 'text') {
-              const n = cntChars(inp.value);
-              const top = workBox.querySelector('#wrWcTop'), fill = workBox.querySelector('#wrWcFill'), hint = workBox.querySelector('#wrWcHint');
-              if (top) top.textContent = `${n} / 700 字`;
-              if (fill) { fill.style.width = Math.min(100, Math.round(n / 700 * 100)) + '%'; fill.classList.toggle('ok', n >= 650 && n <= 820); }
-              if (hint) hint.textContent = n >= 650 && n <= 820 ? '字数处于考场黄金区间（650–820 字）' : n > 820 ? '字数偏多，注意考场时间控制' : `距离 700 字目标还差 ${Math.max(0, 700 - n)} 字`;
-            }
-            clearTimeout(dt);
-            dt = setTimeout(() => { wr.drafts[it.id] = d; save(); }, 300);
-          });
-          const rv = workBox.querySelector('#wrRevealBtn');
-          if (rv) rv.onclick = () => {
-            wr.drafts[it.id] = d;
-            revealedId = it.id;
-            if (!wr.read[it.id]) wr.read[it.id] = Date.now();
-            save();
-            renderAnswers();
-            ansBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          };
-        }
-      }
+      if (maskBtn) maskBtn.onclick = () => {
+        isOpen = !isOpen;
+        revealedId = isOpen ? it.id : null;
+        if (isOpen && !wr.read[it.id]) { wr.read[it.id] = Date.now(); save(); }
+        maskBtn.classList.toggle('is-open', isOpen);
+        maskBtn.querySelector('.wr-mask-l').textContent = isOpen
+          ? (isLz ? '考场核对卡已展开' : '考场作战卡已展开')
+          : (isLz ? '考场核对卡已遮罩 · 纸上列完 4 点后点击展开' : '考场作战卡已遮罩 · 纸上定好立意后点击展开');
+        maskBtn.querySelector('.wr-mask-r').textContent = isOpen ? '收起 ▴' : '显示 ▾';
+        renderAnswers();
+        if (isOpen) ansBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
 
-      renderWork();
       if (isOpen) renderAnswers();
     }, foot, isLz ? 26 * 60 : 35 * 60, isLz ? 'lz-ideas' : 'ls-shenti');
     document.title = '写作 · ' + titleOf(it);
+  }
+
+  /* ───────────── 统一「便携武器库 & A4 考前速记单」(#/writing/kit) ───────────── */
+  function buildWritingCheatPrintHtml() {
+    const fItems = ((WB.fallacies && WB.fallacies.items) || []).slice(0, 10);
+    const tGroups = (WB.templates && WB.templates.groups) || [];
+    const cItems = ((WB.cases && WB.cases.items) || []).slice(0, 12);
+    return `<div class="avp-head">
+      <div><h1>管综写作 · 考前 A4 速记单</h1><p>高频漏洞拆错骨架 · 论说文功能句式 · 通用商业案例</p></div>
+      <div class="avp-meta">avanger · A4 考前便携版</div>
+    </div>
+    <div class="avp-unit">
+      <div class="avp-uh"><b>一、论证有效性分析 · 10 大高频漏洞拆错骨架</b><span>考场直套</span></div>
+      ${fItems.map((f, i) => `<div class="avp-card">
+        <b>${i + 1}. ${esc(f.name)}（${esc(f.category || '')}）</b>
+        <p><b>信号词：</b>${(f.triggers || []).map(esc).join(' / ')}</p>
+        <p><b>拆错：</b>${esc((f.skeletons && f.skeletons[0]) || '')}</p>
+      </div>`).join('')}
+    </div>
+    <div class="avp-unit avp-break">
+      <div class="avp-uh"><b>二、论说文 · 5 大功能段落万能句式</b><span>克制型模板</span></div>
+      ${tGroups.map(g => `<div class="avp-card">
+        <b>${esc(g.name)}</b>
+        ${(g.items || []).slice(0, 3).map(it => `<p>• <b>${esc(it.scene)}：</b>${esc(it.pattern)}</p>`).join('')}
+      </div>`).join('')}
+    </div>
+    <div class="avp-unit">
+      <div class="avp-uh"><b>三、一材多用 · 12 个通用商业案例</b><span>正反对照</span></div>
+      ${cItems.map(c => `<div class="avp-card">
+        <b>[${esc(c.polarity)}] ${esc(c.name)} · ${esc(c.theme)}</b>
+        <p>${esc(c.fact || '')}</p>
+      </div>`).join('')}
+    </div>`;
+  }
+
+  function renderKit(initTab) {
+    let tab = ['cases', 'compare', 'templates'].includes(initTab) ? initTab : 'cases';
+    let curTheme = 'all', curPol = 'all', curCat = 'all';
+    const tGroups = (WB.templates && WB.templates.groups) || [];
+    let curGid = tGroups[0] ? tGroups[0].id : '';
+
+    mountFrame('便携武器库 & A4打印', '#/writing', function (box) {
+      const paint = () => {
+        let inner = '';
+        if (tab === 'cases') {
+          const data = WB.cases || { meta: {}, items: [] };
+          const themes = (data.meta && data.meta.themes) || [];
+          const items = data.items || [];
+          const list = items.filter(x => (curTheme === 'all' || x.theme === curTheme || (x.tags || []).indexOf(curTheme) >= 0) && (curPol === 'all' || x.polarity === curPol));
+          inner = `<div class="wr-flt">
+            <button type="button" class="${curPol === 'all' ? 'on' : ''}" data-pol="all">全部 (${items.length})</button>
+            <button type="button" class="${curPol === '正' ? 'on' : ''}" data-pol="正">正面</button>
+            <button type="button" class="${curPol === '反' ? 'on' : ''}" data-pol="反">反面</button>
+          </div>
+          <div class="wr-flt">
+            <button type="button" class="${curTheme === 'all' ? 'on' : ''}" data-th="all">全部母题</button>
+            ${themes.map(t => `<button type="button" class="${curTheme === t ? 'on' : ''}" data-th="${esc(t)}">${esc(t)}</button>`).join('')}
+          </div>
+          <div class="wr-pack-list">
+            ${list.map(c => `<article class="wr-pack-card">
+              <div class="wr-pack-top"><span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span><b>${esc(c.name)}</b><span class="wr-yr">${esc(c.year || '')}</span></div>
+              <p class="wr-pack-fact">${esc(c.fact || '')}</p>
+              <div class="wr-pack-para"><span>考场论证段</span><p>${esc(c.argPara || '')}</p></div>
+              <div class="wr-tags"><span class="wr-tag is-main">${esc(c.theme)}</span>${(c.tags || []).map(t => `<span class="wr-tag">${esc(t)}</span>`).join('')}</div>
+            </article>`).join('')}
+          </div>`;
+        } else if (tab === 'compare') {
+          const items = (WB.fallacies && WB.fallacies.items) || [];
+          const cats = [...new Set(items.map(x => x.category).filter(Boolean))];
+          const list = items.filter(x => curCat === 'all' || x.category === curCat);
+          inner = `<div class="wr-flt">
+            <button type="button" class="${curCat === 'all' ? 'on' : ''}" data-cat="all">全部 (${items.length})</button>
+            ${cats.map(c => `<button type="button" class="${curCat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          </div>
+          <div class="wr-pack-list">
+            ${list.map(f => {
+              const cmp = f.compare || {};
+              return `<article class="wr-pack-card">
+                <div class="wr-pack-top"><span class="wr-kind lz">${esc(f.category || '漏洞')}</span><b>${esc(f.name)}</b></div>
+                <div class="wr-pack-sub"><b>触发特征：</b>${(f.triggers || []).map(esc).join('；')}</div>
+                ${(f.skeletons || []).length ? `<div class="wr-skels">${f.skeletons.map((s, i) => `<p><b>骨架 ${i + 1}：</b>${esc(s)}</p>`).join('')}</div>` : ''}
+                ${cmp.quote ? `<div class="wr-cmp-box"><div class="wr-cmp-src">${esc(cmp.src || '')}：${esc(cmp.quote)}</div>
+                  <div class="wr-cmp-grid"><div class="wr-cmp-low"><b>低分敷衍</b><p>${esc(cmp.lowScore || '')}</p><small>${esc(cmp.lowWhy || '')}</small></div>
+                  <div class="wr-cmp-hi"><b>高分拆透</b><p>${esc(cmp.highScore || '')}</p></div></div></div>` : ''}
+              </article>`;
+            }).join('')}
+          </div>`;
+        } else {
+          const g = tGroups.find(x => x.id === curGid) || tGroups[0];
+          inner = g ? `<div class="wr-flt">
+            ${tGroups.map(x => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-gid="${esc(x.id)}">${esc(x.name.replace(/（.*）/, ''))}</button>`).join('')}
+          </div>
+          <div class="wr-fintro">${esc(g.desc || '')}</div>
+          <div class="wr-pack-list">
+            ${(g.items || []).map(it => `<article class="wr-pack-card">
+              <div class="wr-pack-top"><b>${esc(it.scene || '')}</b></div>
+              <div class="wr-tpl-pat">${esc(it.pattern || '').replace(/【([^】]+)】/g, '<em>【$1】</em>')}</div>
+              <div class="wr-pack-para"><span>真题示范</span><p>${esc(it.example || '')}</p></div>
+            </article>`).join('')}
+          </div>` : '<div class="wr-empty">暂无模板数据</div>';
+        }
+
+        box.innerHTML = `<div class="wr-kit-bar">
+          <div><b>便携武器库</b><span>随时查阅 · 支持一键打印 A4 考前速记单</span></div>
+          <button type="button" class="go wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
+        </div>
+        <div class="seg wr-seg">
+          <button type="button" class="${tab === 'cases' ? 'on' : ''}" data-kt="cases">商业案例</button>
+          <button type="button" class="${tab === 'compare' ? 'on' : ''}" data-kt="compare">低高分拆错</button>
+          <button type="button" class="${tab === 'templates' ? 'on' : ''}" data-kt="templates">功能句式</button>
+        </div>
+        ${inner}`;
+
+        if (typeof syncSegThumbs === 'function') syncSegThumbs(box);
+        const pb = box.querySelector('#wrKitPrint');
+        if (pb) pb.onclick = () => {
+          if (typeof window.avPrintHtml === 'function') {
+            window.avPrintHtml('管综写作-考前A4速记单', buildWritingCheatPrintHtml());
+          }
+        };
+        box.querySelectorAll('[data-kt]').forEach(b => b.onclick = () => { tab = b.dataset.kt; paint(); });
+        box.querySelectorAll('[data-pol]').forEach(b => b.onclick = () => { curPol = b.dataset.pol; paint(); });
+        box.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { curTheme = b.dataset.th; paint(); });
+        box.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { curCat = b.dataset.cat; paint(); });
+        box.querySelectorAll('[data-gid]').forEach(b => b.onclick = () => { curGid = b.dataset.gid; paint(); });
+      };
+      paint();
+    }, '<a class="wr-foot-lnk" href="#/writing">回真题年份墙 →</a>', 0, 'ls-assoc');
+    document.title = '便携武器库 · 写作';
   }
 
   /* ───────────── 增量写作资料包 4 个原生视图 ───────────── */

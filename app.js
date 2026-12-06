@@ -1521,8 +1521,48 @@ function flushPendingTypeset() {
   return true;
 }
 if (typeof window !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { flushPendingTypeset(); });
   window.addEventListener('load', () => { flushPendingTypeset(); });
 }
+let _tsGen = 0;
+function typesetChunked(container, sel, compact) {
+  if (!container) return;
+  const items = Array.from(container.querySelectorAll(sel));
+  if (!items.length) return;
+  const gen = ++_tsGen;
+  const FIRST = 12, STEP = 10;
+  items.slice(0, FIRST).forEach(el => typeset(el, compact));
+  if (items.length <= FIRST) return;
+  let pos = FIRST;
+  const pump = () => {
+    if (gen !== _tsGen || !container.isConnected) return;
+    const end = Math.min(items.length, pos + STEP);
+    for (let i = pos; i < end; i++) typeset(items[i], compact);
+    pos = end;
+    if (pos < items.length) requestAnimationFrame(pump);
+  };
+  requestAnimationFrame(pump);
+}
+window.avPrintHtml = function (title, bodyHtml) {
+  const root = document.getElementById('avPrintRoot');
+  if (!root) { toast('打印容器未就绪'); return false; }
+  const prevTitle = document.title;
+  root.innerHTML = bodyHtml || '';
+  document.body.classList.add('av-printing');
+  if (title) document.title = title;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.body.classList.remove('av-printing');
+    root.innerHTML = '';
+    document.title = prevTitle;
+  };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  try { window.print(); } catch (e) { cleanup(); return false; }
+  setTimeout(cleanup, 1500);
+  return true;
+};
 function typeset(node, compact) {
   if (!node) return node;
   if (window.renderMathInElement) {
@@ -1666,9 +1706,18 @@ function loadOR(cb) {
 }
 const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16'];
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
+function ensureStyleSheet(part) {
+  const lnks = document.querySelectorAll('link[rel="stylesheet"]');
+  for (let i = 0; i < lnks.length; i++) {
+    if ((lnks[i].getAttribute('href') || '').indexOf(part) >= 0 && lnks[i].media !== 'all') {
+      lnks[i].media = 'all';
+    }
+  }
+}
 function loadWriting(cb) {
+  ensureStyleSheet('writing.css');
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120625';
+  const v = '?v=26120626';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1679,9 +1728,10 @@ function loadWriting(cb) {
   one('writing-data.js', () => one('writing-method-data.js', () => one('patches/writing-bundle.js', () => one('writing.js', cb), true)));
 }
 function loadE2Native(cb) {
+  ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120625';
+  t.src = 'e2-native.js?v=26120626';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1689,7 +1739,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120625';
+  t.src = 'data-math-formulas.js?v=26120626';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1697,7 +1747,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120625';
+  t.src = 'logic-notes-index.js?v=26120626';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2182,54 +2232,64 @@ function viewHomeOR() {
   $('#go').onclick = () => { location.hash = os.last ? '#/or/c/' + os.last : '#/or'; };
 }
 function viewHomeWR() {
-  const wr = load('gzb.wr.v1', {}), n = Object.keys(wr.read || {}).length;
-  const hitVals = Object.values(wr.hits || {}).filter(v => typeof v === 'number');
-  const avgHit = hitVals.length ? Math.round(hitVals.reduce((a, b) => a + b, 0) / hitVals.length) : null;
-  const pct = Math.min(100, Math.round(n / 50 * 100));
+  const wr = load('gzb.wr.v1', {});
+  const readMap = wr.read || {};
+  const doneN = Object.keys(readMap).length;
+  const lastId = wr.last || '';
+  const years = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
+  const part = wr.homePart === 'ls' ? 'ls' : 'lz';
+  const idOf = y => (part === 'lz' ? 'lz' : 'ls') + y + 'g';
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="tp-card">
-      <div class="tp-top">
-        <div class="tp-stat"><span>写作 <b class="mono">${n}</b> / 50</span><span class="tp-pct mono">${pct}%</span>${avgHit != null ? `<span class="tp-pct">漏洞命中 ${avgHit}%</span>` : ''}</div>
+    <div class="tp-toolbar">
+      <div class="seg sm2 tp-sw" role="tablist" aria-label="写作题型">
+        <button type="button" class="${part === 'lz' ? 'on' : ''}" data-wrp="lz">论证有效</button>
+        <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
-      <div class="tp-mbar"><i style="width:${pct}%"></i></div>
-      <div class="tp-cta-row">
-        <button type="button" class="tp-cta" id="go"><span>${wr.last ? '继续写作实战' : '开始写作实战'}</span><em>→</em></button>
+      <div class="tp-qlinks">
+        <a class="tp-qpill" href="#/writing/fallacy">漏洞狙击</a>
+        <a class="tp-qpill" href="#/writing/traps">审题防偏</a>
+        <a class="tp-qpill" href="#/writing/kit">武器库·打印</a>
       </div>
     </div>
   </section>
   <div class="tp-mod">
-    <div class="tp-mod-h"><span class="tp-mod-l"><b>写作模块</b></span><span class="tp-mod-r"><span class="mono">6 项</span></span></div>
-    <div class="tp-grid">
-      <a class="tp-cell${n >= 50 ? ' is-full' : ''}" href="#/writing">
-        <div class="tp-cname">全部真题</div>
-        <div class="tp-cmeta"><span class="mono">${n}/50</span></div>
-        <span class="tp-cbar"><i style="width:${pct}%"></i></span>
-      </a>
-      <a class="tp-cell" href="#/writing/method/lz">
-        <div class="tp-cname">速成方法</div>
-        <div class="tp-cmeta"><span>论证 / 论说</span></div>
-      </a>
-      <a class="tp-cell" href="#/writing/cases">
-        <div class="tp-cname">商业案例库</div>
-        <div class="tp-cmeta"><span class="mono">40 案例</span></div>
-      </a>
-      <a class="tp-cell" href="#/writing/compare">
-        <div class="tp-cname">漏洞对比</div>
-        <div class="tp-cmeta"><span class="mono">15 类拆解</span></div>
-      </a>
-      <a class="tp-cell" href="#/writing/traps">
-        <div class="tp-cname">审题快测</div>
-        <div class="tp-cmeta"><span class="mono">20 题防偏</span></div>
-      </a>
-      <a class="tp-cell" href="#/writing/templates">
-        <div class="tp-cname">段落句式</div>
-        <div class="tp-cmeta"><span class="mono">32 句模板</span></div>
-      </a>
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>${part === 'lz' ? '论证有效性分析 · 历年真题' : '论说文 · 历年真题'}</b></span>
+      <span class="tp-mod-r"><span class="mono">${doneN} 已练</span><a class="tp-pin" href="#/writing">全部 →</a></span>
+    </div>
+    <div class="tp-pgrid">
+      ${years.map(y => {
+        const id = idOf(y);
+        const done = !!readMap[id];
+        const isLast = lastId === id;
+        const hit = wr.hits && typeof wr.hits[id] === 'number' ? wr.hits[id] : null;
+        return `<a class="tp-cell tp-pcell${done ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/writing/read/${id}">
+          ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+          <span class="tp-cname">${y}</span>
+          ${hit != null ? `<span class="tp-pmeta">${hit}%</span>` : ''}
+          ${done ? '<span class="tp-pbar"><i style="width:100%"></i></span>' : ''}
+        </a>`;
+      }).join('')}
     </div>
   </div>
-  <p class="ai-note">AI 生成，请谨慎核对</p>`);
-  $('#go').onclick = () => { location.hash = wr.last ? '#/writing/read/' + wr.last : '#/writing'; };
+  <div class="tp-mod">
+    <div class="tp-mod-h"><span class="tp-mod-l"><b>纸笔实战武器</b></span><span class="tp-mod-r"><span class="mono">6 项</span></span></div>
+    <div class="tp-grid">
+      <a class="tp-cell" href="#/writing/kit"><span class="tp-cname">便携武器库 &amp; A4打印</span><span class="tp-cright"><span class="tp-pmeta">打印</span></span></a>
+      <a class="tp-cell" href="#/writing/fallacy"><span class="tp-cname">高频谬误狙击</span><span class="tp-cright"><span class="tp-pmeta">1分钟刷</span></span></a>
+      <a class="tp-cell" href="#/writing/traps"><span class="tp-cname">审题防偏快测</span><span class="tp-cright"><span class="tp-pmeta">20题</span></span></a>
+      <a class="tp-cell" href="#/writing/cases"><span class="tp-cname">商业案例库</span><span class="tp-cright"><span class="tp-pmeta">40例</span></span></a>
+      <a class="tp-cell" href="#/writing/method/lz"><span class="tp-cname">论效 4 步速成</span><span class="tp-cright"><span class="tp-pmeta">方法</span></span></a>
+      <a class="tp-cell" href="#/writing/method/ls"><span class="tp-cname">论说 3 步速成</span><span class="tp-cright"><span class="tp-pmeta">方法</span></span></a>
+    </div>
+  </div>
+  <p class="ai-note">纸笔实战伴侣 · 审题列提纲后一键核对作战卡</p>`);
+  app.querySelectorAll('[data-wrp]').forEach(b => b.onclick = () => {
+    wr.homePart = b.dataset.wrp;
+    store('gzb.wr.v1', wr);
+    viewHomeWR();
+  });
 }
 function readE2Summary() {
   const now = Date.now();
@@ -2247,40 +2307,48 @@ function readE2Summary() {
 }
 function viewHomeE2() {
   const e2 = readE2Summary();
-  const pct = Math.min(100, Math.round(e2.touched / 16 * 100));
-  const targetY = e2.lastY || 2025;
+  const ansAll = load('e2.myans', {}) || {};
+  const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="tp-card">
-      <div class="tp-top">
-        <div class="tp-stat"><span>英语二 <b class="mono">${e2.touched}</b> / 16 套</span><span class="tp-pct mono">${pct}%</span>${e2.doneQ ? `<span class="tp-pct">已答 ${e2.doneQ} 题</span>` : ''}</div>
-      </div>
-      <div class="tp-mbar"><i style="width:${pct}%"></i></div>
-      <div class="tp-cta-row">
-        <button type="button" class="tp-cta" id="go"><span>${e2.lastY ? `继续 ${e2.lastY} 真题` : `开始 ${targetY} 真题`}</span><em>→</em></button>
+    <div class="tp-toolbar">
+      <div class="tp-qlinks e2h-links">
+        <a class="tp-qpill has" href="#/e2/print${e2.lastY ? '/' + e2.lastY : ''}">A4 打印工坊</a>
+        <a class="tp-qpill" href="#/e2/vocab">生词本${e2.vocabN ? ' ' + e2.vocabN : ''}${e2.dueV ? ' · 待背' + e2.dueV : ''}</a>
+        <a class="tp-qpill" href="#/e2/writing">作文考前卡</a>
       </div>
     </div>
   </section>
   <div class="tp-mod">
-    <div class="tp-mod-h"><span class="tp-mod-l"><b>英语二模块</b></span><span class="tp-mod-r"><span class="mono">3 项</span></span></div>
-    <div class="tp-grid">
-      <a class="tp-cell${e2.touched >= 16 ? ' is-full' : ''}" href="#/e2">
-        <div class="tp-cname">全部年份</div>
-        <div class="tp-cmeta"><span class="mono">${e2.touched}/16</span></div>
-        <span class="tp-cbar"><i style="width:${pct}%"></i></span>
-      </a>
-      <a class="tp-cell" href="#/e2/writing">
-        <div class="tp-cname">作文模板</div>
-        <div class="tp-cmeta"><span>小作文 / 大作文</span></div>
-      </a>
-      <a class="tp-cell" href="#/e2/vocab">
-        <div class="tp-cname">生词本</div>
-        <div class="tp-cmeta"><span class="mono">${e2.vocabN} 词</span>${e2.dueV ? `<em class="hot">待背 ${e2.dueV}</em>` : ''}</div>
-      </a>
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>英语二 · 历年真题</b></span>
+      <span class="tp-mod-r"><span class="mono">${e2.touched}/16 套</span><a class="tp-pin" href="#/e2">总览 →</a></span>
+    </div>
+    <div class="tp-pgrid">
+      ${years.map(y => {
+        const n = ansAll[y] ? Object.keys(ansAll[y]).length : 0;
+        const pct = Math.min(100, Math.round(n / 45 * 100));
+        const isFull = n >= 45;
+        const isLast = e2.lastY === y;
+        return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/e2/y/${y}">
+          ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+          <span class="tp-cname">${y}</span>
+          ${n > 0 ? `<span class="tp-pmeta">${n}/45</span>` : ''}
+          ${pct > 0 ? `<span class="tp-pbar"><i style="width:${pct}%"></i></span>` : ''}
+        </a>`;
+      }).join('')}
     </div>
   </div>
-  <p class="ai-note">AI 生成，请谨慎核对</p>`);
-  $('#go').onclick = () => { location.hash = '#/e2/y/' + targetY; };
+  <div class="tp-mod">
+    <div class="tp-mod-h"><span class="tp-mod-l"><b>高效工具</b></span><span class="tp-mod-r"><span class="mono">4 项</span></span></div>
+    <div class="tp-grid">
+      <a class="tp-cell" href="#/e2/print"><span class="tp-cname">iPhone A4 打印/导出</span><span class="tp-cright"><span class="tp-pmeta">PDF</span></span></a>
+      <a class="tp-cell" href="#/e2/vocab"><span class="tp-cname">生词本 &amp; 对折默写纸</span><span class="tp-cright"><span class="tp-pmeta">${e2.vocabN}词</span></span></a>
+      <a class="tp-cell" href="#/e2/writing"><span class="tp-cname">作文模板 &amp; 1页纸</span><span class="tp-cright"><span class="tp-pmeta">36句</span></span></a>
+      <a class="tp-cell" href="#/e2/y/${e2.lastY || 2025}"><span class="tp-cname">极速对答案</span><span class="tp-cright"><span class="tp-pmeta">${e2.lastY || 2025}</span></span></a>
+    </div>
+  </div>
+  <p class="ai-note">支持 iPhone Safari 整卷/单篇 A4 打印与存为 PDF</p>`);
 }
 function calcStreak() {
   let streak = 0;
@@ -2526,13 +2594,20 @@ function viewHome() {
               const isFull = x.tot > 0 && x.done >= x.tot;
               const isActive = !activePid && activeTid === x.t.id;
               const isLast = !isActive && lastTid === x.t.id;
+              const rightHtml = isActive
+                ? `<span class="tp-live-chip" data-resume-now="1" title="点击继续未完成练习">续</span>`
+                : x.wr
+                  ? `<em class="tp-wr-chip">错${x.wr}</em><span class="tp-pmeta">${x.done > 0 ? `${x.done}/${x.tot}` : x.tot}</span>`
+                  : x.done > 0
+                    ? `<span class="tp-pmeta">${x.done}/${x.tot}</span>`
+                    : isLast
+                      ? `<span class="tp-last-chip">上次</span>`
+                      : `<span class="tp-pmeta">${x.tot}</span>`;
               return `<a class="tp-cell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : isLast ? ' is-last' : ''}" href="#/t/${subj}/${x.t.id}">
-                <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(x.t.name)}</div>
-                <div class="tp-cmeta">
-                  <span class="mono">${x.done}/${x.tot}</span>
-                  ${isActive ? `<span class="tp-live-tag" data-resume-now="1" title="点击继续未完成练习">继续 ${resDone}/${resTot}</span>` : x.wr ? `<em class="hot">错 ${x.wr}</em>` : isLast ? '<em class="tp-last-tag">上次</em>' : ''}
-                </div>
-                <span class="tp-cbar"><i style="width:${pct}%"></i></span>
+                ${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+                <span class="tp-cname">${esc(x.t.name)}</span>
+                <span class="tp-cright">${rightHtml}</span>
+                ${pct > 0 ? `<span class="tp-pbar"><i style="width:${pct}%"></i></span>` : ''}
               </a>`;
             }).join('')}
           </div>
@@ -5004,7 +5079,7 @@ function richPreviewHtml(q, maxChars, useAsk) {
     .replace(/<table[\s\S]*?<\/table>/gi, ' [表格] ')
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/?(?:p|div|span|b|i|em|strong|sup|sub|ol|ul|li|tr|td|th|thead|tbody|a)(?:\s[^<>]*)?\/?>/gi, ' ')
+    .replace(/<\/?(?:p|div|span|b|i|em|strong|sup|sub|small|caption|ol|ul|li|tr|td|th|thead|tbody|a)(?:\s[^<>]*)?\/?>/gi, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -5033,6 +5108,21 @@ function richPreviewHtml(q, maxChars, useAsk) {
     }
   }
   return cut ? out + '…' : out;
+}
+function highlightPreviewHtml(htmlStr, terms) {
+  if (!htmlStr || !terms || !terms.length) return htmlStr;
+  const words = [];
+  terms.forEach(t => {
+    const w = String(t.raw || '').trim();
+    if (w.length >= 2 && !/^\d{4}$/.test(w)) words.push(w);
+  });
+  if (!words.length) return htmlStr;
+  const escR = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('(' + words.map(escR).join('|') + ')', 'gi');
+  return htmlStr.split(/(\$(?:\\.|[^$\\])+\$)/g).map(seg => {
+    if (!seg || (seg.startsWith('$') && seg.endsWith('$'))) return seg;
+    return seg.replace(re, '<mark class="bk-hl">$1</mark>');
+  }).join('');
 }
 function normSearchKw(raw) {
   return String(raw || '').trim().toLowerCase()
@@ -5277,7 +5367,11 @@ function viewPaperLookup(subj, pid) {
   });
 }
 
-/* ───────────── 全文搜题 (#/search · 极简直搜 + 题源切换) ───────────── */
+/* ───────────── 全文搜题 (#/search · 卡片化检索 + 快捷筛选 + 去重 + 分批 KaTeX) ───────────── */
+const SEARCH_HOT_CHIPS = {
+  math: ['2026', '2025', '十字交叉', '韦达定理', '古典概型', '均值不等式', '绝对值'],
+  logic: ['2026', '2025', '假言连锁', '削弱质疑', '分组选派', '真假话', '搭桥']
+};
 function viewSearch() {
   const subj = S.subj;
 
@@ -5291,55 +5385,117 @@ function viewSearch() {
     if (!box) return;
 
     const bs = S.bankState = S.bankState || {};
-    const curB = bs[subj] = Object.assign({ src: 'all', q: '' }, bs[subj] || {});
+    const curB = bs[subj] = Object.assign({ src: 'all', q: '', year: '0', topic: '', flag: '' }, bs[subj] || {});
+
+    const years = Array.from(new Set(d.qs.map(q => q.y).filter(y => y >= 2010 && y <= 2027))).sort((a, b) => b - a);
+    const ts = topicsOf(subj);
 
     box.innerHTML = `<div class="bk-sbox">
-        <input id="bkQ" class="dlg-in bk-sin" type="text" inputmode="search" enterkeyhint="search" placeholder="搜题干、解析、考点、年份题号（如 2025 54 / 十字交叉）" value="${esc(curB.q || '')}">
+        <svg class="bk-sico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7"/><path d="M13.6 13.6L17.2 17.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <input id="bkQ" class="dlg-in bk-sin" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="搜题干、解析、考点或题号（如 2026 14 / 十字交叉）" value="${esc(curB.q || '')}">
         <button type="button" class="bk-clr" id="bkClr" aria-label="清空" ${curB.q ? '' : 'hidden'}>×</button>
       </div>
-      <div class="bk-row1">
-        <div class="seg bk-src" id="bkSrc"></div>
+      <div class="bk-chips" id="bkChips">
+        <button type="button" class="bk-chip${curB.src === 'all' ? ' on' : ''}" data-bsrc="all">全部</button>
+        <button type="button" class="bk-chip${curB.src === 'real' ? ' on' : ''}" data-bsrc="real">仅真题</button>
+        <button type="button" class="bk-chip${curB.src === 'mock' ? ' on' : ''}" data-bsrc="mock">仅模拟</button>
+        <span class="bk-csep" aria-hidden="true"></span>
+        <button type="button" class="bk-chip${curB.flag === 'wr' ? ' on' : ''}" data-bflg="wr">仅错题</button>
+        <button type="button" class="bk-chip${curB.flag === 'fav' ? ' on' : ''}" data-bflg="fav">仅收藏</button>
+        ${subj === 'math' ? `<button type="button" class="bk-chip${curB.flag === 'cond' ? ' on' : ''}" data-bflg="cond">仅条充</button>` : ''}
+        <select id="bkYear" class="bk-csel" aria-label="按年份筛选">
+          <option value="0">全部年份</option>
+          ${years.map(y => `<option value="${y}"${String(curB.year) === String(y) ? ' selected' : ''}>${y} 年</option>`).join('')}
+        </select>
+        <select id="bkTopic" class="bk-csel" aria-label="按考点筛选">
+          <option value="">全部考点</option>
+          ${ts.map(t => `<option value="${esc(t.id)}"${curB.topic === t.id ? ' selected' : ''}>${esc(t.name.split(' · ')[0])}</option>`).join('')}
+        </select>
       </div>
+      <div class="bk-hot-wrap" id="bkHotWrap"></div>
       <div class="bk-sbar" id="bkSbar"></div>
-      <section class="papers"><ul class="qlist bk-qlist in-card" id="bkRes"></ul></section>
+      <div class="bk-cards" id="bkRes"></div>
       <div class="bk-more-wrap" id="bkMoreWrap"></div>`;
 
-    const inp = $('#bkQ'), clrBtn = $('#bkClr'), srcBox = $('#bkSrc');
+    const inp = $('#bkQ'), clrBtn = $('#bkClr'), hotWrap = $('#bkHotWrap');
     const barBox = $('#bkSbar'), resBox = $('#bkRes'), moreWrap = $('#bkMoreWrap');
+    const yrSel = $('#bkYear'), tpSel = $('#bkTopic');
 
     ensureSearchIdx(d, subj);
 
-    let pageLimit = 60, debTimer = null;
+    // 预建「真题本体指纹集」，过滤「真题精炼」冗余副本
+    if (!d._dedupSet) {
+      const realFp = new Set();
+      d.qs.forEach(q => {
+        if (q.real && !/真题精炼/.test(q.src || '')) {
+          const fp = compactStr(plainText(q.stem)).slice(0, 28);
+          if (fp.length >= 10) realFp.add(fp);
+        }
+      });
+      d._dedupSet = new Set();
+      d.qs.forEach(q => {
+        if (/真题精炼/.test(q.src || '')) {
+          const fp = compactStr(plainText(q.stem)).slice(0, 28);
+          if (fp.length >= 10 && realFp.has(fp)) d._dedupSet.add(q.id);
+        }
+      });
+    }
+
+    let pageLimit = 30, debTimer = null;
     const drawSearch = function (resetLimit) {
-      if (resetLimit) pageLimit = 60;
+      if (resetLimit) pageLimit = 30;
       curB.q = inp.value;
       if (clrBtn) clrBtn.hidden = !curB.q;
       save();
 
-      let scoredHits, hits;
       const kwTrim = curB.q.trim();
+      const pq = kwTrim ? parseSearchQuery(kwTrim) : { terms: [] };
+      const favSet = curB.flag === 'fav' ? new Set(favIds(subj)) : null;
+      const wrSet = curB.flag === 'wr' ? new Set(wrongIds(subj, [])) : null;
+      const wantY = +curB.year || 0;
+      const wantT = curB.topic || '';
+
+      const passFilter = q => {
+        if (d._dedupSet && d._dedupSet.has(q.id)) return false;
+        if (curB.src === 'real' && !q.real) return false;
+        if (curB.src === 'mock' && q.real) return false;
+        if (wantY && q.y !== wantY) return false;
+        if (wantT && q.t !== wantT) return false;
+        if (curB.flag === 'cond' && q.kind !== 'cond') return false;
+        if (favSet && !favSet.has(q.id)) return false;
+        if (wrSet && !wrSet.has(q.id)) return false;
+        return true;
+      };
+
+      let scoredHits, hits;
       if (kwTrim) {
-        scoredHits = searchBank(subj, d, kwTrim)
-          .filter(x => (curB.src === 'real' ? x.q.real : curB.src === 'mock' ? !x.q.real : true));
+        scoredHits = searchBank(subj, d, kwTrim).filter(x => passFilter(x.q));
         hits = scoredHits.map(x => x.q);
       } else {
-        hits = d.qs.filter(q => (curB.src === 'real' ? q.real : curB.src === 'mock' ? !q.real : true))
+        hits = d.qs.filter(passFilter)
           .sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
         scoredHits = hits.map(q => ({ q, hitIn: '' }));
       }
       const undoneHits = hits.filter(q => !S.cards[q.id]);
 
-      srcBox.innerHTML = [['all', '全部'], ['real', '仅真题'], ['mock', '仅模拟']]
-        .map(x => `<button type="button" class="${curB.src === x[0] ? 'on' : ''}" data-bsrc="${x[0]}">${x[1]}</button>`).join('');
-      syncSegThumbs(srcBox.parentNode);
-      srcBox.querySelectorAll('[data-bsrc]').forEach(b => b.onclick = () => { curB.src = b.dataset.bsrc; drawSearch(true); });
+      // 空查询态展示热搜快选芯片
+      if (!kwTrim && !wantY && !wantT && !curB.flag) {
+        const hots = SEARCH_HOT_CHIPS[subj] || SEARCH_HOT_CHIPS.math;
+        hotWrap.innerHTML = `<div class="bk-hots"><span class="bk-hot-l">快搜</span>${hots.map(w => `<button type="button" class="bk-hot-chip" data-hot="${esc(w)}">${esc(w)}</button>`).join('')}</div>`;
+        hotWrap.querySelectorAll('[data-hot]').forEach(b => b.onclick = () => {
+          inp.value = b.dataset.hot;
+          drawSearch(true);
+        });
+      } else {
+        hotWrap.innerHTML = '';
+      }
 
       const isStrictReal = curB.src === 'real';
       const batchPool = undoneHits.length ? undoneHits : hits;
       const batchN = Math.min(20, batchPool.length);
-      barBox.innerHTML = `<span>共 ${hits.length} 题${undoneHits.length < hits.length ? ` · 未做 ${undoneHits.length}` : ''}</span>
+      barBox.innerHTML = `<span>${kwTrim ? `命中 ${hits.length} 题` : `共 ${hits.length} 题`}${undoneHits.length < hits.length ? ` · 未做 ${undoneHits.length}` : ''}</span>
         ${hits.length ? `<span class="acts">
-          <a href="#" id="bkGoHit" class="hot">${undoneHits.length ? '开始做题' : '重做'} (${batchN})</a>
+          <a href="#" id="bkGoHit" class="hot">${undoneHits.length ? '连刷' : '重做'} (${batchN})</a>
           <a href="#" id="bkPrHit">打印</a>
         </span>` : ''}`;
 
@@ -5353,27 +5509,30 @@ function viewSearch() {
       };
 
       const goBtn = $('#bkGoHit'), prBtn = $('#bkPrHit');
-      const scopeTag = [curB.src === 'real' ? '仅真题' : curB.src === 'mock' ? '模拟' : '', kwTrim].filter(Boolean).join(' · ') || '搜题';
+      const scopeTag = [curB.src === 'real' ? '仅真题' : curB.src === 'mock' ? '模拟' : '', wantY ? wantY + '年' : '', kwTrim].filter(Boolean).join(' · ') || '搜题';
       if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); launchFromPool(batchPool, 0, scopeTag); };
       if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + scopeTag, false); };
 
-      const slice = scoredHits.slice(0, pageLimit);
+      const showLim = !kwTrim && !wantY && !wantT && !curB.flag ? Math.min(pageLimit, 25) : pageLimit;
+      const slice = scoredHits.slice(0, showLim);
       resBox.innerHTML = slice.length ? slice.map(function (it, idx) {
         const q = it.q, c = S.cards[q.id];
-        const prevHtml = richPreviewHtml(q, 62, true);
+        const prevRaw = richPreviewHtml(q, 76, true);
+        const prevHtml = kwTrim ? highlightPreviewHtml(prevRaw, pq.terms) : prevRaw;
         const hitTag = it.hitIn ? `<span class="bk-hit-tag">${esc(it.hitIn)}</span>` : '';
-        return `<li><a href="#" class="bk-item" data-qidx="${idx}">
+        const kindTag = q.kind === 'cond' ? '<span class="bk-kind-tag">条充</span>' : '';
+        const subLbl = q.sub || topicName(subj, q.t).split(' · ')[0];
+        return `<a href="#" class="bk-card" data-qidx="${idx}">
           <div class="bk-itop">
             <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
             <span class="bk-src-t">${esc(q.src)}</span>
-            ${hitTag}
-            <em>${esc(q.sub || '')}</em>
-            ${lvBadge(q)}
+            ${kindTag}${hitTag}
+            <span class="bk-sub-t">${esc(subLbl)}</span>
           </div>
           <div class="bk-iprev">${prevHtml}</div>
-        </a></li>`;
-      }).join('') : '<li class="row-i off" id="bkEmptyRow"><span>没有符合条件的题目</span></li>';
-      typeset(resBox, true);
+        </a>`;
+      }).join('') : '<div class="bk-empty" id="bkEmptyRow">没有符合条件的题目，换个关键词或放宽筛选试试</div>';
+      typesetChunked(resBox, '.bk-iprev', true);
 
       if (!slice.length && kwTrim && (subj === 'math' || subj === 'logic')) {
         const altSubj = subj === 'math' ? 'logic' : 'math';
@@ -5381,13 +5540,13 @@ function viewSearch() {
           const altHits = searchBank(altSubj, ad, kwTrim);
           const er = $('#bkEmptyRow');
           if (!er || !altHits.length || inp.value.trim() !== kwTrim) return;
-          er.innerHTML = `<span>当前科目无命中 · <a href="#" class="hot" id="bkJumpAlt">在「${esc(SUBJ[altSubj].name)}」中找到 ${altHits.length} 题 →</a></span>`;
+          er.innerHTML = `当前科目无命中 · <a href="#" class="hot" id="bkJumpAlt">在「${esc(SUBJ[altSubj].name)}」中找到 ${altHits.length} 题 →</a>`;
           const ja = $('#bkJumpAlt');
           if (ja) ja.onclick = ev => {
             ev.preventDefault();
             S.subj = altSubj;
             S.bankState = S.bankState || {};
-            S.bankState[altSubj] = Object.assign({ src: 'all' }, S.bankState[altSubj] || {}, { q: kwTrim });
+            S.bankState[altSubj] = Object.assign({ src: 'all', year: '0', topic: '', flag: '' }, S.bankState[altSubj] || {}, { q: kwTrim });
             save();
             viewSearch();
           };
@@ -5406,10 +5565,24 @@ function viewSearch() {
         ? `<button type="button" class="ghost bk-more" id="bkMore">加载更多（剩余 ${rem} 题）</button>`
         : '';
       const mb = $('#bkMore');
-      if (mb) mb.onclick = () => { pageLimit += 60; drawSearch(false); };
+      if (mb) mb.onclick = () => { pageLimit += 30; drawSearch(false); };
     };
 
+    box.querySelectorAll('[data-bsrc]').forEach(b => b.onclick = () => {
+      curB.src = b.dataset.bsrc;
+      box.querySelectorAll('[data-bsrc]').forEach(x => x.classList.toggle('on', x.dataset.bsrc === curB.src));
+      drawSearch(true);
+    });
+    box.querySelectorAll('[data-bflg]').forEach(b => b.onclick = () => {
+      curB.flag = curB.flag === b.dataset.bflg ? '' : b.dataset.bflg;
+      box.querySelectorAll('[data-bflg]').forEach(x => x.classList.toggle('on', x.dataset.bflg === curB.flag));
+      drawSearch(true);
+    });
+    if (yrSel) yrSel.onchange = () => { curB.year = yrSel.value; drawSearch(true); };
+    if (tpSel) tpSel.onchange = () => { curB.topic = tpSel.value; drawSearch(true); };
+
     inp.oninput = () => { clearTimeout(debTimer); debTimer = setTimeout(() => drawSearch(true), 120); };
+    inp.onkeydown = ev => { if (ev.key === 'Enter') { clearTimeout(debTimer); drawSearch(true); inp.blur(); } };
     if (clrBtn) clrBtn.onclick = () => { inp.value = ''; drawSearch(true); inp.focus(); };
 
     drawSearch(true);
@@ -6247,6 +6420,34 @@ document.addEventListener('av:bundle', function () {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 
 (function () {
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  if (isStandalone) document.documentElement.classList.add('is-standalone');
+
+  // iOS Standalone 主屏 App 左边缘右滑返回手势
+  let edgeSw = null;
+  document.addEventListener('touchstart', function (e) {
+    if (!isStandalone || e.touches.length !== 1) { edgeSw = null; return; }
+    const h = location.hash || '#/';
+    if (h === '#/' || h === '#' || h === '') { edgeSw = null; return; }
+    const t = e.touches[0];
+    if (t.clientX <= 26 && !e.target.closest('input, textarea, select, .bk-chips, .katex-display, table')) {
+      edgeSw = { x: t.clientX, y: t.clientY, t: Date.now() };
+    } else {
+      edgeSw = null;
+    }
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!edgeSw || !e.changedTouches.length) return;
+    const t = e.changedTouches[0], dx = t.clientX - edgeSw.x, dy = t.clientY - edgeSw.y, dt = Date.now() - edgeSw.t;
+    edgeSw = null;
+    if (dt < 550 && dx >= 65 && Math.abs(dy) < dx * 0.55) {
+      const backBtn = document.querySelector('#back, .wr-bback, .wr-home-back, .e2n-back, .back');
+      if (backBtn && backBtn.offsetParent !== null) backBtn.click();
+      else if (history.length > 1) history.back();
+      else location.hash = '#/';
+    }
+  }, { passive: true });
+
   const vv = window.visualViewport, rs = document.documentElement.style;
   const onVV = function () {
     const h = vv ? vv.height : window.innerHeight, top = vv ? vv.offsetTop : 0;

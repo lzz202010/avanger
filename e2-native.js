@@ -113,6 +113,7 @@
     if ((sub === 'y' || sub === 'year') && /^\d{4}$/.test(parts[2] || '')) {
       return renderYear(+parts[2]);
     }
+    if (sub === 'print') return renderPrintWorkshop(/^\d{4}$/.test(parts[2] || '') ? +parts[2] : 0);
     if (sub === 'writing') return renderE2Writing(parts[2] || '', parts[3] || '');
     if (sub === 'vocab') return renderE2Vocab();
     return renderHub();
@@ -123,136 +124,376 @@
       <a href="#/" class="e2n-back">‹ 首页</a>
       <div class="seg e2n-tabs">
         <a href="#/e2" class="${cur === 'papers' ? 'on' : ''}">真题</a>
-        <a href="#/e2/writing" class="${cur === 'writing' ? 'on' : ''}">作文默写</a>
+        <a href="#/e2/print" class="${cur === 'print' ? 'on' : ''}">A4打印</a>
+        <a href="#/e2/writing" class="${cur === 'writing' ? 'on' : ''}">作文</a>
         <a href="#/e2/vocab" class="${cur === 'vocab' ? 'on' : ''}">生词本</a>
       </div>
     </div>`;
   }
 
-  /* ───────────── 1. 英语二真题总览 (#/e2) ───────────── */
+  /* ───────────── A4 打印 HTML 构造器（同步输出至顶级 #avPrintRoot，100% 适配 iPhone Safari） ───────────── */
+  function buildE2UnitExamHtml(y, u) {
+    const isCloze = u.sec === 'cloze', isReading = u.sec === 'reading', isPartB = u.sec === 'partb';
+    const isTrans = u.sec === 'translation', isWr = u.sec === 'writing';
+    let body = `<div class="avp-unit">
+      <div class="avp-uh"><b>${esc(u.label)}</b><span>${y} 年考研英语二 · ${SEC_NAME[u.sec] || '题组'}</span></div>`;
+    if (u.dir) body += `<div class="avp-dir">${esc(u.dir)}</div>`;
+    if (u.figs && u.figs.length) {
+      body += u.figs.map(f => `<div class="avp-fig"><img src="e2/${esc(f)}" alt=""></div>`).join('');
+    }
+    if (u.pool && u.pool.length) {
+      body += `<div class="avp-pool">${u.pool.map(o => `<p><b>${esc(o.k)}.</b> ${esc(o.t)}</p>`).join('')}</div>`;
+    }
+    if (u.passage && u.passage.length) {
+      body += `<div class="avp-pass">${u.passage.map(para => {
+        if (isCloze) {
+          const clean = String(para || '').replace(/<u class="gap">(\d+)<\/u>/g, '<u style="text-decoration:none;border-bottom:0.8pt solid #111;padding:0 10pt;font-weight:700">$1</u>');
+          return `<p>${clean}</p>`;
+        }
+        return `<p>${esc(para)}</p>`;
+      }).join('')}</div>`;
+    }
+    if (u.qs && u.qs.length) {
+      if (isCloze) {
+        body += `<div class="avp-qs">${u.qs.map(q => `<div class="avp-q">
+          <div class="avp-qstem"><b>${q.n}.</b></div>
+          <div class="avp-opts is-cloze">${(q.opts || []).map(o => `<span>${esc(o)}</span>`).join('')}</div>
+        </div>`).join('')}</div>`;
+      } else if (isReading) {
+        body += `<div class="avp-qs">${u.qs.map(q => `<div class="avp-q">
+          <div class="avp-qstem"><b>${q.n}.</b> ${esc(q.stem || '')}</div>
+          <div class="avp-opts is-read">${(q.opts || []).map(o => `<span>${esc(o)}</span>`).join('')}</div>
+        </div>`).join('')}</div>`;
+      } else if (isPartB) {
+        body += `<div class="avp-qs">${u.qs.map(q => `<div class="avp-q">
+          <div class="avp-qstem"><b>${q.n}.</b> ${esc(q.stem || '')} <span style="float:right;letter-spacing:2pt">[ &nbsp;&nbsp;&nbsp; ]</span></div>
+        </div>`).join('')}</div>`;
+      }
+    }
+    if (isTrans || isWr) {
+      const nLines = isTrans ? 8 : (u.id && u.id.includes('w47') ? 10 : 14);
+      body += `<div class="avp-lines">${Array.from({ length: nLines }).map(() => '<i></i>').join('')}</div>`;
+    }
+    body += `</div>`;
+    return body;
+  }
+
+  function buildE2PrintHtml(y, p, units, mode) {
+    const modeLbl = mode === 'exam' ? '纯净刷题卷' : mode === 'key' ? '省纸答案 + 原文定位卡' : '精读复盘版';
+    const header = `<div class="avp-head">
+      <div><h1>${y} 年考研英语二真题 · ${modeLbl}</h1><p>共 ${units.length} 个单元：${units.map(u => esc(u.label.split(' · ')[0])).join(' / ')}</p></div>
+      <div class="avp-meta">avanger · A4 竖排适配</div>
+    </div>`;
+
+    if (mode === 'exam') {
+      return header + units.map(u => buildE2UnitExamHtml(y, u)).join('');
+    }
+
+    // 答案定位卡 / 精读复盘版
+    const objQs = [];
+    units.forEach(u => {
+      (u.qs || []).forEach(q => {
+        if (p.answers && p.answers[String(q.n)]) objQs.push({ u, q, ans: p.answers[String(q.n)] });
+      });
+    });
+    let ansGrid = '';
+    if (objQs.length) {
+      ansGrid = `<div class="avp-unit"><div class="avp-uh"><b>客观题速查答案（${objQs.length} 题）</b><span>对答案专用</span></div>
+        <div class="avp-ans-grid">${objQs.map(x => `<span class="avp-ans-cell"><b>${x.q.n}.</b> ${esc(x.ans)}</span>`).join('')}</div></div>`;
+    }
+    const detailHtml = units.map(u => {
+      const uQs = (u.qs || []).filter(q => q.note);
+      if (!uQs.length) return '';
+      return `<div class="avp-unit">
+        <div class="avp-uh"><b>${esc(u.label)} · ${mode === 'key' ? '定位与破题' : '逐项拆解复盘'}</b><span>${SEC_NAME[u.sec] || ''}</span></div>
+        ${uQs.map(q => {
+          const nt = q.note || {};
+          const wObj = mode === 'review' && nt.w ? nt.w : null;
+          return `<div class="avp-card">
+            <b>第 ${q.n} 题 · 答案 ${esc(nt.a || (p.answers && p.answers[String(q.n)]) || '')}${nt.loc ? ` · 原文 ${esc(nt.loc)}` : ''}</b>
+            ${nt.key ? `<p>${esc(nt.key)}</p>` : ''}
+            ${wObj ? Object.keys(wObj).map(k => `<p><b>${esc(k)} 项：</b>${esc(wObj[k])}</p>`).join('') : ''}
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('');
+    return header + ansGrid + detailHtml;
+  }
+
+  /* ───────────── 1. 英语二真题总览 (#/e2 · 紧凑年份晶片墙) ───────────── */
   async function renderHub() {
     $app.innerHTML = `<div class="e2n-shell">${topTabsHtml('papers')}<div class="e2n-loading">加载 2010–2025 英语二真题索引…</div></div>`;
     try {
       const [D, V] = await Promise.all([ensureIndex(), ensureVocab()]);
       const years = (D.years || []).slice().sort((a, b) => b - a);
       const ansAll = MY.read();
-      let touched = 0, doneQ = 0;
-      years.forEach(y => {
-        const n = ansAll[y] ? Object.keys(ansAll[y]).length : 0;
-        if (n > 0) { touched++; doneQ += n; }
-      });
+      let touched = 0;
+      years.forEach(y => { if (ansAll[y] && Object.keys(ansAll[y]).length > 0) touched++; });
       const vocabAll = V.all();
       const dueV = V.dueList().length;
       let lastY = 0;
       try { lastY = +localStorage.getItem('e2.lastYear') || 0; } catch (e) {}
       if (!years.includes(lastY)) lastY = years[0] || 2025;
 
-      const filtered = years.filter(y => {
-        if (e2Stage === 'recent') return y >= 2021;
-        if (e2Stage === 'mid') return y >= 2016 && y <= 2020;
-        if (e2Stage === 'base') return y <= 2015;
-        return true;
-      });
-
       $app.innerHTML = `<div class="e2n-shell">
         ${topTabsHtml('papers')}
 
-        <section class="e2n-stats">
-          <div><b>${touched}<em>/${years.length}</em></b><span>已刷套卷</span></div>
-          <div><b>${doneQ}</b><span>客观题已答</span></div>
-          <div><b>${vocabAll.length}</b><span>生词${dueV ? ` · 待背 ${dueV}` : ''}</span></div>
-        </section>
-
-        <div class="e2n-cta-row">
-          <a href="#/e2/y/${lastY}" class="go e2n-main-go">继续 ${lastY} 年真题</a>
-          ${dueV ? `<a href="#/e2/vocab" class="e2n-sub-go">抽背 ${dueV} 个生词</a>` : `<a href="#/e2/writing" class="e2n-sub-go">36 句作文默写</a>`}
+        <div class="e2n-tbar">
+          <a href="#/e2/print/${lastY}" class="tp-qpill has">iPhone A4 打印工坊</a>
+          <a href="#/e2/vocab" class="tp-qpill">生词本 ${vocabAll.length}${dueV ? ` · 待背${dueV}` : ''}</a>
+          <a href="#/e2/writing" class="tp-qpill">作文考前 1 页纸</a>
         </div>
 
-        <div class="e2n-flt">
-          <button type="button" class="${e2Stage === 'all' ? 'on' : ''}" data-st="all">全部 (${years.length})</button>
-          <button type="button" class="${e2Stage === 'recent' ? 'on' : ''}" data-st="recent">近 5 年冲刺 (21–25)</button>
-          <button type="button" class="${e2Stage === 'mid' ? 'on' : ''}" data-st="mid">真题进阶 (16–20)</button>
-          <button type="button" class="${e2Stage === 'base' ? 'on' : ''}" data-st="base">基础夯实 (10–15)</button>
-        </div>
-
-        <div class="e2n-ygrid">
-          ${filtered.map(y => {
-            const ix = (D.index || {})[y] || {};
+        <div class="wr-sec"><span>历年真题（2010–2025）</span><small class="mono">已刷 ${touched}/${years.length} 套</small></div>
+        <div class="tp-pgrid e2n-chipgrid">
+          ${years.map(y => {
             const n = ansAll[y] ? Object.keys(ansAll[y]).length : 0;
             const pct = Math.min(100, Math.round(n / 45 * 100));
-            const diff = Math.round(ix.diff || 3);
-            const dTag = ['', '易', '较易', '中', '难', '偏难'][diff] || '中';
-            return `<a class="e2n-ycard${n ? ' has' : ''}" href="#/e2/y/${y}">
-              <div class="e2n-ytop"><b>${y}</b><span class="e2n-dlv lv${diff}">${dTag}</span></div>
-              <div class="e2n-ymeta">${n ? `已答 ${n}/45 题` : '9 单元 · 48 题'}</div>
-              <div class="e2n-ybar"><i style="width:${pct}%"></i></div>
+            const isFull = n >= 45;
+            const isLast = lastY === y;
+            return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/e2/y/${y}">
+              ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+              <span class="tp-cname">${y}</span>
+              ${n > 0 ? `<span class="tp-pmeta">${n}/45</span>` : ''}
+              ${pct > 0 ? `<span class="tp-pbar"><i style="width:${pct}%"></i></span>` : ''}
             </a>`;
           }).join('')}
         </div>
-        <p class="ai-note">部分解析、释义与作文辅助内容为 AI 生成，请谨慎核对</p>
+        <p class="ai-note">点击年份可极速对答案、单篇精读点词或同步导出 A4 打印卷</p>
       </div>`;
-
-      $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
-        e2Stage = b.dataset.st; renderHub();
-      });
+      window.scrollTo(0, 0);
     } catch (e) {
       $app.innerHTML = `<div class="e2n-shell">${topTabsHtml('papers')}<div class="e2n-loading">${esc(e.message)}</div></div>`;
     }
   }
 
-  /* ───────────── 2. 单年真题 9 单元总览 (#/e2/y/<year>) ───────────── */
+  /* ───────────── 1.5 原生 iPhone A4 打印/导出工坊 (#/e2/print & #/e2/print/<year>) ───────────── */
+  async function renderPrintWorkshop(initYear) {
+    const D = await ensureIndex().catch(() => ({ years: [2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010] }));
+    const years = (D.years || []).slice().sort((a, b) => b - a);
+    let lastY = 0;
+    try { lastY = +localStorage.getItem('e2.lastYear') || 0; } catch (e) {}
+    let curY = years.includes(initYear) ? initYear : (years.includes(lastY) ? lastY : years[0]);
+    let curMode = 'exam'; // 'exam' | 'key' | 'review'
+    let curPreset = 'all';
+    let curPaper = null;
+    let selectedIds = new Set();
+
+    const applyPreset = (p, preset) => {
+      curPreset = preset;
+      const mine = MY.get(p.y);
+      selectedIds = new Set();
+      (p.units || []).forEach(u => {
+        if (preset === 'all') selectedIds.add(u.id);
+        else if (preset === 'reading' && u.sec === 'reading') selectedIds.add(u.id);
+        else if (preset === 'cloze' && u.sec === 'cloze') selectedIds.add(u.id);
+        else if (preset === 'partb' && u.sec === 'partb') selectedIds.add(u.id);
+        else if (preset === 'sub' && (u.sec === 'translation' || u.sec === 'writing')) selectedIds.add(u.id);
+        else if (preset === 'wrong') {
+          const hasWrong = (u.qs || []).some(q => {
+            const m = mine[String(q.n)], a = p.answers && p.answers[String(q.n)];
+            return m && a && m !== a;
+          });
+          if (hasWrong) selectedIds.add(u.id);
+        }
+      });
+    };
+
+    const paint = (loading) => {
+      const units = curPaper ? (curPaper.units || []) : [];
+      const chosen = units.filter(u => selectedIds.has(u.id));
+      const ready = !!curPaper && !loading && chosen.length > 0;
+      $app.innerHTML = `<div class="e2n-shell">
+        ${topTabsHtml('print')}
+        <div class="e2pr-head">
+          <h1>iPhone A4 打印 / 导出工坊</h1>
+          <p>纯原生同步打印：iPhone 点击下方打印后，双指放大预览即可存为 PDF 或 AirPrint</p>
+        </div>
+
+        <div class="wr-sec"><span>1. 选择年份</span><small class="mono">${curY} 年</small></div>
+        <div class="tp-pgrid e2n-chipgrid">
+          ${years.map(y => `<button type="button" class="tp-cell tp-pcell${y === curY ? ' is-active' : ''}" data-py="${y}"><span class="tp-cname">${y}</span></button>`).join('')}
+        </div>
+
+        <div class="wr-sec"><span>2. 选定打印内容</span><small class="mono">已选 ${chosen.length}/${units.length || 9} 单元</small></div>
+        <div class="e2n-flt">
+          ${[['all', '整套原卷'], ['reading', '仅阅读 Text 1–4'], ['cloze', '仅完形'], ['partb', '仅新题型'], ['sub', '翻译+作文'], ['wrong', '仅本年错题']].map(([k, lbl]) =>
+            `<button type="button" class="${curPreset === k ? 'on' : ''}" data-pre="${k}">${lbl}</button>`
+          ).join('')}
+        </div>
+
+        <div class="e2pr-units">
+          ${loading ? '<div class="e2n-loading">预加载真题数据中…</div>' : units.map(u => {
+            const on = selectedIds.has(u.id);
+            return `<label class="e2pr-u${on ? ' on' : ''}">
+              <input type="checkbox" data-uid="${esc(u.id)}" ${on ? 'checked' : ''}>
+              <span class="e2n-sec-tag ${u.sec}">${SEC_NAME[u.sec] || '题组'}</span>
+              <b>${esc(u.label)}</b>
+            </label>`;
+          }).join('')}
+        </div>
+
+        <div class="wr-sec"><span>3. 选择版式</span></div>
+        <div class="e2pr-modes">
+          <button type="button" class="e2pr-m${curMode === 'exam' ? ' on' : ''}" data-pm="exam"><b>纯净刷题卷</b><span>无答案 · 规范 A4 卷面与答题线</span></button>
+          <button type="button" class="e2pr-m${curMode === 'key' ? ' on' : ''}" data-pm="key"><b>省纸答案 + 定位卡</b><span>答案速查 + 原文段落句定位</span></button>
+          <button type="button" class="e2pr-m${curMode === 'review' ? ' on' : ''}" data-pm="review"><b>精读复盘版</b><span>含 A/B/C/D 干扰项逐项拆解</span></button>
+        </div>
+
+        <div class="e2pr-acts">
+          <button type="button" class="go e2pr-go" id="e2DoPrint" ${ready ? '' : 'disabled'}>${loading ? '加载题目中…' : chosen.length ? `打印 / 存为 PDF（${curY}年 · ${chosen.length}单元）` : '请至少勾选 1 个单元'}</button>
+          <a href="e2/pdf/e2-${curY}.pdf" download class="ghost e2pr-pdf">下载原版 PDF 备用</a>
+        </div>
+      </div>`;
+
+      $app.querySelectorAll('[data-py]').forEach(b => b.onclick = () => loadYear(+b.dataset.py));
+      $app.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => {
+        if (!curPaper) return;
+        applyPreset(curPaper, b.dataset.pre);
+        paint(false);
+      });
+      $app.querySelectorAll('[data-uid]').forEach(cb => cb.onchange = () => {
+        curPreset = 'custom';
+        if (cb.checked) selectedIds.add(cb.dataset.uid); else selectedIds.delete(cb.dataset.uid);
+        paint(false);
+      });
+      $app.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => {
+        curMode = b.dataset.pm;
+        paint(false);
+      });
+      const goBtn = $('#e2DoPrint');
+      if (goBtn) goBtn.onclick = () => {
+        if (!curPaper || !chosen.length || typeof window.avPrintHtml !== 'function') return;
+        const htmlStr = buildE2PrintHtml(curY, curPaper, chosen, curMode);
+        window.avPrintHtml(`考研英语二-${curY}年-${curMode}`, htmlStr);
+      };
+    };
+
+    const loadYear = async (y) => {
+      curY = y;
+      curPaper = null;
+      paint(true);
+      try {
+        curPaper = await ensureYear(y);
+        applyPreset(curPaper, curPreset === 'custom' ? 'all' : curPreset);
+        paint(false);
+      } catch (e) {
+        $app.innerHTML = `<div class="e2n-shell">${topTabsHtml('print')}<div class="e2n-loading">${esc(e.message)}</div></div>`;
+      }
+    };
+
+    await loadYear(curY);
+    window.scrollTo(0, 0);
+  }
+
+  /* ───────────── 2. 单年真题 9 单元总览 (#/e2/y/<year> · 极速对答案 + 单篇同步打印) ───────────── */
   async function renderYear(y) {
     $app.innerHTML = `<div class="e2n-shell"><div class="e2n-loading">加载 ${y} 年考研英语二真题…</div></div>`;
     try {
       try { localStorage.setItem('e2.lastYear', String(y)); } catch (e) {}
       const p = await ensureYear(y);
-      const yp = yearProgress(y, p);
-      const acc = yp.done ? Math.round(yp.right / yp.done * 100) + '%' : '—';
-      const firstTodo = p.units.find(u => {
-        const up = unitProgress(p, u);
-        return up.total > 0 && up.done < up.total;
-      }) || p.units[1] || p.units[0];
+      let qaOpen = false;
+      let qaRevealAll = false;
+      const qaRevealed = new Set();
 
-      $app.innerHTML = `<div class="e2n-shell">
-        <div class="e2n-top">
-          <a href="#/e2" class="e2n-back">‹ 全部年份</a>
-          <h1 class="e2n-yh">${y} 年考研英语二</h1>
-          <a href="e2/pdf/e2-${y}.pdf" download class="e2n-pdf">下载 PDF</a>
-        </div>
+      const qUnitMap = {};
+      (p.units || []).forEach(u => (u.qs || []).forEach(q => { qUnitMap[String(q.n)] = u; }));
 
-        <section class="e2n-stats">
-          <div><b>${yp.done}<em>/45</em></b><span>客观题已答</span></div>
-          <div><b>${yp.done ? yp.right : '—'}</b><span>答对题数</span></div>
-          <div><b>${acc}</b><span>正确率</span></div>
-        </section>
+      const paintYear = () => {
+        const yp = yearProgress(y, p);
+        const mine = MY.get(y);
+        const acc = yp.done ? Math.round(yp.right / yp.done * 100) + '%' : '—';
 
-        <div class="e2n-cta-row">
-          <a href="#/e2/play/${y}/${firstTodo.id}" class="go e2n-main-go">开始精刷：${esc(firstTodo.label)}</a>
-          <a href="e2/index.html?y=${y}" target="_blank" rel="noopener" class="e2n-sub-go">A4 原卷打印</a>
-        </div>
-
-        <div class="e2n-ulist">
-          ${p.units.map(u => {
-            const up = unitProgress(p, u);
-            const hasNote = NOTES.get(u.id);
-            const status = up.total > 0
-              ? (up.done ? `${up.right}/${up.done}${up.done === up.total ? ' · 完成' : ''}` : `${up.total} 题`)
-              : (hasNote ? '已练笔' : '主观题');
-            const stCls = up.total > 0 && up.done === up.total
-              ? (up.right / up.total >= 0.8 ? 'ok' : 'warn')
-              : '';
-            return `<a class="e2n-urow" href="#/e2/play/${y}/${u.id}">
-              <span class="e2n-sec-tag ${u.sec}">${SEC_NAME[u.sec] || '题组'}</span>
-              <div class="e2n-umain">
-                <div class="e2n-utop"><b>${esc(u.label)}</b><span class="e2n-udiff">${esc((u.diff && u.diff.tag) || '中')}</span></div>
-                <div class="e2n-usub">${esc((u.diff && u.diff.why) || '真题精刷 · 点词即查')}</div>
+        let qaHtml = '';
+        if (qaOpen) {
+          const objNums = Object.keys(p.answers || {}).map(Number).sort((a, b) => a - b);
+          qaHtml = `<section class="e2qa-panel">
+            <div class="e2qa-bar">
+              <b>极速对答案（1–45）· 已答 ${yp.done}/45 · 正确 ${yp.right} (${acc})</b>
+              <div class="e2qa-acts">
+                <button type="button" class="e2qa-btn" id="e2QaTogAll">${qaRevealAll ? '遮罩全部答案' : '显示全部答案'}</button>
               </div>
-              <span class="e2n-ust ${stCls}">${status}</span>
-            </a>`;
-          }).join('')}
-        </div>
-        <p class="ai-note">部分解析与释义为 AI 生成，请谨慎核对</p>
-      </div>`;
+            </div>
+            <div class="e2qa-grid">
+              ${objNums.map(n => {
+                const k = String(n), ans = p.answers[k], pick = mine[k] || '';
+                const show = qaRevealAll || qaRevealed.has(k);
+                const opts = n >= 41 ? ['A', 'B', 'C', 'D', 'E', 'F', 'G'] : ['A', 'B', 'C', 'D'];
+                const isOk = pick && pick === ans, isBad = pick && pick !== ans;
+                const u = qUnitMap[k];
+                return `<div class="e2qa-row${isBad && show ? ' is-bad' : isOk && show ? ' is-ok' : ''}">
+                  <span class="e2qa-no">${n}</span>
+                  <div class="e2qa-opts">${opts.map(L => `<button type="button" class="e2qa-o${pick === L ? ' pick' : ''}${show && ans === L ? ' ans' : ''}" data-qaq="${k}" data-qaa="${L}">${L}</button>`).join('')}</div>
+                  <button type="button" class="e2qa-mask${show ? ' on' : ''}" data-qarev="${k}">${show ? esc(ans) : '答案'}</button>
+                  ${isBad && show && u ? `<a class="e2qa-jump" href="#/e2/play/${y}/${u.id}" title="跳精读">精读→</a>` : ''}
+                </div>`;
+              }).join('')}
+            </div>
+          </section>`;
+        }
+
+        $app.innerHTML = `<div class="e2n-shell">
+          <div class="e2n-top">
+            <a href="#/e2" class="e2n-back">‹ 全部年份</a>
+            <h1 class="e2n-yh">${y} 年考研英语二</h1>
+            <a href="e2/pdf/e2-${y}.pdf" download class="e2n-pdf">原版 PDF</a>
+          </div>
+
+          <div class="e2n-cta-row e2y-acts">
+            <a href="#/e2/print/${y}" class="go e2n-main-go">打印 / 导出 A4</a>
+            <button type="button" class="e2n-sub-go${qaOpen ? ' on' : ''}" id="e2QaToggle">${qaOpen ? '收起对答案' : `极速对答案 (${yp.done}/45)`}</button>
+          </div>
+
+          ${qaHtml}
+
+          <div class="e2n-ulist">
+            ${p.units.map(u => {
+              const up = unitProgress(p, u);
+              const hasNote = NOTES.get(u.id);
+              const status = up.total > 0
+                ? (up.done ? `${up.right}/${up.done}${up.done === up.total ? '✓' : ''}` : `${up.total}题`)
+                : (hasNote ? '已练' : '主观');
+              const stCls = up.total > 0 && up.done === up.total
+                ? (up.right / up.total >= 0.8 ? 'ok' : 'warn')
+                : '';
+              return `<div class="e2n-urow-wrap">
+                <a class="e2n-urow" href="#/e2/play/${y}/${u.id}">
+                  <span class="e2n-sec-tag ${u.sec}">${SEC_NAME[u.sec] || '题组'}</span>
+                  <div class="e2n-umain">
+                    <div class="e2n-utop"><b>${esc(u.label)}</b><span class="e2n-udiff">${esc((u.diff && u.diff.tag) || '中')}</span></div>
+                    <div class="e2n-usub">${esc((u.diff && u.diff.why) || '真题精刷 · 点词即查')}</div>
+                  </div>
+                  <span class="e2n-ust ${stCls}">${status}</span>
+                </a>
+                <button type="button" class="e2n-uprint" data-uprint="${esc(u.id)}" title="同步打印本篇 A4">打印</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <p class="ai-note">点击任意单元进入精读点词；右侧「打印」一键输出单篇纯净 A4 卷</p>
+        </div>`;
+
+        const qtg = $('#e2QaToggle');
+        if (qtg) qtg.onclick = () => { qaOpen = !qaOpen; paintYear(); };
+        const qall = $('#e2QaTogAll');
+        if (qall) qall.onclick = () => { qaRevealAll = !qaRevealAll; paintYear(); };
+        $app.querySelectorAll('[data-qaq][data-qaa]').forEach(b => b.onclick = () => {
+          MY.set(y, b.dataset.qaq, b.dataset.qaa);
+          qaRevealed.add(b.dataset.qaq);
+          paintYear();
+        });
+        $app.querySelectorAll('[data-qarev]').forEach(b => b.onclick = () => {
+          const k = b.dataset.qarev;
+          if (qaRevealed.has(k)) qaRevealed.delete(k); else qaRevealed.add(k);
+          paintYear();
+        });
+        $app.querySelectorAll('[data-uprint]').forEach(b => b.onclick = () => {
+          const u = p.units.find(x => x.id === b.dataset.uprint);
+          if (!u || typeof window.avPrintHtml !== 'function') return;
+          window.avPrintHtml(`英语二-${y}-${u.label}`, buildE2PrintHtml(y, p, [u], 'exam'));
+        });
+      };
+
+      paintYear();
       window.scrollTo(0, 0);
     } catch (e) {
       $app.innerHTML = `<div class="e2n-shell">${topTabsHtml('papers')}<div class="e2n-loading">${esc(e.message)}</div></div>`;
@@ -922,7 +1163,7 @@
             <a href="#/e2/y/${y}" class="e2n-back">‹ ${y}</a>
             <span class="e2p-title">${esc(u.label)}</span>
             <button type="button" class="wr-timer${unitLeft === 0 ? ' over' : unitTimerOn ? ' on' : ''}" id="e2Timer">${(unitLeft === 0 ? '超时 ' : unitTimerOn ? '计时 ' : '') + fmtMMSS(unitLeft)}</button>
-            <a href="e2/pdf/e2-${y}.pdf" download class="e2n-pdf">PDF</a>
+            <button type="button" class="e2n-pdf" id="e2PrintUnit">打印本篇</button>
           </div>
 
           ${focusBarHtml}
@@ -958,6 +1199,14 @@
           const tEl = $app.querySelector(scrollTargetSel);
           if (tEl) tEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+
+        // 绑定单篇同步打印
+        const pub = $('#e2PrintUnit');
+        if (pub) pub.onclick = () => {
+          if (typeof window.avPrintHtml === 'function') {
+            window.avPrintHtml(`英语二-${y}-${u.label}`, buildE2PrintHtml(y, p, [u], 'exam'));
+          }
+        };
 
         // 绑定整篇倒计时
         const tb = $('#e2Timer');
@@ -1345,6 +1594,10 @@
 
       $app.innerHTML = `<div class="e2n-shell">
         ${topTabsHtml('writing')}
+        <div class="wr-kit-bar">
+          <div><b>英语二作文考前卡</b><span>36 句核心得分句 + 大小作文模板</span></div>
+          <button type="button" class="go wr-kit-print" id="e2WrPrint1P">打印考前 1 页纸</button>
+        </div>
         <div class="seg e2w-subseg">
           <button type="button" class="${e2WrTab === 'drill' ? 'on' : ''}" data-wt="drill">36句默写</button>
           <button type="button" class="${e2WrTab === 'tpl' ? 'on' : ''}" data-wt="tpl">万能模板</button>
@@ -1354,6 +1607,23 @@
         ${body}
         <p class="ai-note">部分模板与范文含 AI 辅助整理，请谨慎核对</p>
       </div>`;
+
+      const wp1 = $('#e2WrPrint1P');
+      if (wp1) wp1.onclick = () => {
+        if (typeof window.avPrintHtml !== 'function') return;
+        const drills = (W2.drill || []).slice(0, 24);
+        const h1p = `<div class="avp-head">
+          <div><h1>考研英语二作文 · 考前 1 页纸</h1><p>核心得分功能句（填空实词已标粗）· 大/小作文速览</p></div>
+          <div class="avp-meta">avanger · A4 考前便携版</div>
+        </div>
+        <div class="avp-unit"><div class="avp-uh"><b>一、24 句高频得分骨架句</b><span>考场直接拼装</span></div>
+          ${drills.map((d, i) => `<div class="avp-card">
+            <p><b>${i + 1}.</b> ${esc(d.s).replace('___', `<u><b>${esc(d.a || '')}</b></u>`)}</p>
+            <p style="color:#444">${esc(d.zh || '')}</p>
+          </div>`).join('')}
+        </div>`;
+        window.avPrintHtml('英语二作文-考前1页纸', h1p);
+      };
 
       $app.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => {
         e2WrTab = b.dataset.wt; renderE2Writing(e2WrTab);
@@ -1468,7 +1738,10 @@
 
           ${all.length ? `<section class="e2v-bar">
             <div><b>FSRS 遗忘抽背</b><span>${due.length ? `待复习 ${due.length} 词 · 共 ${all.length} 词` : `今日已清零 · 共 ${all.length} 词`}</span></div>
-            <button type="button" class="e2v-start${due.length ? ' primary' : ''}" id="e2vToggle">${DECK.on ? '收起抽背' : due.length ? `抽背 ${Math.min(20, due.length)} 词` : '再来一轮'}</button>
+            <div class="e2v-bacts">
+              <button type="button" class="e2v-start" id="e2vPrintFold">打印 A4 对折默写纸</button>
+              <button type="button" class="e2v-start${due.length ? ' primary' : ''}" id="e2vToggle">${DECK.on ? '收起抽背' : due.length ? `抽背 ${Math.min(20, due.length)} 词` : '再来一轮'}</button>
+            </div>
           </section>` : ''}
 
           ${deckHtml}
@@ -1511,6 +1784,21 @@
           <p class="ai-note">部分词典释义为 AI 辅助整理，请谨慎核对</p>
         </div>`;
 
+        const pf = $('#e2vPrintFold');
+        if (pf) pf.onclick = () => {
+          if (typeof window.avPrintHtml !== 'function' || !all.length) return;
+          const rows = all.map((it, i) => `<tr>
+            <td style="width:46%"><b>${i + 1}. ${esc(it.word)}</b></td>
+            <td class="avp-vfold"></td>
+            <td style="width:54%">${esc(it.gloss || '—')}${it.source ? ` <span style="color:#666;font-size:8.5pt">(${esc(V.sourceText(it.source))})</span>` : ''}</td>
+          </tr>`).join('');
+          const vHtml = `<div class="avp-head">
+            <div><h1>英语二生词本 · A4 对折默写纸</h1><p>共 ${all.length} 词 · 沿中间虚线对折即可中英互测</p></div>
+            <div class="avp-meta">avanger · 对折默写版</div>
+          </div>
+          <table class="avp-vtable"><thead><tr><th>英文单词（折左）</th><th class="avp-vfold"></th><th>中文释义与出处（折右）</th></tr></thead><tbody>${rows}</tbody></table>`;
+          window.avPrintHtml('英语二生词本-A4对折默写纸', vHtml);
+        };
         const tg = $('#e2vToggle');
         if (tg) tg.onclick = () => {
           if (DECK.on) { DECK.on = false; paintVocab(); return; }

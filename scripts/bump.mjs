@@ -30,6 +30,7 @@ bumpFile('app.js', s =>
 );
 bumpFile('sw.js', s =>
   s.replace(/const CACHE = 'avanger-\d+';/, `const CACHE = 'avanger-${tag}';`)
+    .replace(/\b(style\.css|files\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
 );
 bumpFile('version.json', s => {
   const obj = JSON.parse(s);
