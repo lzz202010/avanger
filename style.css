@@ -3596,6 +3596,11 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   font-weight: 500;
   line-height: 1.25;
 }
+.tp-pcell .tp-cname,
+.tp-pred-cell .tp-cname {
+  flex: 0 0 auto;
+  overflow: visible;
+}
 .tp-cright {
   flex: none;
   display: inline-flex;

@@ -16,7 +16,7 @@ const SUBJ = {
   logic: { name: '逻辑', pts: 2, per: 30, sec: 120, tgt: 46 },
   gk: { name: '公考', pts: 1, per: 135, sec: 55, tgt: 95 }
 };
-const OFFLINE_MODS = { gk: true, e2: false, or: true };
+const OFFLINE_MODS = { gk: true, e2: true, or: true };
 const ACTIVE_SUBJS = () => Object.keys(SUBJ).filter(k => !OFFLINE_MODS[k]);
 function sanitizeActiveState() {
   if (!S) return;
@@ -1717,7 +1717,7 @@ function ensureStyleSheet(part) {
 function loadWriting(cb) {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120628';
+  const v = '?v=26120629';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1731,7 +1731,7 @@ function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120628';
+  t.src = 'e2-native.js?v=26120629';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1739,7 +1739,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120628';
+  t.src = 'data-math-formulas.js?v=26120629';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1747,7 +1747,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120628';
+  t.src = 'logic-notes-index.js?v=26120629';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2239,9 +2239,6 @@ function viewHomeWR() {
   const gzYears = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
   const jzYears = [2026, 2025, 2024, 2023, 2022, 2021];
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
-  const cues = part === 'lz'
-    ? [['is-blue', '26 分钟'], ['is-amber', '画「前 → 后」箭头'], ['is-green', '挑最稳 4 处 × 100 字']]
-    : [['is-blue', '35 分钟'], ['is-amber', '3 分钟定「谁 + 做什么 + 得什么」'], ['is-green', '标题 + 3 分论点 + 真案例']];
   const renderWall = (years, suffix, prefix) => years.map(y => {
     const id = part + y + suffix;
     const done = !!readMap[id];
@@ -2261,11 +2258,10 @@ function viewHomeWR() {
         <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
       <div class="tp-qlinks">
-        <a class="tp-qpill" href="#/writing/guide">方法速览</a>
-        <a class="tp-qpill has" href="#/writing/kit">素材·打印</a>
+        <a class="tp-qpill" href="#/writing/guide">方法</a>
+        <a class="tp-qpill has" href="#/writing/kit">素材</a>
       </div>
     </div>
-    <div class="wr-cue-pills">${cues.map(([cls, txt]) => `<span class="wr-cue-pill ${cls}">${txt}</span>`).join('')}</div>
   </section>
   <div class="tp-mod">
     <div class="tp-mod-h">
@@ -2281,7 +2277,7 @@ function viewHomeWR() {
     </div>
     <div class="tp-pgrid is-wide">${renderWall(jzYears, 'j', '经综')}</div>
   </div>
-  <p class="ai-note">纸笔实战伴侣 · 纸上列提纲后一键核对原文定位与成文蓝图</p>`);
+  <p class="ai-note">AI 辅助整理，请结合真题核对</p>`);
   app.querySelectorAll('[data-wrp]').forEach(b => b.onclick = () => {
     wr.homePart = b.dataset.wrp;
     store('gzb.wr.v1', wr);
@@ -2305,14 +2301,18 @@ function readE2Summary() {
 function viewHomeE2() {
   const e2 = readE2Summary();
   const ansAll = load('e2.myans', {}) || {};
+  const wrongMap = load('e2.wrong.v1', {}) || {};
+  const wrongPending = Object.values(wrongMap).filter(x => x && !x.fixed).length;
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
       <div class="tp-qlinks e2h-links">
-        <a class="tp-qpill has" href="#/e2/print${e2.lastY ? '/' + e2.lastY : ''}">A4 打印工坊</a>
-        <a class="tp-qpill" href="#/e2/vocab">生词本${e2.vocabN ? ' ' + e2.vocabN : ''}${e2.dueV ? ' · 待背' + e2.dueV : ''}</a>
-        <a class="tp-qpill" href="#/e2/writing">作文考前卡</a>
+        <a class="tp-qpill has" href="#/e2/print${e2.lastY ? '/' + e2.lastY : ''}">试卷打印</a>
+        <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
+        <a class="tp-qpill" href="#/e2/vocab">生词本${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
+        <a class="tp-qpill" href="#/e2/writing">作文</a>
+        <a class="tp-qpill" href="#/e2/diag">诊断</a>
       </div>
     </div>
   </section>
@@ -2336,16 +2336,7 @@ function viewHomeE2() {
       }).join('')}
     </div>
   </div>
-  <div class="tp-mod">
-    <div class="tp-mod-h"><span class="tp-mod-l"><b>高效工具</b></span><span class="tp-mod-r"><span class="mono">4 项</span></span></div>
-    <div class="tp-grid">
-      <a class="tp-cell" href="#/e2/print"><span class="tp-cname">iPhone A4 打印/导出</span><span class="tp-cright"><span class="tp-pmeta">PDF</span></span></a>
-      <a class="tp-cell" href="#/e2/vocab"><span class="tp-cname">生词本 &amp; 对折默写纸</span><span class="tp-cright"><span class="tp-pmeta">${e2.vocabN}词</span></span></a>
-      <a class="tp-cell" href="#/e2/writing"><span class="tp-cname">作文模板 &amp; 1页纸</span><span class="tp-cright"><span class="tp-pmeta">36句</span></span></a>
-      <a class="tp-cell" href="#/e2/y/${e2.lastY || 2025}"><span class="tp-cname">极速对答案</span><span class="tp-cright"><span class="tp-pmeta">${e2.lastY || 2025}</span></span></a>
-    </div>
-  </div>
-  <p class="ai-note">支持 iPhone Safari 整卷/单篇 A4 打印与存为 PDF</p>`);
+  <p class="ai-note">支持整卷或单篇 A4 打印与导出 PDF</p>`);
 }
 function calcStreak() {
   let streak = 0;
@@ -6320,7 +6311,7 @@ function route() {
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
-  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash) || /^#\/e2\/play\//.test(location.hash));
+  document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
   document.body.classList.toggle('e2mode', false);
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }

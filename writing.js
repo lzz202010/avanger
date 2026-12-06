@@ -85,10 +85,6 @@
     const mocks = ITEMS.filter(x => x.part === part && x.kind === '模拟');
     const doneN = ITEMS.filter(x => x.part === part && wr.read[x.id]).length;
     const totN = ITEMS.filter(x => x.part === part).length;
-    const cues = part === 'lz'
-      ? [['is-blue', '26 分钟'], ['is-amber', '画「前 → 后」箭头'], ['is-green', '挑最稳 4 处 × 100 字']]
-      : [['is-blue', '35 分钟'], ['is-amber', '3 分钟定「谁 + 做什么 + 得什么」'], ['is-green', '标题 + 3 分论点 + 真案例']];
-
     const wall = (title, list, isWide) => {
       if (!list.length) return '';
       return `<div class="wr-sec"><span>${esc(title)}</span><small class="mono">${list.length} 篇</small></div>
@@ -110,7 +106,7 @@
     $app.innerHTML = `<div class="wr-shell">
       <div class="wr-top">
         <a href="#/" class="wr-home-back">‹ 首页</a>
-        <h1>写作纸笔实战</h1>
+        <h1>写作</h1>
         <span class="mono wr-done-cnt">${doneN}/${totN}</span>
       </div>
 
@@ -120,18 +116,16 @@
           <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wf="ls">论说文</button>
         </div>
         <div class="tp-qlinks">
-          <a class="tp-qpill" href="#/writing/guide/${part}">方法速览</a>
-          <a class="tp-qpill has" href="#/writing/kit">素材·打印</a>
+          <a class="tp-qpill" href="#/writing/guide/${part}">方法</a>
+          <a class="tp-qpill has" href="#/writing/kit">素材</a>
         </div>
       </div>
-
-      <div class="wr-cue-pills">${cues.map(([cls, txt]) => `<span class="wr-cue-pill ${cls}">${txt}</span>`).join('')}</div>
 
       ${wall(part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题', realGz, false)}
       ${wall('经济类联考真题', realJz, true)}
       ${wall('考前模拟题', mocks, true)}
 
-      <p class="ai-note">点击任意年份进入纸笔实战 · 解析与原文双向定位</p>
+      <p class="ai-note">AI 辅助整理，请结合真题核对</p>
     </div>`;
 
     if (typeof syncSegThumbs === 'function') syncSegThumbs($app);
@@ -558,7 +552,7 @@
 
         box.innerHTML = `<div class="wr-kit-bar">
           <div><b>写作方法速览</b><span>精简考场核心动作，直接照步骤执行</span></div>
-          <button type="button" class="go wr-kit-print" id="wrGuidePrint">打印 A4 1页纸</button>
+          <button type="button" class="go wr-kit-print" id="wrGuidePrint">打印 A4</button>
         </div>
         <div class="seg sm2 wr-gseg">
           <button type="button" class="${tab === 'lz' ? 'on' : ''}" data-gt="lz">论证有效性分析</button>
