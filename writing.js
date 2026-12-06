@@ -1,5 +1,5 @@
 /* avanger · 管综写作纸笔实战引擎 (路由 #/writing…)
-   极简三页闭环：真题晶片墙 (#/writing) → 纸笔实战核对页 (#/writing/read/<id>) → 考场套路 (#/writing/guide) / 武器库 (#/writing/kit)
+   极简三页闭环：真题晶片墙 (#/writing) → 纸笔实战校对页 (#/writing/read/<id>) → 方法速览 (#/writing/guide) / 素材与打印 (#/writing/kit)
    状态持久化于 localStorage['gzb.wr.v1']，100% 兼容旧存档。 */
 (function () {
   'use strict';
@@ -85,9 +85,9 @@
     const mocks = ITEMS.filter(x => x.part === part && x.kind === '模拟');
     const doneN = ITEMS.filter(x => x.part === part && wr.read[x.id]).length;
     const totN = ITEMS.filter(x => x.part === part).length;
-    const cue = part === 'lz'
-      ? '26 分钟 · 读一句画「前 → 后」箭头 · 挑最稳 4 处按「引原句 + 指跳步 + 给反例」各写 100 字'
-      : '35 分钟 · 3 分钟定「谁 + 做什么 + 得什么」· 纸上写下：标题 + 3 个分论点 + 1 个真案例';
+    const cues = part === 'lz'
+      ? [['is-blue', '26 分钟'], ['is-amber', '画「前 → 后」箭头'], ['is-green', '挑最稳 4 处 × 100 字']]
+      : [['is-blue', '35 分钟'], ['is-amber', '3 分钟定「谁 + 做什么 + 得什么」'], ['is-green', '标题 + 3 分论点 + 真案例']];
 
     const wall = (title, list, isWide) => {
       if (!list.length) return '';
@@ -120,12 +120,12 @@
           <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wf="ls">论说文</button>
         </div>
         <div class="tp-qlinks">
-          <a class="tp-qpill" href="#/writing/guide/${part}">考场套路</a>
-          <a class="tp-qpill has" href="#/writing/kit">武器库·打印</a>
+          <a class="tp-qpill" href="#/writing/guide/${part}">方法速览</a>
+          <a class="tp-qpill has" href="#/writing/kit">素材·打印</a>
         </div>
       </div>
 
-      <div class="wr-cue-strip">${cue}</div>
+      <div class="wr-cue-pills">${cues.map(([cls, txt]) => `<span class="wr-cue-pill ${cls}">${txt}</span>`).join('')}</div>
 
       ${wall(part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题', realGz, false)}
       ${wall('经济类联考真题', realJz, true)}
@@ -205,7 +205,49 @@
     scrollFn();
   }
 
-  /* ───────────── 2. 单题纸笔实战核对页 (#/writing/read/<id>) ───────────── */
+  /* ───────────── 2. 单题纸笔实战校对页 (#/writing/read/<id>) ───────────── */
+  function emphInline(str) {
+    let s = esc(str || '');
+    s = s.replace(/([「“][^」”]{1,22}[」”]|&quot;[^&]{1,22}&quot;)/g, '<strong class="wr-kw">$1</strong>');
+    s = s.replace(/(并非|未必|不等于|不等同于|忽略了|缺乏|无法|不能|还可能|还有|而非)/g, '<b class="wr-em">$1</b>');
+    return s;
+  }
+
+  function renderReadableWhy(str) {
+    const raw = String(str || '').trim();
+    if (!raw) return '';
+    const parts = raw.split(/(?<=[。；！？])/).map(x => x.trim()).filter(Boolean);
+    if (parts.length >= 2 && raw.length > 42) {
+      return `<ul class="wr-bullets">${parts.map(p => `<li>${emphInline(p)}</li>`).join('')}</ul>`;
+    }
+    return `<p class="wr-why-p">${emphInline(raw)}</p>`;
+  }
+
+  function renderJumpHtml(jump) {
+    const m = String(jump || '').match(/^([^↛]+)↛([\s\S]+)$/);
+    if (m) {
+      const a = m[1].trim().replace(/^[「“]|[」”]$/g, '');
+      const b = m[2].trim().replace(/^[「“]|[」”]$/g, '');
+      return `<span class="wr-jp-a">${esc(a)}</span><span class="wr-jp-arr" aria-label="推不出">↛</span><span class="wr-jp-b">${esc(b)}</span>`;
+    }
+    return `<span class="wr-jp-a">${emphInline(jump)}</span>`;
+  }
+
+  function roleToneCls(role) {
+    if (/破题|开头/.test(role)) return 'is-blue';
+    if (/让步|对策|反驳/.test(role)) return 'is-amber';
+    if (/收尾|结尾/.test(role)) return 'is-slate';
+    return 'is-green';
+  }
+
+  function renderRedlineItem(r) {
+    const m = String(r || '').match(/^别写成[「“]([^」”]+)[」”][：:]\s*([\s\S]*)$/);
+    if (m) {
+      return `<div class="wr-rl-row"><span class="wr-rl-bad">误区</span><div class="wr-rl-txt"><b>${esc(m[1])}</b><small>${emphInline(m[2])}</small></div></div>`;
+    }
+    return `<div class="wr-rl-row"><span class="wr-rl-bad">红线</span><div class="wr-rl-txt"><small>${emphInline(r)}</small></div></div>`;
+  }
+
   function renderEssayFold(es, isLz) {
     if (!es || !es.paras || !es.paras.length) return '';
     const n = es.paras.length;
@@ -218,7 +260,7 @@
       <summary><b>参考范文：${esc(es.title || '范文')}</b><span>${es.count ? es.count + ' 字 · ' : ''}带结构标注</span></summary>
       <div class="wr-essay">
         <h3>${esc(es.title || '')}</h3>
-        ${es.paras.map((p, i) => `<div class="wr-essay-row"><span class="wr-erole">${roleOf(i)}</span><p>${esc(p)}</p></div>`).join('')}
+        ${es.paras.map((p, i) => `<div class="wr-essay-row"><span class="wr-erole ${roleToneCls(roleOf(i))}">${roleOf(i)}</span><p>${esc(p)}</p></div>`).join('')}
       </div>
     </details>`;
   }
@@ -280,7 +322,7 @@
 
     mountFrame(label(it) + ' · ' + PART_S[it.part], '#/writing', function (body) {
       const markedSet = new Set(wr.marks[it.id] || []);
-      let isOpen = revealedId === it.id;
+      let isOpen = true; // 默认直接展示定位与拆解，方便纸笔校对答案
 
       const coreFlaws = isLz && st ? (st.flaws || []).filter(f => f.core) : [];
       const extraFlaws = isLz && st ? (st.flaws || []).filter(f => !f.core) : [];
@@ -291,8 +333,8 @@
         matEl.innerHTML = (it.material || []).map((p, i) => {
           const inner = (isLz && isOpen && coreFlaws.length)
             ? highlightMaterialPara(p, i, coreFlaws)
-            : esc(p);
-          return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>¶${i + 1}</em>${inner}</p>`;
+            : (!isLz ? emphInline(p) : esc(p));
+          return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>¶${i + 1}</em><span>${inner}</span></p>`;
         }).join('');
 
         if (isLz) {
@@ -317,22 +359,14 @@
 
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
         <h1>${esc(titleOf(it))}</h1>
-        <div class="wr-steps-bar">
-          ${isLz
-            ? '<span><b>①</b> 读材料标疑点</span><i>→</i><span><b>②</b> 纸上列 4 处跳步</span><i>→</i><span><b>③</b> 展开核对原文定位</span>'
-            : '<span><b>①</b> 读材料抓矛盾</span><i>→</i><span><b>②</b> 纸上定标题+3分论点</span><i>→</i><span><b>③</b> 展开蓝图防偏</span>'}
+        <div class="wr-sec">
+          <span>真题材料${isLz && isOpen ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : ''}</span>
+          <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
         </div>
-        <div class="wr-sec"><span>真题材料</span><small>${isLz ? '点击段落标红疑点；展开后自动标出 ①②③④ 位置' : '先在纸上写好「谁 + 做什么 + 得什么」'}</small></div>
         <div class="wr-mat" id="wrMat"></div>
-        <button type="button" class="wr-mask${isOpen ? ' is-open' : ''}" id="wrMaskBtn">
-          <span class="wr-mask-l">${isOpen
-            ? (isLz ? '原文定位与 4 处必写拆解已展开' : '极简 4 步成文蓝图已展开')
-            : (isLz ? '纸上列出 4 处「前→后」跳步后，点击展开定位与拆解' : '纸上定好标题与 3 个分论点后，点击展开成文蓝图')}</span>
-          <span class="wr-mask-r">${isOpen ? '收起 ▴' : '展开 ▾'}</span>
-        </button>
         <div id="wrAns"></div>`;
 
-      const maskBtn = body.querySelector('#wrMaskBtn');
+      const togBtn = body.querySelector('#wrToggleShow');
       const ansBox = body.querySelector('#wrAns');
 
       function renderEndActions() {
@@ -345,22 +379,34 @@
 
       function renderAnswers() {
         paintMaterial();
-        if (!isOpen) { ansBox.innerHTML = ''; return; }
+        if (togBtn) togBtn.textContent = isOpen ? '隐藏答案' : '显示答案';
+        if (!isOpen) {
+          ansBox.innerHTML = `<button type="button" class="wr-mask" id="wrQuickOpen">
+            <span class="wr-mask-l">${isLz ? '答案已暂时隐藏 · 点击重新显示定位与拆解' : '成文蓝图已暂时隐藏 · 点击重新显示'}</span>
+            <span class="wr-mask-r">显示 ▾</span>
+          </button>`;
+          const qo = ansBox.querySelector('#wrQuickOpen');
+          if (qo) qo.onclick = () => { isOpen = true; renderAnswers(); };
+          return;
+        }
 
         if (isLz) {
           const flawCard = (f, isExtra) => `<article class="wr-flaw-card${isExtra ? ' is-extra' : ''}" id="wrFlaw${f.idx}">
             <div class="wr-flaw-top">
               <span class="wr-flaw-no">${CIRC[f.idx] || f.idx}</span>
-              <span class="wr-kind lz">${esc(f.type)}</span>
+              <span class="wr-type-pill">${esc(f.type)}</span>
               ${!isExtra ? `<button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位原文 ¶${f.paraIdx + 1} ↑</button>` : `<span class="wr-yr">¶${f.paraIdx + 1}</span>`}
             </div>
-            <div class="wr-jump">${esc(f.jump)}</div>
-            <p class="wr-why"><b>怎么反驳：</b>${esc(f.why)}</p>
+            <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
+            <div class="wr-why-box">
+              <span class="wr-why-lbl">破点</span>
+              <div class="wr-why-body">${renderReadableWhy(f.why)}</div>
+            </div>
             ${(f.samplePara || f.skeleton) ? `<details class="wr-mini-fold">
-              <summary>看本处考场下笔示范 &amp; 句式</summary>
+              <summary>考场 100 字示范段与句式</summary>
               <div class="wr-mini-in">
-                ${f.samplePara ? `<p class="wr-sample-p"><b>考场 100 字示范：</b>${esc(f.samplePara)}</p>` : ''}
-                ${f.skeleton ? `<p class="wr-skel-p"><b>万能句式：</b>${esc(f.skeleton)}</p>` : ''}
+                ${f.samplePara ? `<p class="wr-sample-p"><b>得分示范：</b>${emphInline(f.samplePara)}</p>` : ''}
+                ${f.skeleton ? `<p class="wr-skel-p"><b>句式骨架：</b>${emphInline(f.skeleton)}</p>` : ''}
               </div>
             </details>` : ''}
           </article>`;
@@ -369,10 +415,10 @@
             idx: i + 1, type: pt[0], paraIdx: 0, jump: pt[0], why: pt[1], samplePara: '', skeleton: ''
           }));
 
-          ansBox.innerHTML = `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>点击「定位原文」双向跳转</small></div>
+          ansBox.innerHTML = `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>点「定位原文」双向跳转</small></div>
           <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>
           ${extraFlaws.length ? `<details class="wr-fold">
-            <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，以下仅供拓展</span></summary>
+            <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余仅供拓展</span></summary>
             <div class="wr-comp-in wr-flaw-list">${extraFlaws.map(f => flawCard(f, true)).join('')}</div>
           </details>` : ''}
           ${renderEssayFold(it.essay, true)}
@@ -395,34 +441,34 @@
           const cases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
 
           ansBox.innerHTML = `<section class="wr-thesis-card">
-            <div class="wr-bch"><b>① 一句话定盘</b><span class="wr-tag is-main">${esc(scope)}</span></div>
-            <p class="wr-thesis-txt">${esc(thesis)}</p>
+            <div class="wr-bch"><b>① 一句话定盘</b><span class="wr-scope-pill">${esc(scope)}</span></div>
+            <p class="wr-thesis-txt">${emphInline(thesis)}</p>
             ${redlines.length ? `<div class="wr-redlines">
-              <b>防偏红线</b>
-              ${redlines.map(r => `<p>• ${esc(r)}</p>`).join('')}
+              <div class="wr-rl-head">防偏红线</div>
+              ${redlines.map(renderRedlineItem).join('')}
             </div>` : ''}
           </section>
 
           <div class="wr-sec"><span>② 五段骨架提纲</span><small>对照纸面提纲核对层次</small></div>
           <div class="wr-timeline">
             ${outline.map(step => `<div class="wr-tl-row">
-              <span class="wr-tl-role">${esc(step.role)}</span>
+              <span class="wr-tl-role ${roleToneCls(step.role)}">${esc(step.role)}</span>
               <div class="wr-tl-body">
-                <b>${esc(step.point)}</b>
-                ${step.how ? `<p>${esc(step.how)}</p>` : ''}
+                <b>${emphInline(step.point)}</b>
+                ${step.how ? `<div class="wr-tl-how">${renderReadableWhy(step.how)}</div>` : ''}
               </div>
             </div>`).join('')}
           </div>
 
           ${cases.length ? `<div class="wr-sec"><span>③ 本题精选案例（1 正 1 反）</span><small>点开看 80 字考场论证段</small></div>
           <div class="wr-case-minis">
-            ${cases.map(c => `<details class="wr-case-mini">
+            ${cases.map(c => `<details class="wr-case-mini ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">
               <summary>
-                <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}</span>
+                <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
                 <b>${esc(c.name)}</b>
                 <span class="wr-cm-fact">${esc(c.fact || '')}</span>
               </summary>
-              <div class="wr-cm-body"><p>${esc(c.argPara || '')}</p></div>
+              <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
             </details>`).join('')}
           </div>` : ''}
 
@@ -446,30 +492,21 @@
         };
       }
 
-      if (maskBtn) maskBtn.onclick = () => {
+      if (togBtn) togBtn.onclick = () => {
         isOpen = !isOpen;
-        revealedId = isOpen ? it.id : null;
-        if (isOpen && !wr.read[it.id]) { wr.read[it.id] = Date.now(); save(); }
-        maskBtn.classList.toggle('is-open', isOpen);
-        maskBtn.querySelector('.wr-mask-l').textContent = isOpen
-          ? (isLz ? '原文定位与 4 处必写拆解已展开' : '极简 4 步成文蓝图已展开')
-          : (isLz ? '纸上列出 4 处「前→后」跳步后，点击展开定位与拆解' : '纸上定好标题与 3 个分论点后，点击展开成文蓝图');
-        maskBtn.querySelector('.wr-mask-r').textContent = isOpen ? '收起 ▴' : '展开 ▾';
         renderAnswers();
-        if (isOpen) ansBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
 
-      paintMaterial();
-      if (isOpen) renderAnswers();
+      renderAnswers();
     }, foot, isLz ? 26 * 60 : 35 * 60);
     document.title = '写作 · ' + titleOf(it);
   }
 
-  /* ───────────── 3. 考场套路：极简动作手册 (#/writing/guide) ───────────── */
+  /* ───────────── 3. 写作方法速览 (#/writing/guide) ───────────── */
   function buildGuidePrintHtml() {
     const lz = M.lz || {}, ls = M.ls || {};
     return `<div class="avp-head">
-      <div><h1>管综写作 · 考场套路 1 页纸</h1><p>论效 3 步找错 + 5 类漏洞 + 1+6 骨架 · 论说 3 步审题 + 4 词联想法</p></div>
+      <div><h1>管综写作 · 方法速览 1 页纸</h1><p>论效 3 步找错 + 5 类漏洞 + 1+6 骨架 · 论说 3 步审题 + 4 词联想法</p></div>
       <div class="avp-meta">avanger · A4 考前速记</div>
     </div>
     <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（26 分钟 · 600 字）</b><span>找准 4 处比背名词重要</span></div>
@@ -485,7 +522,7 @@
 
   function renderGuide(initTab) {
     let tab = initTab === 'ls' ? 'ls' : 'lz';
-    mountFrame('考场套路', '#/writing', function (box) {
+    mountFrame('写作方法速览', '#/writing', function (box) {
       const paint = () => {
         const lz = M.lz || {}, ls = M.ls || {};
         const st = lz.structure || {};
@@ -520,7 +557,7 @@
             </section>`;
 
         box.innerHTML = `<div class="wr-kit-bar">
-          <div><b>考场极简套路</b><span>砍掉废话，只留上场直接能用的动作</span></div>
+          <div><b>写作方法速览</b><span>精简考场核心动作，直接照步骤执行</span></div>
           <button type="button" class="go wr-kit-print" id="wrGuidePrint">打印 A4 1页纸</button>
         </div>
         <div class="seg sm2 wr-gseg">
@@ -531,15 +568,15 @@
 
         if (typeof syncSegThumbs === 'function') syncSegThumbs(box);
         const pb = box.querySelector('#wrGuidePrint');
-        if (pb) pb.onclick = () => { if (typeof window.avPrintHtml === 'function') window.avPrintHtml('管综写作-考场套路1页纸', buildGuidePrintHtml()); };
+        if (pb) pb.onclick = () => { if (typeof window.avPrintHtml === 'function') window.avPrintHtml('管综写作-方法速览1页纸', buildGuidePrintHtml()); };
         box.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { tab = b.dataset.gt; paint(); });
       };
       paint();
     }, '<a class="wr-foot-lnk" href="#/writing">去刷历年真题 →</a>', 0);
-    document.title = '考场套路 · 写作';
+    document.title = '方法速览 · 写作';
   }
 
-  /* ───────────── 4. 便携武器库 & A4 考前速记单 (#/writing/kit) ───────────── */
+  /* ───────────── 4. 写作素材与打印 (#/writing/kit) ───────────── */
   function buildWritingCheatPrintHtml() {
     const fItems = ((WB.fallacies && WB.fallacies.items) || []).slice(0, 10);
     const tGroups = (WB.templates && WB.templates.groups) || [];
@@ -579,7 +616,7 @@
     const tGroups = (WB.templates && WB.templates.groups) || [];
     let curGid = tGroups[0] ? tGroups[0].id : '';
 
-    mountFrame('素材武器库 & A4打印', '#/writing', function (box) {
+    mountFrame('写作素材与打印', '#/writing', function (box) {
       const paint = () => {
         let inner = '';
         if (tab === 'traps') {
@@ -640,7 +677,7 @@
         }
 
         box.innerHTML = `<div class="wr-kit-bar">
-          <div><b>素材武器库</b><span>审题防偏 · 商业案例 · 功能句式</span></div>
+          <div><b>写作素材与打印</b><span>审题防偏 · 商业案例 · 功能句式</span></div>
           <button type="button" class="go wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
         </div>
         <div class="seg wr-seg">
@@ -666,7 +703,7 @@
       };
       paint();
     }, '<a class="wr-foot-lnk" href="#/writing">回真题年份墙 →</a>', 0);
-    document.title = '武器库 · 写作';
+    document.title = '素材与打印 · 写作';
   }
 
   window.addEventListener('hashchange', function () {

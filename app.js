@@ -1717,7 +1717,7 @@ function ensureStyleSheet(part) {
 function loadWriting(cb) {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120627';
+  const v = '?v=26120628';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1731,7 +1731,7 @@ function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120627';
+  t.src = 'e2-native.js?v=26120628';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1739,7 +1739,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120627';
+  t.src = 'data-math-formulas.js?v=26120628';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1747,7 +1747,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120627';
+  t.src = 'logic-notes-index.js?v=26120628';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2239,9 +2239,9 @@ function viewHomeWR() {
   const gzYears = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011];
   const jzYears = [2026, 2025, 2024, 2023, 2022, 2021];
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
-  const cue = part === 'lz'
-    ? '26 分钟 · 读一句画「前 → 后」箭头 · 挑最稳 4 处按「引原句 + 指跳步 + 给反例」各写 100 字'
-    : '35 分钟 · 3 分钟定「谁 + 做什么 + 得什么」· 纸上写下：标题 + 3 个分论点 + 1 个真案例';
+  const cues = part === 'lz'
+    ? [['is-blue', '26 分钟'], ['is-amber', '画「前 → 后」箭头'], ['is-green', '挑最稳 4 处 × 100 字']]
+    : [['is-blue', '35 分钟'], ['is-amber', '3 分钟定「谁 + 做什么 + 得什么」'], ['is-green', '标题 + 3 分论点 + 真案例']];
   const renderWall = (years, suffix, prefix) => years.map(y => {
     const id = part + y + suffix;
     const done = !!readMap[id];
@@ -2261,11 +2261,11 @@ function viewHomeWR() {
         <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
       <div class="tp-qlinks">
-        <a class="tp-qpill" href="#/writing/guide">考场套路</a>
-        <a class="tp-qpill has" href="#/writing/kit">武器库·打印</a>
+        <a class="tp-qpill" href="#/writing/guide">方法速览</a>
+        <a class="tp-qpill has" href="#/writing/kit">素材·打印</a>
       </div>
     </div>
-    <div class="wr-cue-strip">${cue}</div>
+    <div class="wr-cue-pills">${cues.map(([cls, txt]) => `<span class="wr-cue-pill ${cls}">${txt}</span>`).join('')}</div>
   </section>
   <div class="tp-mod">
     <div class="tp-mod-h">

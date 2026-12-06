@@ -678,3 +678,157 @@
 }
 .wr-essay-row p { flex: 1; margin: 0; text-indent: 0; }
 .wr-gseg { width: 100%; margin-bottom: 12px; }
+
+/* ───── v26120628 深度打磨：语义四色体系 + 可读性分点精排 + 琥珀原文荧光 ───── */
+:root {
+  --wr-amber: #fbbf24;
+  --wr-amber-bg: rgba(251, 191, 36, 0.14);
+  --wr-amber-bd: rgba(251, 191, 36, 0.34);
+  --wr-green: #4ade80;
+  --wr-green-bg: rgba(74, 222, 128, 0.11);
+  --wr-green-bd: rgba(74, 222, 128, 0.32);
+  --wr-red: #f87171;
+  --wr-red-bg: rgba(248, 113, 113, 0.11);
+  --wr-red-bd: rgba(248, 113, 113, 0.32);
+  --wr-blue: var(--acc);
+  --wr-blue-bg: color-mix(in srgb, var(--acc) 12%, transparent);
+  --wr-blue-bd: color-mix(in srgb, var(--acc) 34%, var(--line));
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --wr-amber: #b45309;
+    --wr-amber-bg: rgba(245, 158, 11, 0.13);
+    --wr-amber-bd: rgba(217, 119, 6, 0.36);
+    --wr-green: #15803d;
+    --wr-green-bg: rgba(22, 163, 74, 0.09);
+    --wr-green-bd: rgba(22, 163, 74, 0.28);
+    --wr-red: #dc2626;
+    --wr-red-bg: rgba(220, 38, 38, 0.075);
+    --wr-red-bd: rgba(220, 38, 38, 0.26);
+  }
+}
+:root[data-theme="light"] {
+  --wr-amber: #b45309;
+  --wr-amber-bg: rgba(245, 158, 11, 0.13);
+  --wr-amber-bd: rgba(217, 119, 6, 0.36);
+  --wr-green: #15803d;
+  --wr-green-bg: rgba(22, 163, 74, 0.09);
+  --wr-green-bd: rgba(22, 163, 74, 0.28);
+  --wr-red: #dc2626;
+  --wr-red-bg: rgba(220, 38, 38, 0.075);
+  --wr-red-bd: rgba(220, 38, 38, 0.26);
+}
+
+/* 3 枚语义短口诀胶囊 */
+.wr-cue-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.wr-cue-pill {
+  padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; line-height: 1.5;
+  border: 1px solid var(--line);
+}
+.wr-cue-pill.is-blue { color: var(--wr-blue); background: var(--wr-blue-bg); border-color: var(--wr-blue-bd); }
+.wr-cue-pill.is-amber { color: var(--wr-amber); background: var(--wr-amber-bg); border-color: var(--wr-amber-bd); }
+.wr-cue-pill.is-green { color: var(--wr-green); background: var(--wr-green-bg); border-color: var(--wr-green-bd); }
+
+/* 原文呼吸感与琥珀荧光高亮 */
+.wr-mat { padding: 15px 16px; line-height: 1.92; letter-spacing: 0.012em; }
+.wr-mp { display: flex; align-items: baseline; gap: 8px; margin: 0 0 13px; padding: 5px 7px; }
+.wr-mp:last-child { margin-bottom: 0; }
+.wr-mp em {
+  flex: none; padding: 1px 6px; border-radius: 5px; background: var(--bg2);
+  font-size: 11px; font-weight: 600; color: var(--mute); margin-right: 0;
+}
+.wr-mp > span { flex: 1; min-width: 0; }
+.wr-hl-legend { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--wr-amber); }
+.wr-tog-btn {
+  padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--card); color: var(--soft); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.wr-tog-btn:hover { border-color: var(--wr-blue); color: var(--wr-blue); }
+
+.wr-hl-span {
+  background: var(--wr-amber-bg);
+  color: inherit; border-bottom: 2px solid var(--wr-amber);
+  border-radius: 4px; padding: 1px 3px; cursor: pointer;
+}
+.wr-hl-span:hover { background: color-mix(in srgb, var(--wr-amber) 24%, transparent); }
+.wr-badge-num { color: var(--wr-amber); font-weight: 800; margin-right: 3px; }
+
+/* 论证漏洞卡：琥珀头 + 红断层跳步 + 翠绿破点列表 */
+.wr-flaw-card { padding: 14px 15px; border-radius: 13px; }
+.wr-flaw-no { color: var(--wr-amber); font-size: 16px; }
+.wr-type-pill {
+  padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700;
+  color: var(--wr-amber); background: var(--wr-amber-bg); border: 1px solid var(--wr-amber-bd);
+}
+.wr-loc-btn {
+  color: var(--wr-blue); background: var(--wr-blue-bg); border-color: var(--wr-blue-bd);
+}
+.wr-jump {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  padding: 9px 12px; margin-bottom: 10px; border-radius: 9px;
+  background: var(--wr-amber-bg); border-left: 3px solid var(--wr-amber);
+  font-size: 13.5px; font-weight: 600; line-height: 1.55; color: var(--ink);
+}
+.wr-jp-arr {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 6px; border-radius: 5px; font-weight: 800; font-size: 14px;
+  color: var(--wr-red); background: var(--wr-red-bg);
+}
+.wr-jp-b { color: var(--ink); }
+
+.wr-why-box {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 9px 12px; border-radius: 9px;
+  background: var(--wr-green-bg); border-left: 3px solid var(--wr-green);
+}
+.wr-why-lbl {
+  flex: none; padding: 1px 6px; border-radius: 5px; margin-top: 2px;
+  font-size: 11px; font-weight: 700; color: var(--wr-green);
+  background: color-mix(in srgb, var(--wr-green) 16%, var(--card));
+}
+.wr-why-body { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.72; color: var(--ink); }
+.wr-why-p { margin: 0; }
+
+/* 可读性分点与微强调 */
+.wr-bullets { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+.wr-bullets li { margin: 0; line-height: 1.72; }
+.wr-kw {
+  font-weight: 700; color: var(--ink);
+  background: color-mix(in srgb, var(--wr-blue) 11%, transparent);
+  padding: 0 3px; border-radius: 4px;
+}
+.wr-em { font-weight: 700; color: var(--wr-amber); }
+
+/* 论说文定盘卡 + 朱砂红防偏 + 多色五段骨架 */
+.wr-thesis-card {
+  border-color: var(--wr-blue-bd); border-left: 3.5px solid var(--wr-blue);
+  background: color-mix(in srgb, var(--wr-blue) 4%, var(--card));
+}
+.wr-scope-pill {
+  padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  color: var(--wr-blue); background: var(--wr-blue-bg); border: 1px solid var(--wr-blue-bd);
+}
+.wr-redlines {
+  background: var(--wr-red-bg); border: 1px solid var(--wr-red-bd);
+  border-left: 3px solid var(--wr-red); padding: 10px 12px;
+}
+.wr-rl-head { font-size: 12px; font-weight: 700; color: var(--wr-red); margin-bottom: 6px; }
+.wr-rl-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 7px; }
+.wr-rl-row:last-child { margin-bottom: 0; }
+.wr-rl-bad {
+  flex: none; padding: 1px 6px; border-radius: 5px; margin-top: 2px;
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--wr-red);
+}
+.wr-rl-txt { flex: 1; min-width: 0; }
+.wr-rl-txt b { display: block; font-size: 13px; color: var(--ink); line-height: 1.45; }
+.wr-rl-txt small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); line-height: 1.6; }
+
+.wr-tl-role.is-blue, .wr-erole.is-blue { color: var(--wr-blue); background: var(--wr-blue-bg); }
+.wr-tl-role.is-green, .wr-erole.is-green { color: var(--wr-green); background: var(--wr-green-bg); }
+.wr-tl-role.is-amber, .wr-erole.is-amber { color: var(--wr-amber); background: var(--wr-amber-bg); }
+.wr-tl-role.is-slate, .wr-erole.is-slate { color: var(--soft); background: var(--bg2); }
+.wr-tl-how { margin-top: 5px; font-size: 12.8px; color: var(--soft); line-height: 1.68; }
+.wr-tl-how .wr-bullets { gap: 4px; }
+
+.wr-case-mini.is-pos { border-left: 3px solid var(--wr-green); }
+.wr-case-mini.is-neg { border-left: 3px solid var(--wr-red); }
