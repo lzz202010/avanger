@@ -2979,172 +2979,15 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
    套卷答案遮罩 · 刷题题号跳转 · 同源母题卡 · 秒杀结构化排版 · iOS Safari
    ═══════════════════════════════════════════════════════════════════════ */
 
-/* 1. 顶栏内置智能搜题 */
-.top { gap: 10px; }
-.hdr-search {
-  position: relative;
-  flex: 1 1 220px;
-  max-width: 340px;
-  margin-left: auto;
-  min-width: 0;
-}
-.hdr-search-trigger { display: none; }
-.hdr-search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 99px;
-  background: var(--bg2);
-  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
-  transition: border-color .16s var(--ease), background-color .16s var(--ease), box-shadow .16s var(--ease);
-}
-.hdr-search-box:focus-within {
-  background: var(--card);
-  border-color: color-mix(in srgb, var(--acc) 55%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 12%, transparent);
-}
-.hdr-search-ico { flex: none; color: var(--mute); }
-.hdr-search-box input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 13.5px;
-  line-height: 1.4;
-}
-.hdr-search-box input::-webkit-search-cancel-button { -webkit-appearance: none; }
-.hdr-search-clr {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--mute) 18%, transparent);
-  color: var(--soft);
-  font-size: 13px;
-  line-height: 1;
-  display: inline-grid;
-  place-items: center;
-}
-.hdr-search-cancel {
-  display: none;
-  flex: none;
-  border: 0;
-  background: none;
-  color: var(--soft);
-  font-size: 14px;
-  padding: 0 4px;
-}
-.hdr-search-pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: min(420px, calc(100vw - 24px));
-  max-height: min(72vh, 72dvh);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 14px 38px rgba(0, 0, 0, .14), var(--hi);
-  padding: 10px;
-  z-index: 60;
-}
-.hs-sec + .hs-sec { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.hs-h { font-size: 12px; font-weight: 600; color: var(--mute); margin-bottom: 8px; padding: 0 2px; }
-.hs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.hs-chip {
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  color: var(--ink);
-  font-size: 12.5px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  transition: border-color .14s var(--ease), color .14s var(--ease);
-}
-.hs-chip:hover { border-color: var(--acc); color: var(--acc); }
-.hs-list { display: flex; flex-direction: column; gap: 2px; }
-.hs-item {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  padding: 8px 9px;
-  border-radius: 9px;
-  transition: background-color .14s var(--ease);
-}
-.hs-item:hover { background: var(--bg2); }
-.hs-itop { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); margin-bottom: 2px; }
-.hs-itop b { color: var(--ink); font-weight: 600; }
-.hs-itop em { font-style: normal; color: var(--mute); margin-left: auto; }
-.hs-tag {
-  font-size: 11px;
+/* 1. 搜题命中来源微标签 */
+.bk-hit-tag {
+  font-size: 10.5px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 5px;
   color: var(--acc);
   background: color-mix(in srgb, var(--acc) 10%, transparent);
-}
-.hs-tag.is-wr { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
-.hs-iprev {
-  font-size: 13px;
-  color: var(--soft);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hs-more {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 8px 10px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  color: var(--acc);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-}
-.hs-empty { padding: 18px 10px; text-align: center; font-size: 13px; color: var(--mute); }
-.nav { margin-left: 0; }
-
-@media (max-width: 700px) {
-  .top { padding: 8px 14px; padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; }
-  .hdr-search { flex: 0 0 auto; max-width: none; }
-  .hdr-search-box { display: none; }
-  .hdr-search-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 99px;
-    border: 1px solid var(--line);
-    background: var(--bg2);
-    color: var(--soft);
-    font-size: 13px;
-  }
-  .top.is-searching .logo,
-  .top.is-searching .nav,
-  .top.is-searching .theme-btn { display: none !important; }
-  .top.is-searching .hdr-search { flex: 1 1 100%; width: 100%; }
-  .top.is-searching .hdr-search-trigger { display: none; }
-  .top.is-searching .hdr-search-box { display: flex; width: 100%; height: 38px; }
-  .top.is-searching .hdr-search-cancel { display: inline-block; }
-  .top.is-searching .hdr-search-pop {
-    position: fixed;
-    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
-    left: 10px;
-    right: 10px;
-    width: auto;
-    max-height: calc(100dvh - 80px - env(safe-area-inset-top));
-  }
 }
 
 /* 2. 极简首页单行工具栏 & 外层卡片「进行中」标记 */
@@ -3716,15 +3559,6 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   font-size: 0.94em;
 }
 
-.hs-item.is-sel { background: color-mix(in srgb, var(--acc) 8%, var(--bg2)); }
-.hs-hit-tag {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: var(--soft);
-  background: var(--bg2);
-}
 @media (max-width: 520px) {
   .tp-pcell { padding: 0 5px; gap: 3px; }
   .tp-pcell .tp-cname { overflow: visible; text-overflow: clip; font-size: 13px; }

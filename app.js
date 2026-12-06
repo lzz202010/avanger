@@ -1668,7 +1668,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120624';
+  const v = '?v=26120625';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1681,7 +1681,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120624';
+  t.src = 'e2-native.js?v=26120625';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1689,7 +1689,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120624';
+  t.src = 'data-math-formulas.js?v=26120625';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1697,7 +1697,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120624';
+  t.src = 'logic-notes-index.js?v=26120625';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -5316,14 +5316,16 @@ function viewSearch() {
       if (clrBtn) clrBtn.hidden = !curB.q;
       save();
 
-      let hits;
-      if (curB.q.trim()) {
-        hits = searchBank(subj, d, curB.q)
-          .filter(x => (curB.src === 'real' ? x.q.real : curB.src === 'mock' ? !x.q.real : true))
-          .map(x => x.q);
+      let scoredHits, hits;
+      const kwTrim = curB.q.trim();
+      if (kwTrim) {
+        scoredHits = searchBank(subj, d, kwTrim)
+          .filter(x => (curB.src === 'real' ? x.q.real : curB.src === 'mock' ? !x.q.real : true));
+        hits = scoredHits.map(x => x.q);
       } else {
         hits = d.qs.filter(q => (curB.src === 'real' ? q.real : curB.src === 'mock' ? !q.real : true))
           .sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0) || (b.y || 0) - (a.y || 0) || qNoOf(a) - qNoOf(b));
+        scoredHits = hits.map(q => ({ q, hitIn: '' }));
       }
       const undoneHits = hits.filter(q => !S.cards[q.id]);
 
@@ -5351,25 +5353,48 @@ function viewSearch() {
       };
 
       const goBtn = $('#bkGoHit'), prBtn = $('#bkPrHit');
-      const scopeTag = [curB.src === 'real' ? '仅真题' : curB.src === 'mock' ? '模拟' : '', curB.q.trim()].filter(Boolean).join(' · ') || '搜题';
+      const scopeTag = [curB.src === 'real' ? '仅真题' : curB.src === 'mock' ? '模拟' : '', kwTrim].filter(Boolean).join(' · ') || '搜题';
       if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); launchFromPool(batchPool, 0, scopeTag); };
       if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + scopeTag, false); };
 
-      const slice = hits.slice(0, pageLimit);
-      resBox.innerHTML = slice.length ? slice.map(function (q, idx) {
-        const c = S.cards[q.id];
-        const prevHtml = richPreviewHtml(q, 62, false);
+      const slice = scoredHits.slice(0, pageLimit);
+      resBox.innerHTML = slice.length ? slice.map(function (it, idx) {
+        const q = it.q, c = S.cards[q.id];
+        const prevHtml = richPreviewHtml(q, 62, true);
+        const hitTag = it.hitIn ? `<span class="bk-hit-tag">${esc(it.hitIn)}</span>` : '';
         return `<li><a href="#" class="bk-item" data-qidx="${idx}">
           <div class="bk-itop">
             <i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>
             <span class="bk-src-t">${esc(q.src)}</span>
+            ${hitTag}
             <em>${esc(q.sub || '')}</em>
             ${lvBadge(q)}
           </div>
           <div class="bk-iprev">${prevHtml}</div>
         </a></li>`;
-      }).join('') : '<li class="row-i off"><span>没有符合条件的题目</span></li>';
+      }).join('') : '<li class="row-i off" id="bkEmptyRow"><span>没有符合条件的题目</span></li>';
       typeset(resBox, true);
+
+      if (!slice.length && kwTrim && (subj === 'math' || subj === 'logic')) {
+        const altSubj = subj === 'math' ? 'logic' : 'math';
+        const showAlt = (ad) => {
+          const altHits = searchBank(altSubj, ad, kwTrim);
+          const er = $('#bkEmptyRow');
+          if (!er || !altHits.length || inp.value.trim() !== kwTrim) return;
+          er.innerHTML = `<span>当前科目无命中 · <a href="#" class="hot" id="bkJumpAlt">在「${esc(SUBJ[altSubj].name)}」中找到 ${altHits.length} 题 →</a></span>`;
+          const ja = $('#bkJumpAlt');
+          if (ja) ja.onclick = ev => {
+            ev.preventDefault();
+            S.subj = altSubj;
+            S.bankState = S.bankState || {};
+            S.bankState[altSubj] = Object.assign({ src: 'all' }, S.bankState[altSubj] || {}, { q: kwTrim });
+            save();
+            viewSearch();
+          };
+        };
+        if (DATA[altSubj] && DATA[altSubj].byId) showAlt(DATA[altSubj]);
+        else loadData(altSubj).then(showAlt).catch(() => {});
+      }
 
       resBox.querySelectorAll('[data-qidx]').forEach(el => el.onclick = function (ev) {
         ev.preventDefault();
@@ -5985,8 +6010,10 @@ function viewE2(h) {
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '考点'], ['#/me', '我的']];
-  const activeHref = (r === 'wrongs' || r === 'me') ? '#/me' : '#/';
+  const links = [['#/', '考点'], ['#/search', '搜题'], ['#/me', '我的']];
+  const activeHref = (r === 'search' || r === 'bank') ? '#/search'
+    : (r === 'wrongs' || r === 'me') ? '#/me'
+    : '#/';
   nav.innerHTML = links.map(([href, lbl]) =>
     `<a href="${href}" class="${href === activeHref ? 'on' : ''}"${href === activeHref ? ' aria-current="page"' : ''}>${lbl}</a>`).join('');
 }
@@ -6088,176 +6115,6 @@ function searchBank(subj, d, rawQuery) {
   }
   scored.sort((a, b) => b.score - a.score || (b.q.y || 0) - (a.q.y || 0) || qNoOf(a.q) - qNoOf(b.q));
   return scored;
-}
-function initHeaderSearch() {
-  const wrap = $('#hdrSearch'), hdr = $('#topHeader'), inp = $('#hdrSearchIn');
-  const clr = $('#hdrSearchClr'), pop = $('#hdrSearchPop');
-  const mobBtn = $('#hdrSearchMobBtn'), cancelBtn = $('#hdrSearchCancel');
-  if (!wrap || !inp || !pop) return;
-  let open = false, deb = null, selIdx = -1, curItems = [];
-
-  const showBarOnly = () => {
-    wrap.classList.add('is-open');
-    if (hdr) hdr.classList.add('is-searching');
-  };
-  const closePop = () => {
-    clearTimeout(deb);
-    open = false;
-    selIdx = -1;
-    curItems = [];
-    pop.hidden = true;
-    wrap.classList.remove('is-open');
-    if (hdr) hdr.classList.remove('is-searching');
-  };
-  const openOneQ = (subj, d, q) => {
-    closePop();
-    inp.blur();
-    const ids = [];
-    pushQ({ ids }, d, q);
-    startSession({ mode: 'one', subj: subj, ids: ids, realOnly: 1, title: q.src || '搜题直达' });
-  };
-  const syncSel = () => {
-    pop.querySelectorAll('.hs-item').forEach((el, i) => {
-      el.classList.toggle('is-sel', i === selIdx);
-      if (i === selIdx) el.scrollIntoView({ block: 'nearest' });
-    });
-  };
-  const renderList = (hits, kwRaw, crossSubj, primarySubj) => {
-    curItems = hits.slice(0, 10);
-    selIdx = curItems.length ? 0 : -1;
-    pop.hidden = false;
-    open = true;
-    if (!curItems.length) {
-      pop.innerHTML = `<div class="hs-empty">未找到「${esc(kwRaw)}」相关题目</div>`;
-      return;
-    }
-    pop.innerHTML = `<div class="hs-list">${curItems.map((it, i) => {
-      const q = it.q, c = S.cards[q.id];
-      const subjTag = crossSubj ? `<span class="hs-tag">${esc(SUBJ[it.subj].name)}</span>` : '';
-      const hitTag = it.hitIn ? `<span class="hs-hit-tag">${esc(it.hitIn)}</span>` : '';
-      return `<button type="button" class="hs-item${i === selIdx ? ' is-sel' : ''}" data-hsidx="${i}">
-        <div class="hs-itop"><i class="dot ${c ? (c.p === q.ans ? 'y' : c.kind === 'slip' ? 's' : 'n') : ''}"></i>${subjTag}<b>${esc(q.src)}</b>${hitTag}<em>${esc(q.sub || topicName(it.subj, q.t).split(' · ')[0])}</em></div>
-        <div class="hs-iprev">${richPreviewHtml(q, 54, true)}</div>
-      </button>`;
-    }).join('')}</div>
-    <button type="button" class="hs-more" id="hsGoAll">查看全部 ${hits.length} 条「${esc(kwRaw)}」结果 →</button>`;
-    typeset(pop, true);
-
-    pop.querySelectorAll('[data-hsidx]').forEach(b => b.onclick = () => {
-      const it = curItems[+b.dataset.hsidx];
-      if (it && DATA[it.subj]) openOneQ(it.subj, DATA[it.subj], it.q);
-    });
-    const goAll = $('#hsGoAll');
-    if (goAll) goAll.onclick = () => {
-      const targetSubj = crossSubj ? curItems[0].subj : primarySubj;
-      S.subj = targetSubj;
-      S.bankState = S.bankState || {};
-      S.bankState[targetSubj] = Object.assign({ src: 'all' }, S.bankState[targetSubj] || {}, { q: kwRaw });
-      save();
-      closePop();
-      location.hash = '#/search';
-    };
-  };
-  const renderPop = () => {
-    const subj = SUBJ[S.subj] ? S.subj : 'math';
-    const kwRaw = (inp.value || '').trim();
-    if (clr) clr.hidden = !kwRaw;
-    // 关闭空输入搜索推荐：未输入关键词时绝不弹出推荐面板
-    if (!kwRaw) {
-      open = false;
-      selIdx = -1;
-      curItems = [];
-      pop.hidden = true;
-      return;
-    }
-    const d = DATA[subj];
-    if (!d || !d.byId) {
-      pop.hidden = false;
-      open = true;
-      pop.innerHTML = '<div class="hs-empty">正在加载题库…</div>';
-      loadData(subj).then(() => { if ((inp.value || '').trim() === kwRaw) renderPop(); }).catch(() => {
-        if ((inp.value || '').trim() === kwRaw) pop.innerHTML = '<div class="hs-empty">题库加载失败</div>';
-      });
-      return;
-    }
-    const hits = searchBank(subj, d, kwRaw);
-    if (hits.length) {
-      renderList(hits, kwRaw, false, subj);
-      return;
-    }
-    // 跨科目智能兜底：当前科目无命中时自动查另一主科（math <-> logic）
-    const altSubj = subj === 'math' ? 'logic' : 'math';
-    if (DATA[altSubj] && DATA[altSubj].byId) {
-      renderList(searchBank(altSubj, DATA[altSubj], kwRaw), kwRaw, true, subj);
-      return;
-    }
-    pop.hidden = false;
-    open = true;
-    pop.innerHTML = `<div class="hs-empty">正在跨科检索「${esc(kwRaw)}」…</div>`;
-    loadData(altSubj).then(ad => {
-      if (!open || (inp.value || '').trim() !== kwRaw) return;
-      renderList(searchBank(altSubj, ad, kwRaw), kwRaw, true, subj);
-    }).catch(() => {
-      if (open && (inp.value || '').trim() === kwRaw) renderList([], kwRaw, false, subj);
-    });
-  };
-
-  inp.addEventListener('focus', () => {
-    showBarOnly();
-    if ((inp.value || '').trim()) renderPop();
-  });
-  inp.addEventListener('input', () => {
-    showBarOnly();
-    clearTimeout(deb);
-    deb = setTimeout(renderPop, 90);
-  });
-  inp.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') { ev.preventDefault(); closePop(); inp.blur(); }
-    else if (ev.key === 'ArrowDown' && open && curItems.length) {
-      ev.preventDefault();
-      selIdx = (selIdx + 1) % curItems.length;
-      syncSel();
-    } else if (ev.key === 'ArrowUp' && open && curItems.length) {
-      ev.preventDefault();
-      selIdx = (selIdx - 1 + curItems.length) % curItems.length;
-      syncSel();
-    } else if (ev.key === 'Enter') {
-      ev.preventDefault();
-      if (open && selIdx >= 0 && curItems[selIdx]) {
-        const it = curItems[selIdx];
-        if (DATA[it.subj]) { openOneQ(it.subj, DATA[it.subj], it.q); return; }
-      }
-      const kw = (inp.value || '').trim();
-      if (!kw) return;
-      const subj = SUBJ[S.subj] ? S.subj : 'math';
-      S.bankState = S.bankState || {};
-      S.bankState[subj] = Object.assign({ src: 'all' }, S.bankState[subj] || {}, { q: kw });
-      save();
-      closePop();
-      inp.blur();
-      location.hash = '#/search';
-    }
-  });
-  if (clr) clr.onclick = () => { inp.value = ''; renderPop(); inp.focus(); };
-  if (mobBtn) mobBtn.onclick = () => { showBarOnly(); setTimeout(() => inp.focus(), 20); };
-  if (cancelBtn) cancelBtn.onclick = () => { inp.value = ''; closePop(); inp.blur(); };
-  document.addEventListener('click', ev => {
-    if ((open || wrap.classList.contains('is-open')) && !wrap.contains(ev.target)) closePop();
-  });
-  document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && (open || wrap.classList.contains('is-open'))) {
-      ev.preventDefault();
-      closePop();
-      inp.blur();
-      return;
-    }
-    if (ev.key === '/' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !document.body.classList.contains('playing') && !/INPUT|TEXTAREA|SELECT/.test((ev.target || {}).tagName || '')) {
-      ev.preventDefault();
-      showBarOnly();
-      inp.focus();
-    }
-  });
-  window.addEventListener('hashchange', closePop);
 }
 
 function route() {
@@ -6387,7 +6244,7 @@ document.addEventListener('av:bundle', function () {
     if (document.querySelector('.q') || (pred && !pred.innerHTML.trim())) route();
   } catch (e) {}
 });
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { initHeaderSearch(); route(); }); else { initHeaderSearch(); route(); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 
 (function () {
   const vv = window.visualViewport, rs = document.documentElement.style;
