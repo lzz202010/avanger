@@ -3610,3 +3610,89 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   .pk-sheet .pk-sum { padding: 12px 12px; gap: 10px; }
   .pk-sheet .pk-body { padding: 6px 13px 16px; }
 }
+
+
+/* 8. 首页高密度「年份晶片墙」（v26120622 · 省空间且保持直觉） */
+.tp-pgrid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.tp-pgrid.is-wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 520px) {
+  .tp-pgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .tp-pgrid.is-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.tp-pcell,
+.tp-pred-cell {
+  position: relative;
+  overflow: hidden;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+}
+.tp-pcell .tp-cname,
+.tp-pred-cell .tp-cname {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tp-pred-cell .tp-cname { font-family: var(--sans); }
+.tp-pcell .tp-live-dot,
+.tp-pred-cell .tp-live-dot {
+  margin-right: 0;
+  flex: none;
+}
+.tp-pmeta {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.tp-live-chip {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 14%, transparent);
+}
+.tp-pbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+.tp-pbar i {
+  display: block;
+  height: 100%;
+  background: var(--acc);
+}
+.tp-pcell.is-full,
+.tp-pred-cell.is-full {
+  border-color: color-mix(in srgb, var(--ok) 36%, var(--line));
+  background: color-mix(in srgb, var(--ok) 5%, var(--card));
+}
+.tp-pcell.is-full .tp-pbar i,
+.tp-pred-cell.is-full .tp-pbar i {
+  background: var(--ok);
+}
+.tp-pcell.is-active,
+.tp-pred-cell.is-active {
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--acc) 55%, var(--line));
+  background: color-mix(in srgb, var(--acc) 7%, var(--card));
+}

@@ -1404,9 +1404,11 @@ function chooseNext(cur, d) {
 }
 
 /* ───────────── 作答记录 ───────────── */
+const WRONG_THINK_SEC = 60;
 function record(subj, q, pick, secs) {
   const stdSec = targetSecOf(subj, q);
   const ok = pick === q.ans, slow = secs > stdSec * 1.25;
+  const realWrong = !ok && (secs || 0) >= WRONG_THINK_SEC;
   learnPace(subj, q, secs, ok);
   const r = ok ? (slow ? 0.75 : 1) : 0;
   const c = S.cards[q.id];
@@ -1415,17 +1417,33 @@ function record(subj, q, pick, secs) {
     if (pd.id === q.id) { if (now - pd.at > 18 * 3600e3) evidence(subj, pd, ok ? EV.reOk : EV.reBad, true); }
     else if (!pd.sib) { pd.sib = 1; evidence(subj, pd, ok ? EV.sibOk : EV.sibBad); }
   });
-  const pKnow = pWin(subj, q);
-  let st;
-  if (!c) st = ok ? (slow ? 2 : 4) : 0;
-  else st = ok ? Math.min(c.st + 1, 5) : 0;
+  let st, nextW, nextKind, nextRm, fs;
   const sp = !S || S.sprint !== false;
-  const grade = !ok ? 1 : slow ? 2 : (secs > 0 && secs <= stdSec * 0.65) ? 4 : 3;
-  const fs = fsrsNext(c, grade, q.lv, sp, now);
+  if (ok) {
+    st = !c ? (slow ? 2 : 4) : Math.min(c.st + 1, 5);
+    nextW = c ? c.w : 0;
+    nextKind = c ? c.kind : undefined;
+    nextRm = c ? c.rm : undefined;
+    const grade = slow ? 2 : (secs > 0 && secs <= stdSec * 0.65) ? 4 : 3;
+    fs = fsrsNext(c, grade, q.lv, sp, now);
+  } else if (realWrong) {
+    st = 0;
+    nextW = (c ? c.w : 0) + 1;
+    nextKind = 'gap';
+    nextRm = 0;
+    fs = fsrsNext(c, 1, q.lv, sp, now);
+  } else {
+    // 隐藏判定：持续思考不足 60 秒选错不计入错题（旧错题保持原状态不被清除）
+    st = c ? c.st : 1;
+    nextW = c ? c.w : 0;
+    nextKind = c ? c.kind : undefined;
+    nextRm = c ? c.rm : undefined;
+    fs = { days: c ? Math.max(1, Math.round((c.due - now) / DAY) || 1) : 1, fsS: (c && c.fsS) || 1, fsD: (c && c.fsD) || 5 };
+  }
   S.cards[q.id] = {
     s: subj, t: q.t, st: st, due: now + fs.days * DAY, n: (c ? c.n : 0) + 1,
-    ok: (c ? c.ok : 0) + (ok ? 1 : 0), w: (c ? c.w : 0) + (ok ? 0 : 1),
-    last: now, p: pick, kind: ok && c ? c.kind : undefined,
+    ok: (c ? c.ok : 0) + (ok ? 1 : 0), w: nextW,
+    last: now, p: pick, kind: nextKind, rm: nextRm,
     lastSec: Math.round(secs), slow: ok ? (slow ? 1 : 0) : (c && c.slow ? 1 : 0),
     fsS: fs.fsS, fsD: fs.fsD
   };
@@ -1438,27 +1456,22 @@ function record(subj, q, pick, secs) {
   ss.totSec += Math.round(Math.max(0, secs || 0));
   ss.last = now;
   S.subStats[subKey] = ss;
-  if (subj === 'math' && q.kind === 'cond' && !ok && pick) {
+  if (subj === 'math' && q.kind === 'cond' && realWrong && pick) {
     S.dsErr = Array.isArray(S.dsErr) ? S.dsErr : [];
     S.dsErr.push({ p: pick, a: q.ans, at: now });
     if (S.dsErr.length > 30) S.dsErr = S.dsErr.slice(-30);
   }
   (S.tp[subj] = S.tp[subj] || {});
-  const L = S.tp[subj][q.t] = (S.tp[subj][q.t] || []).concat([{ r: r, lv: q.lv }]).slice(-20);
+  const L = S.tp[subj][q.t] = (S.tp[subj][q.t] || []).concat([{ r: ok ? r : (realWrong ? 0 : 0.4), lv: q.lv }]).slice(-20);
   if (ok) eloUpdate(subj, q.t, q.lv, r);
-  else {
-    const T = secOf(subj, q.t);
-    let o = odds(clamp(SLIP * pKnow / (SLIP * pKnow + (1 - pKnow)), 0.02, 0.98));
-    if (secs > 0 && secs < T * 0.35) o *= 2.2; else if (secs > T * 1.5) o *= 0.5;
-    const post = unodds(o), u = eloUpdate(subj, q.t, q.lv, 0, 1 - post);
+  else if (realWrong) {
+    eloUpdate(subj, q.t, q.lv, 0, 1);
     const P = pendOf(subj);
     P.slice().forEach(pd => { if (pd.id === q.id) settle(subj, pd); });
-    P.push({ id: q.id, t: q.t, at: now, post: post, full: u.full, fullG: u.fullG, st0: c ? c.st : 0, ev: 0 });
-    if (P.length > 40) settle(subj, P[0]);
   }
   const dk = dayKey();
   S.days[dk] = (S.days[dk] || 0) + 1;
-  return { ok: ok, slow: slow, n: L.length };
+  return { ok: ok, slow: slow, realWrong: realWrong, n: L.length };
 }
 
 function dsDiagnosis() {
@@ -1653,7 +1666,7 @@ const OR_CORE = ['01', '02', '03', '04', '05', '06', '07', '08', '10', '15', '16
 const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length;
 function loadWriting(cb) {
   if (window.renderWriting) { cb(); return; }
-  const v = '?v=26120620';
+  const v = '?v=26120622';
   const one = (f, done, opt) => {
     const t = document.createElement('script');
     t.src = f + v;
@@ -1666,7 +1679,7 @@ function loadWriting(cb) {
 function loadE2Native(cb) {
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120620';
+  t.src = 'e2-native.js?v=26120622';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1674,7 +1687,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120620';
+  t.src = 'data-math-formulas.js?v=26120622';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1682,7 +1695,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120620';
+  t.src = 'logic-notes-index.js?v=26120622';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2553,14 +2566,14 @@ function viewHome() {
       if (/模拟/.test(p.name)) return p.name.replace(/^全真/, '');
       return p.y ? String(p.y) : p.name.replace(/年.*$/, '');
     };
-    const renderPGroup = (title, list) => {
+    const renderPGroup = (title, list, isWide) => {
       if (!list.length) return '';
       return `<div class="tp-mod">
         <div class="tp-mod-h">
           <span class="tp-mod-l"><b>${esc(title)}</b></span>
           <span class="tp-mod-r"><span class="mono">${list.length} 套</span></span>
         </div>
-        <div class="tp-pgrid">
+        <div class="tp-pgrid${isWide ? ' is-wide' : ''}">
           ${list.map(p => {
             const cnt = p.ids ? p.ids.length : 0;
             const doneInP = cnt ? p.ids.filter(id => S.cards[id]).length : 0;
@@ -2568,11 +2581,16 @@ function viewHome() {
             const rec = S.papers[p.id];
             const isFull = (cnt > 0 && doneInP >= cnt) || !!rec;
             const isActive = activePid === p.id;
-            const meta = isActive ? `进行中 ${resDone}/${resTot}` : rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
+            const barW = rec ? 100 : pct;
+            const badgeHtml = isActive
+              ? `<span class="tp-live-chip" data-resume-now="1" title="继续未完成套卷">续</span>`
+              : rec ? `<span class="tp-pmeta">${rec.best}分</span>`
+              : doneInP > 0 ? `<span class="tp-pmeta">${doneInP}/${cnt}</span>` : '';
             return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : ''}" href="#/paper/${subj}/${p.id}">
-              <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(shortPaperName(p))}</div>
-              <div class="tp-cmeta"><span class="mono${isActive ? ' tp-live-tag' : ''}"${isActive ? ' data-resume-now="1"' : ''}>${esc(meta)}</span></div>
-              <span class="tp-cbar"><i style="width:${rec ? 100 : pct}%"></i></span>
+              ${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+              <span class="tp-cname">${esc(shortPaperName(p))}</span>
+              ${badgeHtml}
+              ${barW > 0 ? `<span class="tp-pbar"><i style="width:${barW}%"></i></span>` : ''}
             </a>`;
           }).join('')}
         </div>
@@ -2580,7 +2598,7 @@ function viewHome() {
     };
 
     if (realPapersEl) {
-      realPapersEl.innerHTML = renderPGroup('历年真题', gReal) + renderPGroup('经济类真题', gEcon);
+      realPapersEl.innerHTML = renderPGroup('历年真题', gReal, false) + renderPGroup('经济类真题', gEcon, true);
       bindResumeBadges(realPapersEl);
     }
 
@@ -2601,12 +2619,17 @@ function viewHome() {
               const rec = S.papers[p.id];
               const isFull = (cnt > 0 && doneInP >= cnt) || !!rec;
               const isActive = activePid === p.id;
+              const barW = rec ? 100 : pct;
               const title = '预测' + (cn[(p.order || 1) - 1] || p.order || '');
-              const meta = isActive ? `继续 ${resDone}/${resTot}` : rec ? `${rec.best}分` : (doneInP > 0 ? `${doneInP}/${cnt}` : `${cnt}题`);
+              const badgeHtml = isActive
+                ? `<span class="tp-live-chip" data-resume-now="1" title="继续未完成预测">续</span>`
+                : rec ? `<span class="tp-pmeta">${rec.best}分</span>`
+                : doneInP > 0 ? `<span class="tp-pmeta">${doneInP}/${cnt}</span>` : '';
               return `<a class="tp-cell tp-pred-cell${isFull ? ' is-full' : ''}${isActive ? ' is-active' : ''}" href="#/paper/${subj}/${p.id}">
-                <div class="tp-cname">${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}${esc(title)}</div>
-                <div class="tp-cmeta"><span class="mono${isActive ? ' tp-live-tag' : ''}"${isActive ? ' data-resume-now="1"' : ''}>${esc(meta)}</span></div>
-                <span class="tp-cbar"><i style="width:${rec ? 100 : pct}%"></i></span>
+                ${isActive ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
+                <span class="tp-cname">${esc(title)}</span>
+                ${badgeHtml}
+                ${barW > 0 ? `<span class="tp-pbar"><i style="width:${barW}%"></i></span>` : ''}
               </a>`;
             }).join('')}
           </div>
@@ -2618,7 +2641,7 @@ function viewHome() {
     }
 
     if (mockPapersEl) {
-      mockPapersEl.innerHTML = renderPGroup('全真模拟', gMock);
+      mockPapersEl.innerHTML = renderPGroup('全真模拟', gMock, true);
       bindResumeBadges(mockPapersEl);
     }
 
@@ -4328,7 +4351,8 @@ function viewSession() {
     };
     const verdictOf = (x, qx, ax) => {
       if (!revealOf(x)) return '';
-      const ks = (!ax.ok && !ax.skip) ? kindState(cur.subj, x) : null;
+      const cardX = S.cards[x];
+      const ks = (!ax.ok && !ax.skip && cardX && cardX.w > 0 && !cardX.rm) ? kindState(cur.subj, x) : null;
       const stdSec = secOf(cur.subj, qx.t);
       const solHtml = formatSol(cur.subj, qx, ax);
       const wrongNote = (!ax.ok && !ax.skip && ax.p && (cur.subj === 'logic' || cur.subj === 'gk') && !/sol-opt-row[^"]*is-pick/.test(solHtml))
@@ -4701,9 +4725,8 @@ function answer(p, id) {
   cur.combo = r.ok ? cur.combo + 1 : 0;
   cur.best = Math.max(cur.best, cur.combo);
   cur.ans[id] = { p: p, ok: r.ok, t: secs, at: Date.now(), prevW: prevW, prevSlow: prevSlow, prevSec: prevSec, combo: cur.combo, dEst: dEst };
-  // 答错且不是手滑: 仅在动态自适应组(cur.dyn)里自动插入同型题; 固定题单(只刷真题/搜题/套卷)绝不擅自混入其他题
-  const ks = !r.ok ? kindState(cur.subj, id) : null;
-  if (!r.ok && (!ks || !ks.slip) && cur.dyn && (cur.tags || {})[id] !== '待测' && (cur.extra || 0) < (S.extreme ? 4 : 2)) {
+  // 持续思考满60秒仍选错: 仅在动态自适应组(cur.dyn)里自动插入同型题; 固定题单绝不擅自混入其他题
+  if (r.realWrong && cur.dyn && (cur.tags || {})[id] !== '待测' && (cur.extra || 0) < (S.extreme ? 4 : 2)) {
     cur.pendVar = q.t; cur.pendQ = id; cur.extra = (cur.extra || 0) + 1;
     if (S.extreme) cur.killLoop = 1;
   }
@@ -6201,6 +6224,16 @@ app.addEventListener('touchend', function (e) {
 
 let navCount = 0;
 window.addEventListener('hashchange', () => { navCount++; layerMark = false; while (LAYERS.length) LAYERS[0].close(true); route(); });
+document.addEventListener('visibilitychange', () => {
+  if (!S.cur || S.cur.done || location.hash.indexOf('#/s') !== 0) return;
+  if (document.hidden) {
+    if (S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
+  } else if (S.cur.away) {
+    if (S.cur.qt) S.cur.qt += Date.now() - S.cur.away;
+    S.cur.away = 0;
+    save();
+  }
+});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setTimeout(autoSnap, 1500);
 document.addEventListener('av:bundle', function () {
