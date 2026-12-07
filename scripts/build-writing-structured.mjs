@@ -72,6 +72,85 @@ function clipQuote(sent, targetText) {
   return best.length > 72 ? best.slice(0, 68) : best;
 }
 
+const CONNECTORS_SORTED = [
+  '由此可见', '既然如此', '正因如此', '总而言之', '也就是说', '归根结底',
+  '这样来看', '这就好比', '所以可见', '这说明', '这表明', '这意味着',
+  '因为', '所以', '既然', '那么', '由于', '因此', '如果', '只要', '只有',
+  '一旦', '势必', '必然', '必将', '必定', '可见', '表明', '说明'
+];
+
+function findConnector(quote) {
+  const s = String(quote || '');
+  for (const c of CONNECTORS_SORTED) {
+    if (s.includes(c)) return c;
+  }
+  return '';
+}
+
+function mapCat7(type, quote, why) {
+  const t = String(type || '');
+  const bag = `${quote || ''} ${why || ''}`;
+  if (/非黑即白/.test(t)) return { code: '白', name: '非黑即白' };
+  if (/类比/.test(t)) return { code: '不', name: '类比不当' };
+  if (/混淆概念|偷换概念/.test(t)) return { code: '混', name: '混淆概念' };
+  if (/以偏概全|以全概偏|区群/.test(t)) return { code: '全', name: '以偏概全' };
+  if (/绝对|滑坡/.test(t)) return { code: '绝', name: '推理绝对化' };
+  if (/条件/.test(t)) {
+    if (/不[^，。]{1,12}就无法|否前|肯后|必要条件|充分条件|还有其他途径|并非唯一|也可通过/.test(bag)) {
+      return { code: '充', name: '混淆充分必要' };
+    }
+    if (/只要|只有|一旦|必然|势必|必定|必将|就能|马上就会/.test(bag)) {
+      return { code: '绝', name: '推理绝对化' };
+    }
+    return { code: '充', name: '混淆充分必要' };
+  }
+  if (/强加因果|强拉因果|另有他因|忽视他因|单因|因果/.test(t)) return { code: '强', name: '强加因果' };
+  if (/只要|只有|一旦|必然|势必|必将/.test(quote || '')) return { code: '绝', name: '推理绝对化' };
+  return { code: '推', name: '推理不当' };
+}
+
+function mapTreasure(cat7, quote) {
+  const code = cat7 && cat7.code;
+  if (code === '混') return { no: '①', name: '紧盯关键词', cue: '述含义，断关系' };
+  if (code === '绝' || code === '充' || /只要|只有|一旦|必然|势必|必将/.test(quote || '')) {
+    return { no: '②', name: '寻找绝对词', cue: '找因素，可宏观' };
+  }
+  if (code === '全' || code === '不' || code === '强') {
+    return { no: '③', name: '主体有意外', cue: '找主体，说反例' };
+  }
+  return { no: '④', name: '结论不成立', cue: '真没招，反结论' };
+}
+
+const LS_COURSE_META = {
+  ls2026g: { matType: '一元开放', structRec: '递进式', keywords: ['全景视角', '球员', '观众'],
+    extraRedline: '别写成「观棋不语真君子 / 英雄惜英雄 / 学会理解与原谅」：材料中找不到这些原词，属于脱离材料主干的跑题立意。',
+    thesisOverride: '拥有全景视角，有助于科学决策与长远成功（原词核心：全景视角）。' },
+  ls2026j: { matType: '一元定向', structRec: '递进式', keywords: ['相对稳定', '陀螺'] },
+  ls2025g: { matType: '一元开放', structRec: '正反式', keywords: ['评价标准', '接受', '社会肯定'] },
+  ls2025j: { matType: '一元定向', structRec: '正反式', keywords: ['欲望', '边界', '控制'] },
+  ls2024g: { matType: '一元定向', structRec: '递进式', keywords: ['发散性思维', '不依常规'] },
+  ls2024j: { matType: '一元定向', structRec: '递进式', keywords: ['只做一件事', '一生'] },
+  ls2023g: { matType: '一元开放', structRec: '推理式', keywords: ['领导艺术', '团队', '指挥'] },
+  ls2023j: { matType: '一元定向', structRec: '递进式', keywords: ['通力合作', '社会事务'] },
+  ls2022g: { matType: '一元定向', structRec: '递进式', keywords: ['不断优化', '舍弃'] },
+  ls2022j: { matType: '二元二选一', structRec: '正反式', keywords: ['发放津贴', '免费乘坐', '福利'] },
+  ls2021g: { matType: '二元结合', structRec: 'A+B结合式', keywords: ['道德教育', '科学教育', '实业中坚'] },
+  ls2021j: { matType: '一元定向', structRec: '正反式', keywords: ['不超过3分钟', '继续生存'] },
+  ls2020g: { matType: '一元定向', structRec: '正反式', keywords: ['专家意见', '规避重大风险'] },
+  ls2019g: { matType: '一元定向', structRec: '推理式', keywords: ['论辩', '真理性'] },
+  ls2018g: { matType: '一元开放', structRec: '正反式', keywords: ['人工智能', '技术变革'] },
+  ls2017g: { matType: '二元二选一', structRec: '正反式', keywords: ['研发新产品', '扩大现有产品生产'] },
+  ls2016g: { matType: '二元结合', structRec: 'A+B结合式', keywords: ['多样性', '一致性'] },
+  ls2015g: { matType: '二元结合', structRec: 'A+B结合式', keywords: ['为富', '为仁'] },
+  ls2014g: { matType: '一元开放', structRec: '正反式', keywords: ['尾羽', '繁衍机会', '猎物'] },
+  ls2013g: { matType: '二元结合', structRec: 'A+B结合式', keywords: ['竞争', '分工与协作', '竞争力'] },
+  ls2012g: { matType: '一元定向', structRec: '正反式', keywords: ['追逐风气'] },
+  ls2011g: { matType: '二元二选一', structRec: '正反式', keywords: ['冒尖', '拔尖', '公平开放'] },
+  lsm1:    { matType: '一元定向', structRec: '正反式', keywords: ['思维惰化', '高价值创造'] },
+  lsm2:    { matType: '二元二选一', structRec: '正反式', keywords: ['底层技术', '削减研发预算'] },
+  lsm3:    { matType: '一元开放', structRec: '推理式', keywords: ['努力', '好机会'] }
+};
+
 function normType(tp) {
   return String(tp || '逻辑漏洞').replace(/[（(][^）)]*[）)]/g, '').trim() || '逻辑漏洞';
 }
@@ -168,6 +247,9 @@ function buildLZ(it) {
 
     const { jump, why } = extractJumpAndWhy(text);
     const skeleton = findSkeleton(type);
+    const cat7 = mapCat7(type, quote, why);
+    const treasure = mapTreasure(cat7, quote);
+    const conn = findConnector(quote);
 
     // 匹配范文对应本论段（高置信度阈值，避免误挂）
     let samplePara = '';
@@ -182,7 +264,7 @@ function buildLZ(it) {
       if (bestPSc >= 12) samplePara = bestP;
     }
 
-    return { origIdx: idx, type, paraIdx, quote, jump, why, skeleton, samplePara };
+    return { origIdx: idx, type, cat7, treasure, conn, paraIdx, quote, jump, why, skeleton, samplePara };
   });
 
   // 选出最稳的 4 个核心漏洞（优先与范文本论段重合度高 & 覆盖不同句子），再按原文段序排好
@@ -193,6 +275,9 @@ function buildLZ(it) {
     idx: i + 1,
     core: true,
     type: f.type,
+    cat7: f.cat7,
+    treasure: f.treasure,
+    conn: f.conn,
     paraIdx: f.paraIdx,
     quote: f.quote,
     jump: f.jump,
@@ -203,6 +288,9 @@ function buildLZ(it) {
     idx: coreSlice.length + i + 1,
     core: false,
     type: f.type,
+    cat7: f.cat7,
+    treasure: f.treasure,
+    conn: f.conn,
     paraIdx: f.paraIdx,
     quote: f.quote,
     jump: f.jump,
@@ -340,6 +428,25 @@ function buildLS(it) {
     outline[outline.length - 1].role = '收尾';
   }
 
+  const meta = LS_COURSE_META[it.id] || {};
+  if (meta.thesisOverride) thesis = meta.thesisOverride;
+  if (meta.extraRedline && !redlines.some(r => r.includes('观棋不语'))) {
+    redlines.unshift(meta.extraRedline);
+  }
+  const matJoined = (it.material || []).join(' ');
+  const keywords = (meta.keywords || []).filter(kw => matJoined.includes(kw));
+  const matType = meta.matType || '一元开放';
+  const structRec = meta.structRec || '递进式';
+
+  // 为本论骨架附加「论证四招」写法提示
+  outline.forEach(step => {
+    if (step.role === '破题' || step.role === '收尾') return;
+    const isNeg = step.role === '让步' || /危害|缺失|否则|反面|若无|失去|偏离|警惕|局限/.test(`${step.point} ${step.how}`);
+    step.move = isNeg
+      ? '反面四招：正反比引论点 → 设危害·谈后果·回价值'
+      : '正面四招：说现象·谈问题·引论点 → 提属性·推因果·升价值';
+  });
+
   // 5. 精选 1 正 1 反最贴题商业案例 ID
   const cBg = cjkBigrams(`${it.title || ''} ${it.kw || ''} ${thesis} ${(it.material || []).join(' ')}`);
   const scoredCases = CASES.map(c => {
@@ -357,7 +464,7 @@ function buildLS(it) {
   const neg = scoredCases.find(x => x.c.polarity === '反');
   const caseIds = [pos && pos.c.id, neg && neg.c.id].filter(Boolean);
 
-  return { part: 'ls', thesis, scope, redlines, outline, caseIds };
+  return { part: 'ls', thesis, scope, matType, structRec, keywords, redlines, outline, caseIds };
 }
 
 const out = {};
@@ -380,12 +487,19 @@ for (const it of ALL) {
       if (p.includes(f.quote) && f.quote.length >= 6) lzQuoteHit++;
       else issues.push(`${it.id} flaw#${f.idx}: quote not found in para ${f.paraIdx}`);
       if (!f.jump || !f.why) issues.push(`${it.id} flaw#${f.idx}: empty jump/why`);
+      if (!f.cat7 || !f.cat7.code || !f.treasure || !f.treasure.name) {
+        issues.push(`${it.id} flaw#${f.idx}: missing cat7/treasure`);
+      }
     });
   } else {
     lsTotal++;
-    if (!st.thesis || !st.scope || !st.redlines.length || st.outline.length < 4 || st.caseIds.length < 2) {
-      issues.push(`${it.id}: incomplete LS fields (outline=${st.outline.length}, cases=${st.caseIds.length})`);
+    const matJoined = (it.material || []).join(' ');
+    if (!st.thesis || !st.scope || !st.matType || !st.structRec || !st.keywords || !st.keywords.length || !st.redlines.length || st.outline.length < 4 || st.caseIds.length < 2) {
+      issues.push(`${it.id}: incomplete LS fields (kw=${(st.keywords || []).length}, outline=${st.outline.length}, cases=${st.caseIds.length})`);
     }
+    (st.keywords || []).forEach(kw => {
+      if (!matJoined.includes(kw)) issues.push(`${it.id}: keyword "${kw}" not found in material`);
+    });
   }
 }
 

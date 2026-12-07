@@ -206,23 +206,37 @@
     </details>`;
   }
 
-  function highlightMaterialPara(rawPara, pIdx, coreFlaws) {
+  const CONN_RE = /(由此可见|既然如此|正因如此|总而言之|也就是说|归根结底|这样来看|这就好比|所以可见|这说明|这表明|这意味着|因为|所以|既然|那么|由于|因此|如果|只要|只有|一旦|势必|必然|必将|必定|可见)/g;
+
+  function markConnEscaped(str) {
+    return esc(str).replace(CONN_RE, '<u class="wr-conn">$1</u>');
+  }
+
+  function highlightLsKeywords(rawPara, keywords) {
+    const kws = (keywords || []).filter(k => k && rawPara.includes(k));
+    if (!kws.length) return emphInline(rawPara);
+    const re = new RegExp('(' + kws.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+    return esc(rawPara).replace(re, '<mark class="wr-ls-kw">$1</mark>');
+  }
+
+  function highlightMaterialPara(rawPara, pIdx, coreFlaws, showConn) {
+    const fmt = s => showConn ? markConnEscaped(s) : esc(s);
     const matches = [];
     coreFlaws.forEach(f => {
       if (f.paraIdx !== pIdx || !f.quote) return;
       const pos = rawPara.indexOf(f.quote);
       if (pos >= 0) matches.push({ start: pos, end: pos + f.quote.length, idx: f.idx });
     });
-    if (!matches.length) return esc(rawPara);
+    if (!matches.length) return fmt(rawPara);
     matches.sort((a, b) => a.start - b.start);
     let out = '', cur = 0;
     matches.forEach(m => {
       if (m.start < cur) return; // 跳过重叠
-      out += esc(rawPara.slice(cur, m.start));
-      out += `<mark class="wr-hl-span" id="wrQuote${m.idx}" data-jump-flaw="${m.idx}"><i class="wr-badge-num">${CIRC[m.idx] || m.idx}</i>${esc(rawPara.slice(m.start, m.end))}</mark>`;
+      out += fmt(rawPara.slice(cur, m.start));
+      out += `<mark class="wr-hl-span" id="wrQuote${m.idx}" data-jump-flaw="${m.idx}"><i class="wr-badge-num">${CIRC[m.idx] || m.idx}</i>${fmt(rawPara.slice(m.start, m.end))}</mark>`;
       cur = m.end;
     });
-    out += esc(rawPara.slice(cur));
+    out += fmt(rawPara.slice(cur));
     return out;
   }
 
@@ -230,22 +244,22 @@
     const mats = (it.material || []).map((p, i) => `<p><b>¶${i + 1}</b> ${esc(p)}</p>`).join('');
     if (isLz) {
       return `<div class="avp-head">
-        <div><h1>${esc(label(it))} · 论证有效性分析（纸笔练习单）</h1><p>${esc(titleOf(it))} · 建议 26 分钟</p></div>
+        <div><h1>${esc(label(it))} · 论证有效性分析（纸笔练习单）</h1><p>${esc(titleOf(it))} · 建议 25 分钟（1 分找错 + 6 分分析 + 18 分书写）</p></div>
         <div class="avp-meta">avanger · A4 纸笔版</div>
       </div>
-      <div class="avp-unit"><div class="avp-uh"><b>真题材料</b><span>边读边画「前 → 后」箭头</span></div><div class="avp-pass">${mats}</div></div>
-      <div class="avp-unit"><div class="avp-uh"><b>纸面找错提纲（挑最稳 4 处）</b><span>段号 + 跳步 + 破点</span></div>
+      <div class="avp-unit"><div class="avp-uh"><b>真题材料</b><span>圈推理连词，画「论据 → 结论」箭头</span></div><div class="avp-pass">${mats}</div></div>
+      <div class="avp-unit"><div class="avp-uh"><b>纸面找错提纲（挑最稳 4 处 · 4+4 原则）</b><span>段号 + 跳步 + 指出不同</span></div>
         ${[1, 2, 3, 4].map(n => `<div class="avp-card"><b>漏洞 ${CIRC[n]}（¶___）：「____________」 ↛ 「____________」</b><div class="avp-lines"><i></i><i></i></div></div>`).join('')}
       </div>`;
     }
     return `<div class="avp-head">
-      <div><h1>${esc(label(it))} · 论说文（纸笔审题单）</h1><p>${esc(titleOf(it))} · 建议 35 分钟</p></div>
+      <div><h1>${esc(label(it))} · 论说文（纸笔审题单）</h1><p>${esc(titleOf(it))} · 建议 25–30 分钟（5 分审题选结构 + 18 分成文）</p></div>
       <div class="avp-meta">avanger · A4 纸笔版</div>
     </div>
-    <div class="avp-unit"><div class="avp-uh"><b>真题材料</b><span>3 分钟定「谁 + 做什么 + 得什么」</span></div><div class="avp-pass">${mats}</div></div>
-    <div class="avp-unit"><div class="avp-uh"><b>审题定盘与五段骨架</b><span>先列提纲再下笔</span></div>
-      <div class="avp-card"><b>标题：</b><div class="avp-lines"><i></i></div><b>中心论点（一句话）：</b><div class="avp-lines"><i></i></div></div>
-      <div class="avp-card"><b>分论① / 分论② / 分论③（含让步或对策）+ 案例：</b><div class="avp-lines"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="avp-unit"><div class="avp-uh"><b>真题材料</b><span>读三遍圈核心原词 · 标题必含原词</span></div><div class="avp-pass">${mats}</div></div>
+    <div class="avp-unit"><div class="avp-uh"><b>审题定盘与结构骨架（递进 / 推理 / 正反 / A+B）</b><span>每段：分论点 + 过渡 + 论据 + 论证</span></div>
+      <div class="avp-card"><b>标题（≤10 字，必含原词）：</b><div class="avp-lines"><i></i></div><b>中心论点（一句话）：</b><div class="avp-lines"><i></i></div></div>
+      <div class="avp-card"><b>分论① / 分论② / 分论③（附正/反面论证四招 + 案例）：</b><div class="avp-lines"><i></i><i></i><i></i><i></i><i></i></div></div>
     </div>`;
   }
 
@@ -264,17 +278,24 @@
     mountFrame(label(it) + ' · ' + PART_S[it.part], '#/writing', function (body) {
       const markedSet = new Set(wr.marks[it.id] || []);
       let isOpen = true; // 默认直接展示定位与拆解，方便纸笔校对答案
+      let showConn = false; // 可选：圈画原文推理连词
 
       const coreFlaws = isLz && st ? (st.flaws || []).filter(f => f.core) : [];
       const extraFlaws = isLz && st ? (st.flaws || []).filter(f => !f.core) : [];
+      const lsKws = !isLz && st ? (st.keywords || []) : [];
 
       function paintMaterial() {
         const matEl = body.querySelector('#wrMat');
         if (!matEl) return;
         matEl.innerHTML = (it.material || []).map((p, i) => {
-          const inner = (isLz && isOpen && coreFlaws.length)
-            ? highlightMaterialPara(p, i, coreFlaws)
-            : (!isLz ? emphInline(p) : esc(p));
+          let inner;
+          if (isLz) {
+            inner = (isOpen && coreFlaws.length)
+              ? highlightMaterialPara(p, i, coreFlaws, showConn)
+              : (showConn ? markConnEscaped(p) : esc(p));
+          } else {
+            inner = isOpen && lsKws.length ? highlightLsKeywords(p, lsKws) : emphInline(p);
+          }
           return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>¶${i + 1}</em><span>${inner}</span></p>`;
         }).join('');
 
@@ -301,13 +322,17 @@
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
         <h1>${esc(titleOf(it))}</h1>
         <div class="wr-sec">
-          <span>真题材料${isLz && isOpen ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : ''}</span>
-          <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
+          <span>真题材料${isLz ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : (lsKws.length ? ' · <em class="wr-hl-legend is-blue">蓝标 = 核心原词</em>' : '')}</span>
+          <div class="wr-sec-acts">
+            ${isLz ? '<button type="button" class="wr-tog-btn" id="wrToggleConn">连词标示</button>' : ''}
+            <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
+          </div>
         </div>
         <div class="wr-mat" id="wrMat"></div>
         <div id="wrAns"></div>`;
 
       const togBtn = body.querySelector('#wrToggleShow');
+      const connBtn = body.querySelector('#wrToggleConn');
       const ansBox = body.querySelector('#wrAns');
 
       function renderEndActions() {
@@ -332,10 +357,16 @@
         }
 
         if (isLz) {
-          const flawCard = (f, isExtra) => `<article class="wr-flaw-card${isExtra ? ' is-extra' : ''}" id="wrFlaw${f.idx}">
+          const flawCard = (f, isExtra) => {
+            const catLbl = f.cat7 && f.cat7.code ? `[${f.cat7.code}] ${f.cat7.name}` : f.type;
+            const trHtml = f.treasure && f.treasure.name
+              ? `<span class="wr-tr-pill" title="${esc(f.treasure.cue || '')}">${esc(f.treasure.no || '')} ${esc(f.treasure.name)}</span>`
+              : '';
+            return `<article class="wr-flaw-card${isExtra ? ' is-extra' : ''}" id="wrFlaw${f.idx}">
             <div class="wr-flaw-top">
               <span class="wr-flaw-no">${CIRC[f.idx] || f.idx}</span>
-              <span class="wr-type-pill">${esc(f.type)}</span>
+              <span class="wr-type-pill">${esc(catLbl)}</span>
+              ${trHtml}
               ${!isExtra ? `<button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位原文 ¶${f.paraIdx + 1} ↑</button>` : `<span class="wr-yr">¶${f.paraIdx + 1}</span>`}
             </div>
             <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
@@ -344,19 +375,20 @@
               <div class="wr-why-body">${renderReadableWhy(f.why)}</div>
             </div>
             ${(f.samplePara || f.skeleton) ? `<details class="wr-mini-fold">
-              <summary>考场 100 字示范段与句式</summary>
+              <summary>考场 120 字示范段与句式</summary>
               <div class="wr-mini-in">
                 ${f.samplePara ? `<p class="wr-sample-p"><b>得分示范：</b>${emphInline(f.samplePara)}</p>` : ''}
                 ${f.skeleton ? `<p class="wr-skel-p"><b>句式骨架：</b>${emphInline(f.skeleton)}</p>` : ''}
               </div>
             </details>` : ''}
           </article>`;
+          };
 
           const flawsToShow = coreFlaws.length ? coreFlaws : (it.points || []).slice(0, 4).map((pt, i) => ({
             idx: i + 1, type: pt[0], paraIdx: 0, jump: pt[0], why: pt[1], samplePara: '', skeleton: ''
           }));
 
-          ansBox.innerHTML = `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>点「定位原文」双向跳转</small></div>
+          ansBox.innerHTML = `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
           <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>
           ${extraFlaws.length ? `<details class="wr-fold">
             <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余仅供拓展</span></summary>
@@ -377,26 +409,39 @@
         } else {
           const thesis = (st && st.thesis) || titleOf(it);
           const scope = (st && st.scope) || (it.rel || '辩证说理');
+          const matType = (st && st.matType) || '';
+          const structRec = (st && st.structRec) || '';
           const redlines = (st && st.redlines) || [];
           const outline = (st && st.outline) || [];
           const cases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
 
           ansBox.innerHTML = `<section class="wr-thesis-card">
-            <div class="wr-bch"><b>① 一句话定盘</b><span class="wr-scope-pill">${esc(scope)}</span></div>
+            <div class="wr-bch">
+              <b>① 一句话定盘</b>
+              <div class="wr-bch-tags">
+                ${matType ? `<span class="wr-mtype-pill">${esc(matType)}</span>` : ''}
+                <span class="wr-scope-pill">${esc(scope)}</span>
+              </div>
+            </div>
+            ${lsKws.length ? `<div class="wr-orig-row"><span class="wr-orig-lbl">标题必含原词</span>${lsKws.map(k => `<span class="wr-orig-kw">${esc(k)}</span>`).join('')}</div>` : ''}
             <p class="wr-thesis-txt">${emphInline(thesis)}</p>
             ${redlines.length ? `<div class="wr-redlines">
-              <div class="wr-rl-head">防偏红线</div>
+              <div class="wr-rl-head">防偏红线（找不到原词即跑题）</div>
               ${redlines.map(renderRedlineItem).join('')}
             </div>` : ''}
           </section>
 
-          <div class="wr-sec"><span>② 五段骨架提纲</span><small>对照纸面提纲核对层次</small></div>
+          <div class="wr-sec">
+            <span>② 五段骨架提纲</span>
+            ${structRec ? `<span class="wr-struct-pill">推荐结构：${esc(structRec)}</span>` : '<small>对照纸面提纲核对层次</small>'}
+          </div>
           <div class="wr-timeline">
             ${outline.map(step => `<div class="wr-tl-row">
               <span class="wr-tl-role ${roleToneCls(step.role)}">${esc(step.role)}</span>
               <div class="wr-tl-body">
                 <b>${emphInline(step.point)}</b>
                 ${step.how ? `<div class="wr-tl-how">${renderReadableWhy(step.how)}</div>` : ''}
+                ${step.move ? `<div class="wr-move-tip">${esc(step.move)}</div>` : ''}
               </div>
             </div>`).join('')}
           </div>
@@ -437,28 +482,51 @@
         isOpen = !isOpen;
         renderAnswers();
       };
+      if (connBtn) connBtn.onclick = () => {
+        showConn = !showConn;
+        connBtn.classList.toggle('on', showConn);
+        paintMaterial();
+      };
 
       renderAnswers();
-    }, foot, isLz ? 26 * 60 : 35 * 60);
+    }, foot, isLz ? 25 * 60 : 35 * 60);
     document.title = '写作 · ' + titleOf(it);
   }
 
   /* ───────────── 3. 写作方法速览 (#/writing/guide) ───────────── */
   function buildGuidePrintHtml() {
     const lz = M.lz || {}, ls = M.ls || {};
+    const st = lz.structure || {};
     return `<div class="avp-head">
-      <div><h1>管综写作 · 方法速览 1 页纸</h1><p>论效 3 步找错 + 5 类漏洞 + 1+6 骨架 · 论说 3 步审题 + 4 词联想法</p></div>
+      <div><h1>管综写作 · 一类卷方法速览 1 页纸</h1><p>论效 25 分钟三步 + 强混不绝全白充 + 反驳四宝 · 论说审题三步 + 四大结构 + 论证四招</p></div>
       <div class="avp-meta">avanger · A4 考前速记</div>
     </div>
-    <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（26 分钟 · 600 字）</b><span>找准 4 处比背名词重要</span></div>
-      <div class="avp-card"><b>找错三步</b>${((lz.steps && lz.steps.items) || []).map(([k, v]) => `<p>• <b>${esc(k)}：</b>${esc(v)}</p>`).join('')}</div>
-      <div class="avp-card"><b>五大漏洞排查序</b>${(lz.fiveTypes || []).map(t => `<p>• <b>${esc(t.name)}：</b>${esc(t.how)}</p>`).join('')}</div>
-      <div class="avp-card"><b>开头/结尾直套</b><p>开头：${esc((lz.structure && lz.structure.openings && lz.structure.openings[0]) || '')}</p><p>结尾：${esc((lz.structure && lz.structure.closings && lz.structure.closings[1]) || '')}</p></div>
+    <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（25 分钟 · 630 字 · 4+4 原则）</b><span>核心：指出不同，断开联系</span></div>
+      <div class="avp-card"><b>三步提速</b>${(lz.steps || []).map(s => `<p>• <b>${esc(s.time)} ${esc(s.title)}：</b>${esc(s.desc)}</p>`).join('')}</div>
+      <div class="avp-card"><b>七大错误「强混不绝全白充」（${esc(lz.ironRule || '')}）</b>${(lz.sevenTypes || []).map(t => `<p>• <b>[${esc(t.code)}] ${esc(t.name)}（${esc(t.lesion)}）：</b>${esc(t.how)}</p>`).join('')}</div>
+      <div class="avp-card"><b>反驳四宝</b>${(lz.fourTreasures || []).map(t => `<p>• <b>${esc(t.no)}、${esc(t.name)}（${esc(t.cue)}）：</b>${esc(t.desc)}</p>`).join('')}</div>
+      <div class="avp-card"><b>4+4 必会模板</b>${(st.rows || []).map(([k, w, v]) => `<p>• <b>${esc(k)}（${esc(w)}）：</b>${esc(v)}</p>`).join('')}</div>
     </div>
-    <div class="avp-unit"><div class="avp-uh"><b>二、论说文（35 分钟 · 700 字）</b><span>不跑题即保底</span></div>
-      <div class="avp-card"><b>万能审题三步：措施/品质 + 有助于 + 目的</b>${(ls.shentiSteps || []).map(s => `<p>• <b>${esc(s.step)}：</b>${esc(s.desc)}</p>`).join('')}</div>
-      <div class="avp-card"><b>无话可写救急（不要困哟）</b>${((ls.assoc && ls.assoc.fourWords) || []).map(([k, v, ex]) => `<p>• <b>${esc(k)}（${esc(v)}）：</b>${esc(ex)}</p>`).join('')}</div>
+    <div class="avp-unit avp-break"><div class="avp-uh"><b>二、论说文（23–30 分钟 · 700 字 · 4+4 原则）</b><span>审题占 70% · 找不到原词即跑题</span></div>
+      <div class="avp-card"><b>审题立意三步（读三遍 · 写原词 · 求稳妥）</b>${(ls.shentiSteps || []).map(s => `<p>• <b>${esc(s.step)}：</b>${esc(s.desc)}</p>`).join('')}</div>
+      <div class="avp-card"><b>四大高分通用结构</b>${(ls.fourStructs || []).map(s => `<p>• <b>${esc(s.name)}（${esc(s.fit)}）：</b>${esc(s.p1)} → ${esc(s.p2)} → ${esc(s.p3)}</p>`).join('')}</div>
+      <div class="avp-card"><b>论证四招（解决每段写不满 200 字）</b>${(ls.fourMoves || []).map(m => `<p>• <b>${esc(m.label)}【${esc(m.formula)}】：</b>${esc(m.desc)}</p>`).join('')}</div>
     </div>`;
+  }
+
+  function renderDemoFold(d, isLz) {
+    const n = (d.paras || []).length;
+    const roleOf = i => i === 0 ? '开头' : (i === n - 1 ? '结尾' : (isLz ? `反驳${i}` : `分论${i}`));
+    return `<details class="wr-fold">
+      <summary><b>${esc(d.title)}</b><span>${esc(d.tag || '实战范文')}</span></summary>
+      <div class="wr-comp-in">
+        ${(d.material && d.material.length) ? `<div class="wr-demo-mat"><b>材料原文</b>${d.material.map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+        <div class="wr-essay wr-demo-essay">
+          <h3>${esc(d.essayTitle || '')}</h3>
+          ${(d.paras || []).map((p, i) => `<div class="wr-essay-row"><span class="wr-erole ${roleToneCls(roleOf(i))}">${roleOf(i)}</span><p>${esc(p)}</p></div>`).join('')}
+        </div>
+      </div>
+    </details>`;
   }
 
   function renderGuide(initTab) {
@@ -467,38 +535,139 @@
       const paint = () => {
         const lz = M.lz || {}, ls = M.ls || {};
         const st = lz.structure || {};
+        const combo = lz.comboRule || {};
+        const orig = ls.originRule || {};
+        const pr = ls.paraRule || {};
+
         const inner = tab === 'lz'
           ? `<section class="wr-mcard">
-              <div class="wr-mh"><b>① 找错三步（26 分钟）</b><span class="mono">先定论点，再画箭头</span></div>
-              <div class="wr-msteps">${((lz.steps && lz.steps.items) || []).map(([k, v]) => `<div class="wr-mstep"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>② 五大漏洞排查序</b><span class="mono">考场不必写术语名</span></div>
-              <div class="wr-msteps">${(lz.fiveTypes || []).map(t => `<div class="wr-mstep"><b>${t.no}. ${esc(t.name)}</b><span>${esc(t.how)}</span></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>③ 1+6 骨架与首尾直套</b><span class="mono">600–660 字</span></div>
-              <div class="wr-msteps">
-                <div class="wr-mstep"><b>标题公式</b><span>${esc((st.title && st.title.formula) || '')}</span></div>
-                <div class="wr-mstep"><b>开头直套</b><span>${esc((st.openings && st.openings[0]) || '')}</span></div>
-                <div class="wr-mstep"><b>结尾直套</b><span>${esc((st.closings && st.closings[1]) || '')}</span></div>
+              <div class="wr-mh"><b>① 25 分钟三步法</b><span class="mono">找错 → 分析 → 4+4 书写</span></div>
+              <div class="wr-3steps">
+                ${(lz.steps || []).map(s => `<div class="wr-3step">
+                  <div class="wr-3sh"><span class="wr-3time">${esc(s.time)}</span><b>${esc(s.title)}</b></div>
+                  <p>${esc(s.desc)}</p>
+                </div>`).join('')}
               </div>
-            </section>`
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>② 高频推理连词（圈画信号）</b><span class="mono">漏洞基本藏在连词前后</span></div>
+              <div class="wr-conn-grp">
+                <span class="wr-conn-lbl">完整连词</span>
+                <div class="wr-conn-wall">${((lz.connectors && lz.connectors.full) || []).map(c => `<span class="wr-conn-chip">${esc(c)}</span>`).join('')}</div>
+              </div>
+              <div class="wr-conn-grp">
+                <span class="wr-conn-lbl">表结论词</span>
+                <div class="wr-conn-wall">${((lz.connectors && lz.connectors.concl) || []).map(c => `<span class="wr-conn-chip is-concl">${esc(c)}</span>`).join('')}</div>
+              </div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>③ 七大高频错误 · 口诀「强混不绝全白充」</b></div>
+              ${lz.ironRule ? `<div class="wr-iron-bar">${esc(lz.ironRule)}</div>` : ''}
+              <div class="wr-7list">
+                ${(lz.sevenTypes || []).map(t => `<div class="wr-7row">
+                  <span class="wr-7code">${esc(t.code)}</span>
+                  <div class="wr-7body">
+                    <div class="wr-7head"><b>${esc(t.name)}</b><em>${esc(t.lesion)}</em></div>
+                    <p class="wr-7cue">${esc(t.cue)}</p>
+                    <p class="wr-7how"><b>反驳核心：</b>${esc(t.how)}</p>
+                    ${t.ex ? `<p class="wr-7ex">${esc(t.ex)}</p>` : ''}
+                  </div>
+                </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>④ 反驳四宝（本质：指出不同）</b><span class="mono">从易到难依次调用</span></div>
+              <div class="wr-4words">
+                ${(lz.fourTreasures || []).map(t => `<div class="wr-4w wr-tr-card">
+                  <div class="wr-tr-head"><b>${esc(t.no)}、${esc(t.name)}</b><span class="wr-tr-tag">${esc(t.tag)}</span></div>
+                  <div class="wr-tr-cue">${esc(t.cue)}</div>
+                  <span>${esc(t.desc)}</span>
+                  <small>${esc(t.ex)}</small>
+                </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>⑤ 4+4 必会模板 & 组合反驳</b><span class="mono">约 630 字</span></div>
+              <p class="wr-mlead">${esc(st.principle || '')}</p>
+              <div class="wr-tbl-wrap">
+                <table class="wr-tbl">
+                  <thead><tr><th>位置</th><th>篇幅</th><th>模板与写法</th></tr></thead>
+                  <tbody>${(st.rows || []).map(([k, w, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(w)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+              ${(combo.points && combo.points.length) ? `<div class="wr-combo-box">
+                <b>字数不够救急 · 组合反驳四要点</b>
+                <p>${esc(combo.when || '')}</p>
+                <div class="wr-combo-pills">${combo.points.map((pt, i) => `<span>${CIRC[i + 1]} ${esc(pt)}</span>`).join('')}</div>
+              </div>` : ''}
+            </section>
+
+            ${(lz.demos || []).map(d => renderDemoFold(d, true)).join('')}`
           : `<section class="wr-mcard">
-              <div class="wr-mh"><b>① 3 步不跑题公式</b><span class="mono">措施/品质 + 有助于 + 目的</span></div>
+              <div class="wr-mh"><b>① 审题立意三步（占 70% 分数）</b><span class="mono">读三遍 · 写原词 · 求稳妥</span></div>
               <div class="wr-msteps">${(ls.shentiSteps || []).map(s => `<div class="wr-mstep"><b>${esc(s.step)}</b><span>${esc(s.desc)}</span></div>`).join('')}</div>
+              ${orig.rule ? `<div class="wr-origin-box">
+                <div class="wr-iron-bar">${esc(orig.rule)}</div>
+                <div class="wr-orig-cmp">
+                  <div class="wr-orig-bad"><b>${esc(orig.demoTitle || '跑题黑名单')}</b><div class="wr-bad-chips">${(orig.wrongList || []).map(w => `<span>✕ ${esc(w)}</span>`).join('')}</div></div>
+                  <div class="wr-orig-ok"><b>最稳妥原词立意</b><p>✓ ${esc(orig.bestThesis || '')}</p></div>
+                </div>
+              </div>` : ''}
             </section>
+
             <section class="wr-mcard">
-              <div class="wr-mh"><b>② 四大命题类型速判</b></div>
-              <div class="wr-msteps">${(ls.topicTypes || []).map(t => `<div class="wr-mstep"><b>${esc(t.name)}</b><span>${esc(t.rule)}</span></div>`).join('')}</div>
+              <div class="wr-mh"><b>② 四大材料类型速判</b><span class="mono">一元 / 二元</span></div>
+              <div class="wr-4words">
+                ${(ls.materialTypes || []).map(t => `<div class="wr-4w">
+                  <b>${esc(t.name)}</b>
+                  <span>${esc(t.rule)}</span>
+                  <small>例：${esc(t.ex)}</small>
+                </div>`).join('')}
+              </div>
             </section>
+
             <section class="wr-mcard">
-              <div class="wr-mh"><b>③ 没话写救急法：不要困哟</b><span class="mono">先事实，后好处</span></div>
-              <div class="wr-4words">${((ls.assoc && ls.assoc.fourWords) || []).map(([k, v, ex]) => `<div class="wr-4w"><b>${esc(k)}</b><span>${esc(v)}</span><small>${esc(ex)}</small></div>`).join('')}</div>
-            </section>`;
+              <div class="wr-mh"><b>③ 四大高分通用结构</b><span class="mono">考场直接套用</span></div>
+              <div class="wr-tbl-wrap">
+                <table class="wr-tbl">
+                  <thead><tr><th>结构</th><th>适用</th><th>分论点一</th><th>分论点二</th><th>分论点三</th></tr></thead>
+                  <tbody>${(ls.fourStructs || []).map(s => `<tr>
+                    <td class="mono">${esc(s.name)}</td>
+                    <td>${esc(s.fit)}</td>
+                    <td>${esc(s.p1)}</td>
+                    <td>${esc(s.p2)}</td>
+                    <td>${esc(s.p3)}</td>
+                  </tr>`).join('')}</tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>④ 4+4 段落原则 & 论证四招</b><span class="mono">每段稳写 200 字</span></div>
+              <p class="wr-mlead">${esc(pr.principle || '')}</p>
+              <div class="wr-tbl-wrap" style="margin-bottom:12px">
+                <table class="wr-tbl">
+                  <thead><tr><th>位置</th><th>篇幅</th><th>组成要点</th></tr></thead>
+                  <tbody>${(pr.rows || []).map(([k, w, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(w)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+              <div class="wr-4words">
+                ${(ls.fourMoves || []).map(m => `<div class="wr-4w wr-move-card ${m.polarity === 'pos' ? 'is-pos' : 'is-neg'}">
+                  <div class="wr-tr-head"><b>${esc(m.label)}</b><span class="wr-move-f">${esc(m.formula)}</span></div>
+                  <span>${esc(m.desc)}</span>
+                  <small>${esc(m.sample)}</small>
+                </div>`).join('')}
+              </div>
+            </section>
+
+            ${(ls.demos || []).map(d => renderDemoFold(d, false)).join('')}`;
 
         box.innerHTML = `<div class="wr-kit-bar">
-          <div><b>写作方法速览</b><span>精简考场核心动作，直接照步骤执行</span></div>
+          <div><b>写作方法速览</b><span>一类卷实战框架 · 直接对照步骤执行</span></div>
           <button type="button" class="go wr-kit-print" id="wrGuidePrint">打印 A4</button>
         </div>
         <div class="seg sm2 wr-gseg">
