@@ -71,6 +71,7 @@
     document.title = '写作 · avanger';
     const sub = parts[1] || '';
     if (sub === 'read' && BY[parts[2]]) return renderRead(BY[parts[2]]);
+    if (sub === 'roam') return renderWritingRoam(parts[2] === 'ls' ? 'ls' : 'lz');
     if (sub === 'guide') return renderGuide(parts[2] === 'ls' ? 'ls' : 'lz');
     if (sub === 'method') return renderGuide(parts[2] === 'ls' ? 'ls' : 'lz');
     if (sub === 'doc') return renderGuide(parts[2] === 'guide-ls' ? 'ls' : 'lz');
@@ -335,9 +336,46 @@
       const connBtn = body.querySelector('#wrToggleConn');
       const ansBox = body.querySelector('#wrAns');
 
+      function renderChainCard() {
+        const samePart = ITEMS.filter(x => x.part === it.part && x.id !== it.id);
+        let nextRel = null, relReason = '';
+        if (isLz) {
+          const domCode = coreFlaws[0] && coreFlaws[0].cat7 ? coreFlaws[0].cat7.code : '';
+          const domName = coreFlaws[0] && coreFlaws[0].cat7 ? coreFlaws[0].cat7.name : '';
+          if (domCode) {
+            const matches = samePart.filter(x => {
+              const s2 = STRUCT[x.id];
+              return s2 && (s2.flaws || []).some(f => f.core && f.cat7 && f.cat7.code === domCode);
+            });
+            nextRel = matches.find(x => !wr.read[x.id]) || matches[0];
+            if (nextRel) relReason = `同含「[${domCode}] ${domName}」`;
+          }
+        } else {
+          const mt = st && st.matType;
+          const sr = st && st.structRec;
+          if (mt) {
+            const matches = samePart.filter(x => STRUCT[x.id] && STRUCT[x.id].matType === mt);
+            nextRel = matches.find(x => !wr.read[x.id] && STRUCT[x.id].structRec === sr)
+              || matches.find(x => !wr.read[x.id])
+              || matches[0];
+            if (nextRel) relReason = `同类「${mt}${sr ? ' · ' + sr : ''}」`;
+          }
+        }
+        const logicHref = isLz ? '#/t/logic/l-weak' : '#/t/logic/l-sup';
+        const logicLbl = isLz ? '互通逻辑 · 削弱与指出不同' : '互通逻辑 · 论证搭桥与因果';
+        return `<section class="wr-chain-card">
+          <div class="wr-chain-h"><b>同源串联 · 连续进阶</b>${relReason ? `<span>${esc(relReason)}</span>` : ''}</div>
+          <div class="wr-chain-links">
+            ${nextRel ? `<a class="wr-chain-main" href="#/writing/read/${nextRel.id}">下一篇同型：${esc(label(nextRel))} · ${esc(titleOf(nextRel))} →</a>` : ''}
+            <a class="wr-chain-pill" href="#/writing/roam/${it.part}">🎲 ${isLz ? '随机拆 1 处漏洞' : '随机练 1 道审题'}</a>
+            <a class="wr-chain-pill is-logic" href="${logicHref}">${logicLbl} →</a>
+          </div>
+        </section>`;
+      }
+
       function renderEndActions() {
         const done = !!wr.read[it.id];
-        return `<div class="wr-end">
+        return `${renderChainCard()}<div class="wr-end">
           <button type="button" class="wr-foot-lnk" id="wrPrintSheet">打印纸笔练习单 (A4)</button>
           <button type="button" class="wr-done-btn${done ? ' on' : ''}" id="wrMarkDone">${done ? '已精练 ✓（点此取消）' : '标为已精练'}</button>
         </div>`;
@@ -491,6 +529,281 @@
       renderAnswers();
     }, foot, isLz ? 25 * 60 : 35 * 60);
     document.title = '写作 · ' + titleOf(it);
+  }
+
+  /* ───────────── 2.5 写作单题随机微练 (#/writing/roam/<lz|ls>) ───────────── */
+  function wrRoamState(part) {
+    wr.roam = wr.roam || {};
+    if (!wr.roam[part] || typeof wr.roam[part] !== 'object') {
+      wr.roam[part] = { visited: [], recent: [], cycle: 1 };
+    }
+    const st = wr.roam[part];
+    if (!Array.isArray(st.visited)) st.visited = [];
+    if (!Array.isArray(st.recent)) st.recent = [];
+    if (!st.cycle || st.cycle < 1) st.cycle = 1;
+    return st;
+  }
+
+  function buildLzMicroPool() {
+    const out = [];
+    ITEMS.filter(x => x.part === 'lz').forEach(it => {
+      const st = STRUCT[it.id];
+      if (!st || !st.flaws) return;
+      st.flaws.filter(f => f.core && f.cat7 && f.cat7.code).forEach(f => {
+        out.push({ key: it.id + '#' + f.idx, it, f, bucket: f.cat7.code });
+      });
+    });
+    return out;
+  }
+
+  function buildLsMicroPool() {
+    const out = [];
+    ITEMS.filter(x => x.part === 'ls').forEach(it => {
+      const st = STRUCT[it.id];
+      if (!st || !st.matType || !st.thesis) return;
+      out.push({ key: it.id, it, st, bucket: st.matType });
+    });
+    return out;
+  }
+
+  function shuffleArr(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function renderWritingRoam(initPart) {
+    let part = initPart === 'ls' ? 'ls' : 'lz';
+    const lzPool = buildLzMicroPool();
+    const lsPool = buildLsMicroPool();
+    const sevenMeta = (M.lz && M.lz.sevenTypes) || [];
+    const treasureOfCode = code => {
+      if (code === '混') return { name: '紧盯关键词', cue: '述含义，断关系' };
+      if (code === '绝' || code === '充') return { name: '寻找绝对词', cue: '找因素，可宏观' };
+      if (code === '全' || code === '不' || code === '强') return { name: '主体有意外', cue: '找主体，说反例' };
+      return { name: '结论不成立', cue: '真没招，反结论' };
+    };
+    const matTypesAll = ['一元定向', '一元开放', '二元结合', '二元二选一'];
+
+    let curItem = null, curOpts = [], pickedIdx = -1, chainCount = 0;
+
+    function pickItem(forceBucket, excludeKey) {
+      const pool = part === 'lz' ? lzPool : lsPool;
+      if (!pool.length) return null;
+      const st = wrRoamState(part);
+      let bucket = forceBucket || '';
+      if (!bucket) {
+        const allBuckets = [...new Set(pool.map(x => x.bucket))];
+        let unvisited = allBuckets.filter(b => st.visited.indexOf(b) < 0);
+        if (!unvisited.length) {
+          st.cycle = (st.cycle || 1) + 1;
+          st.visited = [];
+          unvisited = allBuckets;
+        }
+        bucket = unvisited[Math.floor(Math.random() * unvisited.length)];
+      }
+      let cands = pool.filter(x => x.bucket === bucket && x.key !== excludeKey);
+      if (!cands.length) cands = pool.filter(x => x.key !== excludeKey);
+      const fresh = cands.filter(x => st.recent.indexOf(x.key) < 0);
+      if (fresh.length) cands = fresh;
+      const chosen = cands[Math.floor(Math.random() * cands.length)] || pool[0];
+      st.recent = [chosen.key].concat(st.recent.filter(k => k !== chosen.key)).slice(0, 30);
+      save();
+      return chosen;
+    }
+
+    function buildOptions(item) {
+      if (part === 'lz') {
+        const f = item.f;
+        const okCode = f.cat7.code;
+        const okText = `[${okCode}] ${f.cat7.name} —— 用「${(f.treasure && f.treasure.name) || treasureOfCode(okCode).name}（${(f.treasure && f.treasure.cue) || treasureOfCode(okCode).cue}）」断开`;
+        const others = shuffleArr(sevenMeta.filter(t => t.code !== okCode)).slice(0, 3).map(t => {
+          const tr = treasureOfCode(t.code);
+          return { ok: false, label: `[${t.code}] ${t.name} —— 用「${tr.name}（${tr.cue}）」断开` };
+        });
+        return shuffleArr([{ ok: true, label: okText }].concat(others));
+      }
+      const st = item.st;
+      const okText = `【${st.matType}】${st.thesis.replace(/。$/, '')}（推荐：${st.structRec}）`;
+      const traps = [];
+      (st.redlines || []).forEach(r => {
+        const m = String(r).match(/^别写成[「“]([^」”]+)[」”]/);
+        if (m) {
+          const fakeType = matTypesAll.find(t => t !== st.matType) || '一元开放';
+          traps.push({ ok: false, label: `【${fakeType}】以「${m[1]}」为中心论点展开论述` });
+        }
+      });
+      const fallbackTraps = [
+        { ok: false, label: `【${matTypesAll.find(t => t !== st.matType) || '二元二选一'}】脱离材料原词，仅从表层故事引申个人情绪感悟` },
+        { ok: false, label: `【${matTypesAll.slice().reverse().find(t => t !== st.matType) || '二元结合'}】不作价值立意，就事论事复述材料表面现象` },
+        { ok: false, label: `【二元二选一】只截取材料次要细节立意，标题不含核心原词` }
+      ];
+      while (traps.length < 3) traps.push(fallbackTraps[traps.length]);
+      return shuffleArr([{ ok: true, label: okText }].concat(traps.slice(0, 3)));
+    }
+
+    function loadQuestion(forceBucket, isChain) {
+      curItem = pickItem(forceBucket, curItem ? curItem.key : '');
+      curOpts = curItem ? buildOptions(curItem) : [];
+      pickedIdx = -1;
+      chainCount = isChain ? (chainCount + 1) : 0;
+    }
+
+    loadQuestion('', false);
+
+    mountFrame('写作随机一题', '#/writing', function (box) {
+      const paint = () => {
+        const pool = part === 'lz' ? lzPool : lsPool;
+        const totBuckets = new Set(pool.map(x => x.bucket)).size || (part === 'lz' ? 7 : 4);
+        const stR = wrRoamState(part);
+        const visN = Math.min(totBuckets, stR.visited.length);
+        const isRev = pickedIdx >= 0;
+        const isOk = isRev && curOpts[pickedIdx] && curOpts[pickedIdx].ok;
+
+        let cardHtml = '';
+        if (!curItem) {
+          cardHtml = '<div class="wr-empty">暂无可练真题片段</div>';
+        } else if (part === 'lz') {
+          const { it, f } = curItem;
+          const rawPara = (it.material || [])[f.paraIdx] || '';
+          const matHtml = highlightMaterialPara(rawPara, f.paraIdx, [f], isRev);
+          const sameSib = (!isOk && isRev)
+            ? lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key && x.it.id !== it.id)
+              || lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key)
+            : null;
+          const logicHref = (f.cat7.code === '充' || f.cat7.code === '绝') ? '#/t/logic/l-cond' : '#/t/logic/l-weak';
+          const logicTxt = (f.cat7.code === '充' || f.cat7.code === '绝') ? '互通逻辑 · 条件推理（前真后假）' : '互通逻辑 · 削弱质疑（指出不同）';
+
+          cardHtml = `<section class="wr-mcard wr-roam-card">
+            <div class="wr-mh">
+              <b>${esc(label(it))} · ¶${f.paraIdx + 1} 核心片段</b>
+              <div class="wr-roam-meta">
+                ${chainCount ? `<span class="wr-tr-pill">同源追击 #${chainCount}</span>` : ''}
+                <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
+              </div>
+            </div>
+            <div class="wr-mat wr-roam-mat"><p class="wr-mp"><em>¶${f.paraIdx + 1}</em><span>${matHtml}</span></p></div>
+            <div class="wr-roam-ask">判断琥珀标注处的核心漏洞与反驳四宝（只做 1 题）：</div>
+            <div class="wr-roam-opts">
+              ${curOpts.map((o, i) => {
+                let cls = '';
+                if (isRev) {
+                  if (o.ok) cls = ' is-ok';
+                  else if (i === pickedIdx) cls = ' is-bad';
+                }
+                return `<button type="button" class="wr-roam-opt${cls}" data-ropt="${i}" ${isRev ? 'disabled' : ''}><b>${'ABCD'[i]}</b><span>${esc(o.label)}</span></button>`;
+              }).join('')}
+            </div>
+            ${isRev ? `<div class="wr-roam-verdict ${isOk ? 'ok' : 'bad'}">
+              <b>${isOk ? '✓ 抓准漏洞！' : `✗ 应为 [${esc(f.cat7.code)}] ${esc(f.cat7.name)}`}</b>
+              <span>考场拿不准术语名一律写「此处推理不当」</span>
+            </div>
+            ${(!isOk && sameSib) ? `<div class="roam-rem-card">
+              <div class="roam-rem-main">
+                <span class="roam-rem-tag">错题同源追击</span>
+                <b>同属「[${esc(f.cat7.code)}] ${esc(f.cat7.name)}」· ${esc(label(sameSib.it))}</b>
+                <small>${esc(sameSib.f.quote.slice(0, 56))}…</small>
+              </div>
+              <button type="button" class="roam-rem-btn" id="wrRoamChain">练同型片段 →</button>
+            </div>` : ''}
+            <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
+            <div class="wr-why-box"><span class="wr-why-lbl">破点</span><div class="wr-why-body">${renderReadableWhy(f.why)}</div></div>
+            ${f.samplePara ? `<details class="wr-mini-fold"><summary>展开 120 字得分示范段</summary><div class="wr-mini-in"><p>${emphInline(f.samplePara)}</p></div></details>` : ''}
+            <div class="wr-roam-foot">
+              <a class="wr-chain-pill" href="#/writing/read/${it.id}">看整篇真题拆解 →</a>
+              <a class="wr-chain-pill is-logic" href="${logicHref}">${logicTxt} →</a>
+              <button type="button" class="roam-go" id="wrRoamNext">↻ 随机下一题</button>
+            </div>` : ''}
+          </section>`;
+        } else {
+          const { it, st } = curItem;
+          const kws = st.keywords || [];
+          const sameSib = (!isOk && isRev)
+            ? lsPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key)
+            : null;
+          cardHtml = `<section class="wr-mcard wr-roam-card">
+            <div class="wr-mh">
+              <b>${esc(label(it))} · 论说文审题立意</b>
+              <div class="wr-roam-meta">
+                ${chainCount ? `<span class="wr-tr-pill">同源追击 #${chainCount}</span>` : ''}
+                <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
+              </div>
+            </div>
+            <div class="wr-mat wr-roam-mat">${(it.material || []).map((p, i) => `<p class="wr-mp"><em>¶${i + 1}</em><span>${isRev ? highlightLsKeywords(p, kws) : esc(p)}</span></p>`).join('')}</div>
+            <div class="wr-roam-ask">判断材料类型并选出最稳妥的「原词立意」（只做 1 题）：</div>
+            <div class="wr-roam-opts">
+              ${curOpts.map((o, i) => {
+                let cls = '';
+                if (isRev) {
+                  if (o.ok) cls = ' is-ok';
+                  else if (i === pickedIdx) cls = ' is-bad';
+                }
+                return `<button type="button" class="wr-roam-opt${cls}" data-ropt="${i}" ${isRev ? 'disabled' : ''}><b>${'ABCD'[i]}</b><span>${esc(o.label)}</span></button>`;
+              }).join('')}
+            </div>
+            ${isRev ? `<div class="wr-roam-verdict ${isOk ? 'ok' : 'bad'}">
+              <b>${isOk ? '✓ 立意精准！' : `✗ 属于「${esc(st.matType)}」· 推荐 ${esc(st.structRec)}`}</b>
+              <span>标题必含材料原词，找不到原词即跑题</span>
+            </div>
+            ${(!isOk && sameSib) ? `<div class="roam-rem-card">
+              <div class="roam-rem-main">
+                <span class="roam-rem-tag">错题同源追击</span>
+                <b>同类「${esc(st.matType)}」审题 · ${esc(label(sameSib.it))}</b>
+                <small>${esc((sameSib.it.material || [''])[0].slice(0, 56))}…</small>
+              </div>
+              <button type="button" class="roam-rem-btn" id="wrRoamChain">练同类审题 →</button>
+            </div>` : ''}
+            ${kws.length ? `<div class="wr-orig-row"><span class="wr-orig-lbl">标题必含原词</span>${kws.map(k => `<span class="wr-orig-kw">${esc(k)}</span>`).join('')}</div>` : ''}
+            ${(st.redlines && st.redlines.length) ? `<div class="wr-redlines"><div class="wr-rl-head">跑题红线</div>${st.redlines.slice(0, 2).map(renderRedlineItem).join('')}</div>` : ''}
+            <div class="wr-roam-foot">
+              <a class="wr-chain-pill" href="#/writing/read/${it.id}">看五段骨架与范文 →</a>
+              <a class="wr-chain-pill is-logic" href="#/t/logic/l-sup">互通逻辑 · 因果论证 →</a>
+              <button type="button" class="roam-go" id="wrRoamNext">↻ 随机下一题</button>
+            </div>` : ''}
+          </section>`;
+        }
+
+        box.innerHTML = `<div class="wr-kit-bar">
+          <div><b>写作随机一题</b><span>分层遍历 ${visN}/${totBuckets} 类${stR.cycle > 1 ? ' · 第' + stR.cycle + '轮' : ''} · 答错自动推荐同型真题</span></div>
+          <a class="wr-kit-print" href="#/writing/guide/${part}" style="text-decoration:none;display:inline-flex;align-items:center">看方法</a>
+        </div>
+        <div class="seg sm2 wr-gseg">
+          <button type="button" class="${part === 'lz' ? 'on' : ''}" data-rp="lz">论效漏洞微练</button>
+          <button type="button" class="${part === 'ls' ? 'on' : ''}" data-rp="ls">论说审题微练</button>
+        </div>
+        ${cardHtml}`;
+
+        if (typeof syncSegThumbs === 'function') syncSegThumbs(box);
+        box.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => {
+          if (b.dataset.rp === part) return;
+          part = b.dataset.rp;
+          loadQuestion('', false);
+          paint();
+        });
+        box.querySelectorAll('[data-ropt]').forEach(b => b.onclick = () => {
+          if (pickedIdx >= 0) return;
+          pickedIdx = +b.dataset.ropt;
+          const ok = !!(curOpts[pickedIdx] && curOpts[pickedIdx].ok);
+          if (ok && curItem) {
+            const st = wrRoamState(part);
+            if (st.visited.indexOf(curItem.bucket) < 0) st.visited.push(curItem.bucket);
+            save();
+          }
+          paint();
+        });
+        const sw = box.querySelector('#wrRoamSwap');
+        if (sw) sw.onclick = () => { loadQuestion('', false); paint(); };
+        const nx = box.querySelector('#wrRoamNext');
+        if (nx) nx.onclick = () => { loadQuestion('', false); paint(); };
+        const ch = box.querySelector('#wrRoamChain');
+        if (ch) ch.onclick = () => { loadQuestion(curItem ? curItem.bucket : '', true); paint(); };
+      };
+      paint();
+    }, null, 0);
+    document.title = '写作随机一题 · avanger';
   }
 
   /* ───────────── 3. 写作方法速览 (#/writing/guide) ───────────── */
@@ -668,7 +981,7 @@
 
         box.innerHTML = `<div class="wr-kit-bar">
           <div><b>写作方法速览</b><span>一类卷实战框架 · 直接对照步骤执行</span></div>
-          <button type="button" class="go wr-kit-print" id="wrGuidePrint">打印 A4</button>
+          <button type="button" class="wr-kit-print" id="wrGuidePrint">打印 A4</button>
         </div>
         <div class="seg sm2 wr-gseg">
           <button type="button" class="${tab === 'lz' ? 'on' : ''}" data-gt="lz">论证有效性分析</button>
@@ -788,7 +1101,7 @@
 
         box.innerHTML = `<div class="wr-kit-bar">
           <div><b>写作素材与打印</b><span>审题防偏 · 商业案例 · 功能句式</span></div>
-          <button type="button" class="go wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
+          <button type="button" class="wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
         </div>
         <div class="seg wr-seg">
           <button type="button" class="${tab === 'traps' ? 'on' : ''}" data-kt="traps">审题防偏 (20)</button>

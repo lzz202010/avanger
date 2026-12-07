@@ -372,7 +372,7 @@ const SUB_TIPS = {
   // 数学 15 考点高频二级母型
   '利润与打折': '特值法设成本为100；条充题只给百分比无绝对量时求比例必充分、求具体金额必不充分',
   '溶液与浓度': '抓住「蒸发稀释溶质不变」或十字交叉法；多次等量倒出再加水用连乘 c₀·(1-x/V)ⁿ',
-  '增长率与比例': '见连比设公比 k；连续增降 a(1+p)(1-q)，涨 r 后恢复原值需降 r/(1+r)',
+  '增长率与比例': '全比例问题「比值即特值」；[比]+[具体量]见比设 k（同频对话统一基准量）；连续增降用连乘，涨 r 回原值降 r/(1+r)',
   '分段计费与分配': '先算各档满额临界金额反推所在区间，分段列式勿漏首档基数',
   '注水排水与牛吃草': '设单位时间进/排水效率；牛吃草套核心公式：原有量=(牛数-草速)×时间',
   '轮流与变速工程': '交替合作先捆绑算整周期工作量，剩余零头按先后顺序逐段手动拆解',
@@ -389,15 +389,15 @@ const SUB_TIPS = {
   '年龄与还原问题': '紧扣「两人年龄差永远不变」；逆向还原从最终结果倒推列表',
   '绝对值几何意义与最值': '|x-a|+|x-b|≥|a-b|（x在[a,b]间取平底最小值，无最大值）；|x-a|-|x-b|∈[-|a-b|,|a-b|]',
   '非负性与绝对值化简': '绝对值+根号+平方=0 则各项必同时为0；去绝对值先画零点分段标正负',
-  '质数合数与整除余数': '见「质数和差为奇」必含唯一偶质数 2；同余问题用「余同加余、和同加和、差同减差」',
+  '质数合数与整除余数': '带余除法用乘的视角 a=bk+r (0≤r<b)；[质数]+[等式]必从奇偶性锁唯一偶质数 2；[质数]+[确定范围]直接穷举',
   '奇偶有理数与实数运算': '有理数+无理数=0 则有理部分与无理系数分别为0；整数部分 [x] 与小数部分 x-[x] 分离',
-  '因式定理与余式定理': 'f(x)除以(x-a)余数即 f(a)；二次除式设余式为 ax+b，代入除式两零点秒解',
-  '乘法公式与分式求值': '知 x+1/x=k 则 x²+1/x²=k²-2；遇 a+b+c=0 活用 a³+b³+c³=3abc 与齐次特值法',
+  '因式定理与余式定理': 'f(x)除以(x-a)余数即 f(a)；恒等式赋特值消去未知量直接提系数；二次除式设余式 ax+b 代两零点秒解',
+  '乘法公式与分式求值': '单一条件求代数式具体值优先代特值 0,±1,±2；a±b, ab, a²+b² 知二推二；a+b+c=0 活用 a³+b³+c³=3abc',
   '二次函数与指对函数': '抓开口方向、对称轴 x=-b/(2a) 与区间端点距离比大小；指对运算先统一底数',
-  '韦达定理与根的分布': '用韦达定理 x₁+x₂、x₁x₂ 前必须先验 Δ≥0！区间根分布看「Δ、对称轴、端点函数值符号」',
+  '韦达定理与根的分布': '用韦达定理前必先验 Δ≥0！有理系数二次方程无理根必共轭成对出现；区间根分布看「Δ、对称轴、端点符号」',
   '均值不等式求最值': '一正二定三相等：和定积最大、积定和最小；常数代换乘“1”展开配凑，必验取等条件',
-  '绝对值与分式不等式': '分式不等式移项通分转整式乘积（勿忘分母≠0）；恒成立问题转 f(x)最值与参数比大小',
-  '等差数列性质与最值': 'Sₙ 为无常数项二次函数；Sₙ 最值看变号项 aₙ≥0 且 aₙ₊₁≤0；奇数项和 S₂ₙ₋₁=(2n-1)aₙ',
+  '绝对值与分式不等式': '分式不等式移项通分转整式乘积（勿忘分母≠0）；条充题紧扣「小范围 ⊆ 大范围」才充分',
+  '等差数列性质与最值': '等差单一条件求值优先特例法（能设常数列设 t,t,t，d≠0 设某项为 0 如 -d,0,d）；Sₙ 最值看变号项 aₙ≥0 且 aₙ₊₁≤0',
   '等比数列与无穷递缩': '等比求和勿忘讨论 q=1；偶数项等比同号、公比 q 注意正负双解；连续 k 项和仍成等比',
   '递推数列与裂项求和': '知 Sₙ 求 aₙ 必分 n=1(a₁=S₁) 与 n≥2(aₙ=Sₙ-Sₙ₋₁) 验证；分母两因子差定值直接裂项相消',
   '圆与扇形弓形阴影': '不规则阴影一律「扇形±三角形」割补或对称平移；熟记 60°/90°/120° 弓形面积秒杀式',
@@ -424,9 +424,9 @@ const SUB_TIPS = {
   // 逻辑 11 考点高频二级母型（融入底层逻辑思维，克制直击要害）
   '二难推理与归谬法': '分清「逻辑真」与「事实真」：若假设前件 A 为真会推出 B 与 ¬B 冲突（或与已知事实/名额冲突），不是规则为假，而是逼出隐藏事实真 ¬A；配合 A∨B 否一推一',
   '选言与除非否则转换': 'A→B、¬B→¬A、¬A∨B 本质都是只排除「前真且后假（A∧¬B）」；遇「至多/至少」当逻辑连词转化（至多变至少、总数减个数、增去「不」，如至多 1 个即 ¬A∨¬B）',
-  '假言连锁与逆否传递': '推事实时「肯前肯后、否后否前，前件为假推不出」；验逻辑真假（图表概括）时仅「前真且后假」为假，前件为假逻辑恒为真；区分逆否（等价）与矛盾（A∧¬B）',
-  '真假话矛盾与反对关系': '一找矛盾（必一真一假），二绕开矛盾判其余，三回矛盾定单句；「A→B」的矛盾是「A 且 ¬B」（前真且后假），不是「¬A→¬B」',
-  '模态与量化词否定': '并非「所有都」=「有的不」，并非「可能 P」=「必然不 P」；否定词越过量词或模态词一律全变，先化简再找矛盾或等价',
+  '假言连锁与逆否传递': '两假言含重复词：同词异侧搭桥串联，同词同侧合并（A→B∧C，A∨B→C）；推事实时前件为假推不出，验逻辑真假时仅「前真且后假」为假；多句直言须「有的」放最前且两「有的」推不出',
+  '真假话矛盾与反对关系': '一找矛盾（A→B 矛盾为 A∧¬B），二绕开判其余，三回推；无矛盾时「一化（假言转或）、二观（找高频重复项）、三由真假数锁重复项」',
+  '模态与量化词否定': '见「都」先圈否定词位置：「不都=有的不」「都不=所有不」；「所有」只可逆否不可换位，「有的」只可换位不可逆否；并非「可能 P」=「必然不 P」',
   '星期日期与轮值排班': '一一对应守三条约束：同位不共存、同人不兼两天、末位必归末人；画周期表先填确定日与连续块，再找高频元素破局',
   '线性前后与相邻排序': '单问优先用确定条件逐条排除选项；多问画位置槽标捆绑块与跨度，利用「同位不共存、末位归末人」快速收口',
   '分组选派与名额限制': '把「至多选 1（¬A∨¬B = 至少淘汰 1 人）」「同进同出（A↔B）」直接代入总名额，凡假设入选会撑爆名额的箭头前件必为假',
@@ -1741,7 +1741,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120701';
+  const v = '?v=26120702';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1749,12 +1749,15 @@ function prefetchWriting() {
     t.onerror = opt ? res : () => rej(new Error('写作内容加载失败'));
     document.head.append(t);
   });
-  _wrLoadP = Promise.all([
-    loadJs('writing-data.js', false),
-    loadJs('writing-method-data.js', false),
-    loadJs('patches/writing-bundle.js', true),
-    loadJs('patches/writing-structured.js', true)
-  ]).then(() => loadJs('writing.js', false)).catch(e => { _wrLoadP = null; throw e; });
+  const dataP = (window.__QS && window.__QS.wrReady)
+    ? window.__QS.wrReady
+    : Promise.all([
+        loadJs('writing-data.js', false),
+        loadJs('writing-method-data.js', false),
+        loadJs('patches/writing-bundle.js', true),
+        loadJs('patches/writing-structured.js', true)
+      ]);
+  _wrLoadP = dataP.then(() => loadJs('writing.js', false)).catch(e => { _wrLoadP = null; throw e; });
   return _wrLoadP;
 }
 function loadWriting(cb) {
@@ -1764,7 +1767,7 @@ function loadE2Native(cb) {
   ensureStyleSheet('e2-native.css');
   if (window.renderE2) { cb(); return; }
   const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120701';
+  t.src = 'e2-native.js?v=26120702';
   t.onload = cb;
   t.onerror = () => toast('英语二模块加载失败');
   document.head.append(t);
@@ -1772,7 +1775,7 @@ function loadE2Native(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120701';
+  t.src = 'data-math-formulas.js?v=26120702';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1780,7 +1783,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120701';
+  t.src = 'logic-notes-index.js?v=26120702';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2279,6 +2282,35 @@ function viewHomeWR() {
   const jzYears = [2026, 2025, 2024, 2023, 2022, 2021];
   const mocks = [[1, '模拟一'], [2, '模拟二'], [3, '模拟三']];
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
+  const WR_STARTER = {
+    lz: [
+      ['lz2026g', '2026 管综 · 先拆 4 大高频标杆漏洞'],
+      ['lz2023g', '2023 管综 · 概念漂移（紧盯关键词）'],
+      ['lz2020g', '2020 管综 · 绝对词找因素专练'],
+      ['lz2024g', '2024 管综 · 类比与主体反例专练'],
+      ['lz2025g', '2025 管综 · 近年新题综合校准']
+    ],
+    ls: [
+      ['ls2026g', '2026 管综 · 原词防偏 + 递进式标杆'],
+      ['ls2024g', '2024 管综 · 一元定向原词直出'],
+      ['ls2021g', '2021 管综 · 二元结合 A+B 式标杆'],
+      ['ls2017g', '2017 管综 · 二元二选一（绝不骑墙）'],
+      ['ls2025g', '2025 管综 · 一元开放正反论证']
+    ]
+  };
+  const starter = WR_STARTER[part];
+  let nextItem = starter.find(([id]) => !readMap[id]);
+  let stepNo = nextItem ? starter.indexOf(nextItem) + 1 : 0;
+  if (!nextItem) {
+    const allIds = gzYears.map(y => [part + y + 'g', y + ' 管综 · 历年真题精校'])
+      .concat(jzYears.map(y => [part + y + 'j', '经综 ' + y + ' · 拓展精校']))
+      .concat(mocks.map(([n, lbl]) => [part + 'm' + n, lbl + ' · 模拟实战']));
+    nextItem = allIds.find(([id]) => !readMap[id]) || allIds[0];
+  }
+  const nextWrId = nextItem[0], nextWrDesc = nextItem[1];
+  const rInfo = (wr.roam && wr.roam[part]) || { visited: [], cycle: 1 };
+  const rTot = part === 'lz' ? 7 : 4;
+  const rVis = Math.min(rTot, Array.isArray(rInfo.visited) ? rInfo.visited.length : 0);
   const renderChip = (id, text) => {
     const done = !!readMap[id];
     const isLast = lastId === id;
@@ -2302,6 +2334,16 @@ function viewHomeWR() {
       </div>
     </div>
   </section>
+  <div class="roam-bar wr-flow-bar">
+    <div class="roam-info">
+      <div class="roam-t"><b>${stepNo ? `连续精练 · 第 ${stepNo} 站` : '下一步精练'}</b><span class="roam-pill mono">微练 ${rVis}/${rTot} 类</span></div>
+      <span class="roam-sub">${esc(nextWrDesc)}</span>
+    </div>
+    <div class="roam-acts">
+      <a class="roam-sec-btn" href="#/writing/read/${nextWrId}">继续精练</a>
+      <a class="roam-go" href="#/writing/roam/${part}">随机一题 →</a>
+    </div>
+  </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
       <span class="tp-mod-l"><b>${part === 'lz' ? '管综论证 · 历年真题' : '管综论说文 · 历年真题'}</b></span>
@@ -2547,11 +2589,31 @@ function viewHome() {
       <div class="tp-qlinks" id="tpQLinks"></div>
     </div>
   </section>
+  <div id="tpRoamBar"></div>
   <div id="tpRealPapers"></div>
   <div id="tpMods"></div>
   <div id="tpPredict"></div>
   <div id="tpMockPapers"></div>
   <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
+
+  const paintRoamBar = (totOverride) => {
+    const rb = $('#tpRoamBar');
+    if (!rb) return;
+    const st = roamStateOf(subj);
+    const totN = totOverride || st.tot || (subj === 'math' ? 50 : 23);
+    const visN = Math.min(totN, (st.visited || []).length);
+    const cyc = st.cycle || 1;
+    rb.innerHTML = `<div class="roam-bar">
+      <div class="roam-info">
+        <div class="roam-t"><b>随机一题</b><span class="roam-pill mono">遍历 ${visN}/${totN} 型${cyc > 1 ? ' · 第' + cyc + '轮' : ''}</span></div>
+        <span class="roam-sub">分层随机遍历全母型 · 答错自动推荐同源题</span>
+      </div>
+      <button type="button" class="roam-go" id="homeRoamBtn">随机一题 →</button>
+    </div>`;
+    const btn = $('#homeRoamBtn');
+    if (btn) btn.onclick = () => startRoam(subj);
+  };
+  paintRoamBar();
 
   app.querySelectorAll('[data-ro]').forEach(btn => btn.onclick = () => {
     const want = btn.dataset.ro === '1';
@@ -2592,6 +2654,13 @@ function viewHome() {
     if (!modsEl) return;
 
     const ts = topicsOf(subj);
+    const activeSubs = new Set(d.qs.filter(q => !q.skip && (!onlyReal || q.real)).map(q => q.sub || q.t));
+    if (activeSubs.size) {
+      const rst = roamStateOf(subj);
+      rst.tot = activeSubs.size;
+      rst.visited = (rst.visited || []).filter(k => activeSubs.has(k));
+      paintRoamBar(activeSubs.size);
+    }
     const statsByT = {};
     ts.forEach(t => {
       const scoped = orderTopicQs(d.qs.filter(q => q.t === t.id && (!onlyReal || q.real)));
@@ -2824,6 +2893,7 @@ function viewTopic(subj, tid) {
       <div class="tp-mbar"><i style="width:${pct}%"></i></div>
       <div class="tp-dh-acts">
         <button class="go sm" id="drillSeq"></button>
+        <button class="ghost" id="drillRoamTp">随机 1 题</button>
         ${subj === 'math' ? '<button class="ghost" id="tpFm">公式</button>' : ''}
         <button class="ghost" id="pr">打印</button>
       </div>
@@ -2950,6 +3020,8 @@ function viewTopic(subj, tid) {
     drawTp();
 
     $('#back').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
+    const roamTpBtn = $('#drillRoamTp');
+    if (roamTpBtn) roamTpBtn.onclick = () => startRoam(subj, { tid: tid });
     const fmBtn = $('#tpFm');
     if (fmBtn) fmBtn.onclick = () => openFormulaDrawer(tid);
     $('#pr').onclick = () => {
@@ -2958,6 +3030,232 @@ function viewTopic(subj, tid) {
       printAsk(subj, pool.map(q => q.id), [shortTitle, subPick, yLbl].filter(Boolean).join(' · ') || t.name, true);
     };
   });
+}
+
+/* ───────────── 科学分层随机一题（全母型遍历 + 错题同源追击 + 跨维知识图谱） ───────────── */
+const CONCEPT_GRAPH = {
+  'm-ratio': { peers: [['m-eqapp', '设 k 转化不定/利润方程'], ['m-avg', '混合比例与十字交叉同源']], cross: [{ label: '互通逻辑 · 比例与基数陷阱', hash: '#/t/logic/l-infer' }] },
+  'm-work':  { peers: [['m-ratio', '设特值公倍数转整数效率'], ['m-move', '同量守恒与比例换算']], cross: [] },
+  'm-move':  { peers: [['m-ratio', '同时刻路程比即速度比'], ['m-eqapp', '多阶段行程列方程求解']], cross: [] },
+  'm-avg':   { peers: [['m-stat', '均值中位数与权重分布'], ['m-ratio', '十字交叉求两群体基数比']], cross: [{ label: '互通逻辑 · 集合数量与比例推论', hash: '#/t/logic/l-infer' }] },
+  'm-eqapp': { peers: [['m-ineq', '二次最值与不等式区间'], ['m-ratio', '见比设 k 消元列式']], cross: [] },
+  'm-real':  { peers: [['m-ineq', '绝对值分段转不等式解集'], ['m-ana', '数轴距离和与对称折线最值']], cross: [{ label: '互通逻辑 · 反例证伪（前真后假）', hash: '#/t/logic/l-cond' }] },
+  'm-alg':   { peers: [['m-ineq', '函数零点即一元二次方程实根'], ['m-seq', '恒等变形与裂项求和']], cross: [] },
+  'm-ineq':  { peers: [['m-alg', '抛物线图像定根与符号'], ['m-seq', '等差 Sₙ 二次函数最值']], cross: [{ label: '互通逻辑 · 条件充分性小推大', hash: '#/t/logic/l-cond' }] },
+  'm-seq':   { peers: [['m-ineq', 'Sₙ 无常数项二次函数最值'], ['m-alg', '裂项相消与递推化简']], cross: [] },
+  'm-plane': { peers: [['m-ana', '坐标系把几何关系代数化'], ['m-solid', '立体截面与表面展开平面化']], cross: [] },
+  'm-ana':   { peers: [['m-plane', '圆心距 d 与几何弦长勾股'], ['m-ineq', '可行域与线性规划最值']], cross: [] },
+  'm-solid': { peers: [['m-plane', '立体问题平面化（截面/展开）'], ['m-ana', '外接球半径与距离公式']], cross: [] },
+  'm-comb':  { peers: [['m-prob', '排列组合即古典概型计数基础'], ['m-avg', '至多至少与正难则反']], cross: [{ label: '互通逻辑 · 分组选派名额约束', hash: '#/t/logic/l-match' }] },
+  'm-prob':  { peers: [['m-comb', '分类分步与 1-对立事件'], ['m-stat', '期望方差与分布特征']], cross: [] },
+  'm-stat':  { peers: [['m-avg', '均值方差与十字交叉'], ['m-prob', '样本波动与概率分布']], cross: [] },
+  'l-cond':  { peers: [['l-match', '假言推矛盾是匹配破冰起点'], ['l-truth', '逻辑真与事实真及矛盾取否']], cross: [{ label: '互通数学 · 条充「小范围 ⊆ 大范围」', hash: '#/t/math/m-ineq' }, { label: '互通写作 · 论效[充]混淆充分必要', hash: '#/writing/roam/lz' }] },
+  'l-truth': { peers: [['l-cond', '假言转或与矛盾 A∧¬B'], ['l-match', '假设归谬逼出隐藏事实']], cross: [{ label: '互通数学 · 特例证伪思维', hash: '#/t/math/m-real' }] },
+  'l-order': { peers: [['l-match', '一一对应三大约束互通'], ['l-num', '位置跨度与数量守恒']], cross: [] },
+  'l-match': { peers: [['l-cond', '至多至少转「或」串联归谬'], ['l-order', '高频元素与最大否定切入']], cross: [{ label: '互通数学 · 排列组合分组选派', hash: '#/t/math/m-comb' }] },
+  'l-num':   { peers: [['l-match', '名额缺口与总量守恒'], ['l-order', '行列交汇唯一性锁死']], cross: [{ label: '互通数学 · 不定方程整数解', hash: '#/t/math/m-eqapp' }] },
+  'l-weak':  { peers: [['l-sup', '同一因果桥正说支持、反说削弱'], ['l-assm', '拆桥即否定论证必要前提']], cross: [{ label: '互通写作 · 论效反驳四宝（指出不同）', hash: '#/writing/roam/lz' }] },
+  'l-sup':   { peers: [['l-assm', '前半重复搭桥 B→C / 后半指出相同'], ['l-weak', '前假后假对照 vs 前真后假反驳']], cross: [{ label: '互通写作 · 论说文因果论证四招', hash: '#/writing/roam/ls' }] },
+  'l-assm':  { peers: [['l-sup', '搭桥补全逻辑与可行前提'], ['l-weak', '否定代入即最强削弱']], cross: [{ label: '互通写作 · 论效寻找绝对词缺口', hash: '#/writing/roam/lz' }] },
+  'l-expl':  { peers: [['l-weak', '引入他因兼顾矛盾双面'], ['l-sup', '锁定对照组真实差异因']], cross: [] },
+  'l-struct':{ peers: [['l-cond', '抽离文字比对量词与箭头方向'], ['l-weak', '识别概念漂移与强加因果']], cross: [{ label: '互通写作 · 论效「强混不绝全白充」', hash: '#/writing/guide/lz' }] },
+  'l-infer': { peers: [['l-cond', '验逻辑真假仅前真后假为假'], ['l-weak', '比例基数与趋势范围陷阱']], cross: [{ label: '互通数学 · 比例与增长率基数', hash: '#/t/math/m-ratio' }] }
+};
+
+function roamStateOf(subj) {
+  S.roam = S.roam || {};
+  if (!S.roam[subj] || typeof S.roam[subj] !== 'object') {
+    S.roam[subj] = { cycle: 1, visited: [], recentIds: [], tot: subj === 'math' ? 50 : 23 };
+  }
+  const st = S.roam[subj];
+  if (!Array.isArray(st.visited)) st.visited = [];
+  if (!Array.isArray(st.recentIds)) st.recentIds = [];
+  if (!st.cycle || st.cycle < 1) st.cycle = 1;
+  return st;
+}
+
+function markRoamVisited(subj, q) {
+  if (!q) return;
+  const st = roamStateOf(subj);
+  const key = q.sub || q.t;
+  if (key && st.visited.indexOf(key) < 0) st.visited.push(key);
+  if (st.tot && st.visited.length >= st.tot) {
+    st.cycle = (st.cycle || 1) + 1;
+    st.visited = [];
+    toast(`已完成第 ${st.cycle - 1} 轮全母型遍历，开启第 ${st.cycle} 轮！`);
+  }
+  st.recentIds = [q.id].concat(st.recentIds.filter(x => x !== q.id)).slice(0, 40);
+}
+
+function pickRoamQuestion(d, subj, opts) {
+  opts = opts || {};
+  indexBank(d, subj);
+  const st = roamStateOf(subj);
+  const onlyReal = S.realOnly !== false;
+  let pool = d.qs.filter(q => !q.skip && (!onlyReal || q.real));
+  if (opts.tid) pool = pool.filter(q => q.t === opts.tid);
+  if (opts.sub) pool = pool.filter(q => (q.sub || q.t) === opts.sub);
+  if (!pool.length) {
+    pool = d.qs.filter(q => !q.skip && (!opts.tid || q.t === opts.tid) && (!opts.sub || (q.sub || q.t) === opts.sub));
+  }
+  if (!pool.length) return null;
+
+  const buckets = new Map();
+  pool.forEach(q => {
+    const k = q.sub || q.t;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(q);
+  });
+
+  if (!opts.tid && !opts.sub) {
+    st.tot = buckets.size;
+    st.visited = st.visited.filter(k => buckets.has(k));
+  }
+
+  let keys = Array.from(buckets.keys());
+  let unvisited = keys.filter(k => st.visited.indexOf(k) < 0);
+  if (!unvisited.length) {
+    if (!opts.tid && !opts.sub) {
+      st.cycle = (st.cycle || 1) + 1;
+      st.visited = [];
+    }
+    unvisited = keys;
+  }
+
+  const lastQ = opts.excludeId ? d.byId[opts.excludeId] : null;
+  const lastTid = lastQ ? lastQ.t : '';
+  const now = Date.now();
+  const weights = unvisited.map(k => {
+    const qs = buckets.get(k);
+    let w = 1.0;
+    if (qs.some(q => S.cards[q.id] && (isWrongC(S.cards[q.id]) || (S.cards[q.id].due && S.cards[q.id].due <= now)))) w += 1.5;
+    if (qs.every(q => !S.cards[q.id])) w += 0.9;
+    if (qs[0] && qs[0].t === lastTid && unvisited.length > 2) w *= 0.18;
+    return w;
+  });
+
+  let sumW = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * sumW, chosenKey = unvisited[0];
+  for (let i = 0; i < unvisited.length; i++) {
+    r -= weights[i];
+    if (r <= 0) { chosenKey = unvisited[i]; break; }
+  }
+
+  let cands = buckets.get(chosenKey) || pool;
+  const singles = cands.filter(q => !q.grp);
+  if (singles.length) cands = singles;
+  const recentSet = new Set((st.recentIds || []).concat(opts.excludeId ? [opts.excludeId] : []));
+  const fresh = cands.filter(q => !recentSet.has(q.id));
+  if (fresh.length) cands = fresh;
+  else if (opts.excludeId && cands.length > 1) cands = cands.filter(q => q.id !== opts.excludeId);
+
+  const scored = cands.map(q => {
+    const c = S.cards[q.id];
+    let sc = 0;
+    if (c && (isWrongC(c) || (c.due && c.due <= now))) sc += 3.0;
+    else if (!c) sc += 2.2;
+    if (q.real) sc += 0.8;
+    sc -= Math.abs(pWin(subj, q) - 0.62) * 1.1;
+    sc += Math.random() * 0.5;
+    return { q, sc };
+  }).sort((a, b) => b.sc - a.sc);
+
+  const picked = scored[0] ? scored[0].q : cands[0];
+  if (picked) {
+    st.recentIds = [picked.id].concat(st.recentIds.filter(x => x !== picked.id)).slice(0, 40);
+  }
+  return picked;
+}
+
+function findHomologousNext(d, subj, q, excludeSet) {
+  if (!d || !q) return null;
+  const lk = getLinkedCases(d, subj, q);
+  const seen = new Set();
+  const cands = [];
+  const add = x => {
+    if (!x || x.id === q.id || x.skip || seen.has(x.id) || (excludeSet && excludeSet.has(x.id))) return;
+    seen.add(x.id);
+    cands.push(x);
+  };
+  (lk.reals || []).forEach(add);
+  (lk.mocks || []).forEach(add);
+  d.qs.forEach(x => { if (x.t === q.t && x.sub === q.sub) add(x); });
+  const singles = cands.filter(x => !x.grp);
+  const list = singles.length ? singles : cands;
+  if (!list.length) return null;
+  list.sort((a, b) => {
+    const scoreOf = x => {
+      let sc = (x.sub === q.sub ? 10 : 0) + (x.kind === q.kind ? 2 : 0);
+      if (q._toks && x._toks) q._toks.forEach(t => { if (x._toks.has(t)) sc += 2; });
+      const c = S.cards[x.id];
+      if (!c || isWrongC(c)) sc += 2.5;
+      const dlv = (x.lv || 2) - (q.lv || 2);
+      if (dlv === 0 || dlv === -1) sc += 1.5;
+      return sc;
+    };
+    return scoreOf(b) - scoreOf(a);
+  });
+  return list[0];
+}
+
+function startRoam(subj, opts) {
+  opts = opts || {};
+  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+    .then(([d]) => {
+      const q = pickRoamQuestion(d, subj, opts);
+      if (!q) { toast('暂无可抽题目'); return; }
+      const ids = [];
+      pushQ({ ids }, d, q);
+      startSession({
+        mode: 'roam',
+        subj: subj,
+        tid: opts.tid || '',
+        ids: ids,
+        roamChain: 0,
+        seenInRun: ids.slice(),
+        title: opts.tid ? (topicName(subj, opts.tid).split(' · ')[0] + ' · 随机一题') : '随机一题'
+      });
+    });
+}
+
+function roamSwapTo(nextQ, chainDelta) {
+  const cur = S.cur;
+  if (!cur || !nextQ) return;
+  const d = DATA[cur.subj];
+  const ids = [];
+  pushQ({ ids }, d, nextQ);
+  cur.ids = ids;
+  cur.i = 0;
+  cur.ans = {};
+  cur.elim = {};
+  cur.qt = Date.now();
+  cur.roamChain = chainDelta > 0 ? ((cur.roamChain || 0) + chainDelta) : 0;
+  cur.seenInRun = (cur.seenInRun || []).concat(ids).slice(-25);
+  save();
+  viewSession();
+}
+
+function renderKnowledgeBridge(d, subj, q) {
+  if (!q) return '';
+  const g = CONCEPT_GRAPH[q.t] || { peers: [], cross: [] };
+  const sk = q.t + '|' + (q.sub || '');
+  const rn = (d.subLaws && d.subLaws[sk]) ? d.subLaws[sk].realN : 0;
+  const crossList = (g.cross || []).slice();
+  if (subj === 'math' && q.kind === 'cond' && !crossList.some(c => c.hash.indexOf('writing') >= 0)) {
+    crossList.push({ label: '互通写作 · 论效[充]混淆充分必要', hash: '#/writing/roam/lz' });
+  }
+  const peerBtns = (g.peers || []).slice(0, 2).map(([tid, why]) => {
+    const nm = topicName(subj, tid).split(' · ')[0];
+    return `<button type="button" class="kb-chip" data-roam-tid="${tid}" title="${esc(why)}"><span>${esc(nm)}</span><em>${esc(why)}</em></button>`;
+  }).join('');
+  const crossLinks = crossList.slice(0, 2).map(c => `<a class="kb-chip is-cross" href="${c.hash}">${esc(c.label)} →</a>`).join('');
+  return `<section class="know-bridge">
+    <div class="kb-head">
+      <b>知识联结</b>
+      ${q.sub ? `<button type="button" class="kb-sub-btn" data-roam-sub="${esc(q.sub)}">${esc(q.sub)}${rn ? ' · 真题×' + rn : ''} · 抽同型 →</button>` : ''}
+    </div>
+    ${(peerBtns || crossLinks) ? `<div class="kb-chips">${peerBtns}${crossLinks}</div>` : ''}
+  </section>`;
 }
 
 /* ───────────── 做题页:母题规律条 + 同源模拟例题即时调用 ───────────── */
@@ -3951,8 +4249,14 @@ function formatSol(subj, q, ax) {
               : (no ? '<span class="sol-badge is-no">✗ 不充分</span>' : ok ? '<span class="sol-badge is-ok">✓ 充分</span>' : '');
             return `<div class="sol-step"><span class="sol-tag">${tag}</span>${badge}<div class="sol-body">${body}</div></div>`;
           }).join('');
-          const tip = (!customTakeaway && needBoost && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
-          const takeaway = customTakeaway || (tip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(tip)}</div>` : '');
+          const tip = (!customTakeaway && (needBoost || (ax && ax.peek)) && !guessRev && !ax.skip && q.sub) ? SUB_TIPS[q.sub] : '';
+          const condRule = (!customTakeaway && (needBoost || (ax && ax.peek)) && !ax.skip)
+            ? (/确定|唯一/.test(plainText(q.stem))
+              ? '条充铁律：「能确定」= 必须唯一确定（双解必不充分），小范围 ⊆ 大范围才充分。'
+              : '条充铁律：小范围推大范围才充分（条件解集 ⊆ 结论解集）；特例只可证伪、不可证真。')
+            : '';
+          const combinedTip = [condRule, tip].filter(Boolean).join(' ');
+          const takeaway = customTakeaway || (combinedTip ? `<div class="sol-takeaway"><b>母型口诀</b>${esc(combinedTip)}</div>` : '');
           const detailHtml = vizHtml + preHtml + stepsHtml;
           if (hasFast) {
             return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${detailHtml}${takeaway}</div></details>` + deepHtml;
@@ -4450,9 +4754,21 @@ function viewSession() {
       ? `<span class="pace-goal">目标 &lt;${mmss(secOf(cur.subj, q.t))}${prevCard && prevCard.lastSec ? ' · 上次 ' + mmss(prevCard.lastSec) : ''}</span>`
       : '';
 
+    const isRoam = cur.mode === 'roam';
+    const rSt = isRoam ? roamStateOf(cur.subj) : null;
+    const rTot = rSt ? (rSt.tot || (cur.subj === 'math' ? 50 : 23)) : 0;
+    const rVis = rSt ? Math.min(rTot, (rSt.visited || []).length) : 0;
     const isSpecialTag = /例题|验收|压轴|提速|补刀|复查|高价值|必拿|抢分/.test(qTag);
     const totalN = cur.dyn ? Math.max(cur.n || cur.ids.length, cur.ids.length) : cur.ids.length;
-    const head = `<div class="qhead">
+    const head = isRoam
+      ? `<div class="qhead is-roam">
+          <a class="x" href="#" id="quit" title="返回">✕</a>
+          <span class="roam-head-pill mono">随机一题 · ${rVis}/${rTot} 型</span>
+          ${cur.roamChain ? `<span class="qtag hot">同源追击 #${cur.roamChain}</span>` : ''}
+          <button type="button" class="roam-swap-btn" id="roamSwapTop" title="刷新随机新题">↻ 换一题</button>
+          <span class="clock mono" id="clock"></span>
+        </div>`
+      : `<div class="qhead">
       <a class="x" href="#" id="quit" title="离开(进度保留)">✕</a>
       <div class="dots${(cur.combo || 0) >= 3 ? ' on-fire' : ''}">${cur.ids.map((x, k) => {
         const r = cur.ans[x];
@@ -4503,6 +4819,15 @@ function viewSession() {
       const fastBadge = (ax.ok && ax.prevSlow && ax.t <= stdSec)
         ? `<span class="score-up">提速 -${Math.max(1, Math.round((ax.prevSec || stdSec) - ax.t))}s</span>`
         : (ax.ok && ax.prevW > 0) ? '<span class="score-up">攻克旧错</span>' : '';
+      const sibQ = (isRoam && !ax.ok) ? findHomologousNext(d, cur.subj, qx, new Set(cur.seenInRun || [x])) : null;
+      const roamRemHtml = sibQ ? `<div class="roam-rem-card">
+        <div class="roam-rem-main">
+          <span class="roam-rem-tag">错题同源追击</span>
+          <b>${esc(qx.sub || topicName(cur.subj, qx.t).split(' · ')[0])} · ${esc(sibQ.src)}</b>
+          <small>${richPreviewHtml(sibQ, 54, false)}</small>
+        </div>
+        <button type="button" class="roam-rem-btn" data-roam-to="${sibQ.id}">练同型题 →</button>
+      </div>` : '';
       return `<div class="verdict ${ax.ok ? 'ok' : ax.skip ? 'skip' : 'bad'}">
         <b>${ax.ok ? '✓ 正确' : ax.skip ? '已放弃 · 答案 ' + qx.ans : '✗ 答案 ' + qx.ans}</b>
         ${ax.ok && (ax.dEst || 0) >= 0.05 ? `<span class="score-up">+${fmt(ax.dEst, 2)} 分</span>` : ''}
@@ -4511,7 +4836,9 @@ function viewSession() {
         ${ks ? `<span class="kind-pill ${ks.slip ? 'slip' : 'gap'}" data-kind="${x}" title="点击切换「手滑失误(3天复查)」与「知识漏洞(进错题本并推同型例题)」">${esc(ks.label)}</span>` : ''}
       </div>
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
+      ${roamRemHtml}
       <div class="sol">${solHtml}</div>
+      ${renderKnowledgeBridge(d, cur.subj, qx)}
       ${renderLogicNotesHtml(cur.subj, x)}
       ${renderCasePanel(d, cur.subj, qx)}`;
     };
@@ -4541,16 +4868,25 @@ function viewSession() {
     viewSession._k = sk;
     const sl = same ? [($('.qleft') || {}).scrollTop || 0, ($('.qright') || {}).scrollTop || 0] : [0, 0];
 
+    const roamFootSib = (isRoam && pageDone && pids.some(x => cur.ans[x] && !cur.ans[x].ok))
+      ? findHomologousNext(d, cur.subj, q, new Set(cur.seenInRun || pids))
+      : null;
+    const footHtml = isRoam
+      ? (!pageDone
+          ? `<button class="ghost" id="giveUpBtn">放弃</button><button class="go sm" id="roamSwapFoot">↻ 随机换一题</button>`
+          : roamFootSib
+            ? `<button class="ghost" id="roamNextBtn">↻ 换随机新题</button><button class="go sm" data-roam-to="${roamFootSib.id}">⚡ 练同型推荐题</button>`
+            : `<button class="go sm" id="roamNextBtn">↻ 随机下一题</button>`)
+      : `<button class="ghost" id="prev" ${ps ? '' : 'disabled'}>‹</button>
+      ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="giveUpBtn">放弃</button>' : ''}
+      ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
+      <button class="go sm" id="next">${nextLabel(cur)}</button>`;
+
     html(`${head}
     <article class="q ${isBoss ? 'isboss' : ''}${multi ? ' multi' : ''}" style="--qsplit:${pct}%">
       <div class="qleft">${bodyL}</div><div class="qdiv" title="拖动调整分屏宽度,双击恢复"></div><div class="qright">${bodyR}</div>
     </article>
-    <footer class="qfoot">
-      <button class="ghost" id="prev" ${ps ? '' : 'disabled'}>‹</button>
-      ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="giveUpBtn">放弃</button>' : ''}
-      ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
-      <button class="go sm" id="next">${nextLabel(cur)}</button>
-    </footer>`);
+    <footer class="qfoot">${footHtml}</footer>`);
 
     if (same) { const ql = $('.qleft'), qr = $('.qright'); if (ql) ql.scrollTop = sl[0]; if (qr) qr.scrollTop = sl[1]; }
     const dv = $('.qdiv');
@@ -4803,7 +5139,8 @@ function viewSession() {
       b.addEventListener('touchcancel', endOptSwipe, { passive: true });
     });
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { clearAutoNext(); clearDsTimers(); cur.i = +b.dataset.go; cur.qt = 0; save(); viewSession(); });
-    $('#prev').onclick = () => { clearAutoNext(); clearDsTimers(); cur.i = pageRange(cur, d, ps - 1)[0]; cur.qt = 0; save(); viewSession(); };
+    const prevBtn = $('#prev');
+    if (prevBtn) prevBtn.onclick = () => { clearAutoNext(); clearDsTimers(); cur.i = pageRange(cur, d, ps - 1)[0]; cur.qt = 0; save(); viewSession(); };
     const guBtn = $('#giveUpBtn');
     if (guBtn) guBtn.onclick = () => {
       clearAutoNext(); clearDsTimers();
@@ -4812,8 +5149,42 @@ function viewSession() {
       cur.qt = 0;
       save(); viewSession();
     };
-    $('#next').onclick = () => { clearAutoNext(); clearDsTimers(); next(); };
-    $('#quit').onclick = ev => { ev.preventDefault(); clearAutoNext(); clearDsTimers(); leaveSession(cur.mode === 'review' || cur.mode === 'one'); };
+    const nextBtn = $('#next');
+    if (nextBtn) nextBtn.onclick = () => { clearAutoNext(); clearDsTimers(); next(); };
+    const doRoamNext = (opts) => {
+      clearAutoNext(); clearDsTimers();
+      const nq = pickRoamQuestion(d, cur.subj, Object.assign({ tid: cur.tid || '', excludeId: id }, opts || {}));
+      if (!nq) { toast('当前范围暂无更多新题'); return; }
+      roamSwapTo(nq, 0);
+    };
+    const rSwapTop = $('#roamSwapTop'), rSwapFoot = $('#roamSwapFoot'), rNextBtn = $('#roamNextBtn');
+    if (rSwapTop) rSwapTop.onclick = () => doRoamNext();
+    if (rSwapFoot) rSwapFoot.onclick = () => doRoamNext();
+    if (rNextBtn) rNextBtn.onclick = () => doRoamNext();
+    app.querySelectorAll('[data-roam-to]').forEach(btn => btn.onclick = () => {
+      clearAutoNext(); clearDsTimers();
+      const targetQ = d.byId[btn.dataset.roamTo];
+      if (!targetQ) return;
+      if (isRoam) roamSwapTo(targetQ, 1);
+      else startSession({ mode: 'roam', subj: cur.subj, ids: [targetQ.id], roamChain: 1, seenInRun: [id, targetQ.id], title: '同源追击' });
+    });
+    app.querySelectorAll('[data-roam-tid]').forEach(btn => btn.onclick = () => {
+      clearAutoNext(); clearDsTimers();
+      const tid = btn.dataset.roamTid;
+      const nq = pickRoamQuestion(d, cur.subj, { tid: tid, excludeId: id });
+      if (!nq) { location.hash = '#/t/' + cur.subj + '/' + tid; return; }
+      if (isRoam) { cur.tid = ''; roamSwapTo(nq, 0); }
+      else startSession({ mode: 'roam', subj: cur.subj, ids: [nq.id], roamChain: 0, seenInRun: [nq.id], title: '关联考点 · 随机一题' });
+    });
+    app.querySelectorAll('[data-roam-sub]').forEach(btn => btn.onclick = () => {
+      clearAutoNext(); clearDsTimers();
+      const subName = btn.dataset.roamSub;
+      const nq = pickRoamQuestion(d, cur.subj, { sub: subName, excludeId: id });
+      if (!nq) { toast('该母型暂无更多其他题目'); return; }
+      if (isRoam) roamSwapTo(nq, 1);
+      else startSession({ mode: 'roam', subj: cur.subj, ids: [nq.id], roamChain: 1, seenInRun: [id, nq.id], title: subName + ' · 同型' });
+    });
+    $('#quit').onclick = ev => { ev.preventDefault(); clearAutoNext(); clearDsTimers(); leaveSession(cur.mode === 'review' || cur.mode === 'one' || cur.mode === 'roam'); };
     const sub = $('#sub');
     if (sub) sub.onclick = ev => { ev.preventDefault(); askSubmit(); };
 
@@ -4872,11 +5243,15 @@ function answer(p, id) {
     cur.pendVar = q.t; cur.pendQ = id; cur.extra = (cur.extra || 0) + 1;
     if (S.extreme) cur.killLoop = 1;
   }
+  if (cur.mode === 'roam') {
+    markRoamVisited(cur.subj, q);
+    if (r.ok && cur.roamChain > 0) toast('✓ 同型漏洞已闭环');
+  }
   const pageIds = cur.ids.slice(pr[0], pr[1] + 1);
   const allPageRight = !rest && pageIds.every(x => cur.ans[x] && cur.ans[x].ok);
   cur.qt = rest ? Date.now() : 0;
   save(); viewSession();
-  if (allPageRight && cur.mode !== 'one' && cur.mode !== 'review') {
+  if (allPageRight && cur.mode !== 'one' && cur.mode !== 'roam' && cur.mode !== 'review') {
     autoNextTm = setTimeout(() => {
       autoNextTm = 0;
       if (S.cur === cur && location.hash.indexOf('#/s') === 0) next();
@@ -4921,6 +5296,20 @@ function next() {
   if ((cur.dyn && (cur.ids.length < cur.n || cur.pendVar)) || cur.injectId) {
     const q = chooseNext(cur, DATA[cur.subj]);
     if (q) { pushQ(cur, DATA[cur.subj], q); cur.i = pe + 1; cur.qt = 0; save(); viewSession(); return; }
+  }
+  if (cur.mode === 'roam') {
+    const d = DATA[cur.subj];
+    const curId = cur.ids[cur.i];
+    const q = d && d.byId[curId];
+    const a0 = cur.ans[curId];
+    if (q && a0 && !a0.ok) {
+      const sib = findHomologousNext(d, cur.subj, q, new Set(cur.seenInRun || [curId]));
+      if (sib) { roamSwapTo(sib, 1); return; }
+    }
+    const nq = pickRoamQuestion(d, cur.subj, { tid: cur.tid || '', excludeId: curId });
+    if (nq) { roamSwapTo(nq, 0); return; }
+    leaveSession(true);
+    return;
   }
   if (cur.mode === 'review' || cur.mode === 'one') { leaveSession(true); return; }
   const left = cur.mode !== 'paper' ? cur.ids.filter(id => !cur.ans[id]) : [];

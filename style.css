@@ -3765,6 +3765,116 @@ html.is-standalone body.playing main {
   .tp-pcell .tp-cname { overflow: visible; text-overflow: clip; font-size: 13px; }
 }
 
+/* 13. 科学分层随机一题 (.roam-bar / .roam-rem-card / .know-bridge) */
+.roam-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 13px; margin: 0 0 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--acc) 32%, var(--line));
+  background: color-mix(in srgb, var(--acc) 5%, var(--card));
+  box-shadow: var(--hi);
+}
+.roam-info { min-width: 0; flex: 1; }
+.roam-t { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.roam-t b { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.roam-pill {
+  padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600;
+  color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent);
+  white-space: nowrap;
+}
+.roam-sub {
+  display: block; margin-top: 3px; font-size: 12px; color: var(--mute); line-height: 1.45;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.roam-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.roam-go {
+  flex: none; height: 32px; padding: 0 13px; border-radius: 9px; border: 0;
+  background: var(--acc); color: #fff; font-size: 12.5px; font-weight: 600;
+  white-space: nowrap; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  touch-action: manipulation;
+}
+.roam-go:active { transform: scale(.97); }
+.roam-sec-btn {
+  flex: none; height: 32px; padding: 0 10px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+}
+.qhead.is-roam { gap: 8px; }
+.roam-head-pill {
+  padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent);
+  white-space: nowrap;
+}
+.roam-swap-btn {
+  margin-left: auto; height: 28px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--card); color: var(--soft);
+  font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.roam-swap-btn:hover { border-color: var(--acc); color: var(--acc); }
+
+.roam-rem-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 10px 0 12px; padding: 11px 13px; border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--bad) 34%, var(--line));
+  border-left: 3.5px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 6%, var(--card));
+}
+.roam-rem-main { min-width: 0; flex: 1; }
+.roam-rem-tag {
+  display: inline-block; padding: 1px 6px; border-radius: 5px; margin-bottom: 4px;
+  font-size: 11px; font-weight: 700; color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+.roam-rem-main b { display: block; font-size: 13px; color: var(--ink); line-height: 1.4; }
+.roam-rem-main small {
+  display: block; margin-top: 2px; font-size: 12px; color: var(--soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.roam-rem-btn {
+  flex: none; height: 32px; padding: 0 12px; border-radius: 8px; border: 0;
+  background: var(--bad); color: #fff; font-size: 12px; font-weight: 600;
+  white-space: nowrap; cursor: pointer;
+}
+
+.know-bridge {
+  margin-top: 12px; padding: 10px 12px; border-radius: 11px;
+  border: 1px solid var(--line); background: var(--bg2);
+}
+.kb-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap; margin-bottom: 7px;
+}
+.kb-head b { font-size: 12px; font-weight: 700; color: var(--soft); }
+.kb-sub-btn {
+  padding: 2px 9px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--acc) 35%, var(--line));
+  background: color-mix(in srgb, var(--acc) 10%, var(--card)); color: var(--acc);
+  font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.kb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.kb-chip {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 9px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+  color: var(--ink); font-size: 12px; text-decoration: none; cursor: pointer;
+  max-width: 100%;
+}
+.kb-chip span { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.kb-chip em {
+  font-style: normal; font-size: 11px; color: var(--mute);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-chip.is-cross {
+  border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
+  color: var(--ok); font-weight: 600;
+}
+@media (max-width: 520px) {
+  .roam-bar { flex-wrap: wrap; gap: 8px; padding: 10px 11px; }
+  .roam-sub { white-space: normal; }
+  .roam-acts { width: 100%; justify-content: flex-end; }
+  .roam-rem-card { flex-direction: column; align-items: stretch; }
+  .roam-rem-btn { width: 100%; }
+}
+
 
 /* ═══════════════════════════════════════════════════════════════════════
    顶层 iPhone Safari 友好 A4 打印容器 (#avPrintRoot · 脱离滚动/固定祖先)
