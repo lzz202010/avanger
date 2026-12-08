@@ -121,6 +121,15 @@ function mergePatchBundle(d, subj) {
       if (patch.miniTest) q.miniTest = patch.miniTest;
     });
   }
+  if (subj === 'math' && window.AV_MATH_FAST_UPGRADE && window.AV_MATH_FAST_UPGRADE.deep) {
+    const up = window.AV_MATH_FAST_UPGRADE.deep;
+    d.qs.forEach(function (q) {
+      const u = up[q.id];
+      if (!u) return;
+      if (u.fast) q.tracks = Object.assign({}, q.tracks || {}, { fast: u.fast });
+      if (u.svg) { q.svg = u.svg; if (u.svgCap) q.svgCap = u.svgCap; }
+    });
+  }
   if (Array.isArray(bundle.mocks)) {
     const existQ = new Set(d.qs.map(function (q) { return q.id; }));
     d.papers = d.papers || [];
@@ -162,7 +171,11 @@ function loadPatchBundle(subj, d) {
   };
   if (have) { apply(); return; }
   const pre = (window.__QS && window.__QS.subj === subj && window.__QS.bundle) ? window.__QS.bundle : null;
-  (pre ? pre.catch(function () { return scriptInject(url); }) : scriptInject(url)).then(apply).catch(function () {});
+  const mainP = pre ? pre.catch(function () { return scriptInject(url); }) : scriptInject(url);
+  const extraP = (subj === 'math' && !window.AV_MATH_FAST_UPGRADE)
+    ? scriptInject('patches/math-fast-upgrade.js?v=' + bv).catch(function () {})
+    : Promise.resolve();
+  Promise.all([mainP, extraP]).then(apply).catch(function () {});
 }
 function loadData(subj) {
   if (DATA[subj] && DATA[subj].byId) return Promise.resolve(DATA[subj]);
@@ -1746,7 +1759,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120805';
+  const v = '?v=26120807';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1824,7 +1837,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120805';
+  t.src = 'data-math-formulas.js?v=26120807';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1832,7 +1845,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120805';
+  t.src = 'logic-notes-index.js?v=26120807';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2445,57 +2458,43 @@ function viewHomeE2() {
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="tp-toolbar">
-      <div class="tp-qlinks e2h-links">
-        <a class="tp-qpill has" href="#/e2/roam">刷一道切片</a>
-        <a class="tp-qpill" href="#/e2/writing/drill">默写一句作文</a>
-        <a class="tp-qpill" href="#/e2/trans">精翻一句长难句</a>
-        <a class="tp-qpill" href="#/e2/vocab">生词闪卡${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
-        <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
-      </div>
-    </div>
   </section>
-  <div class="e2h-pillars">
-    <div class="e2h-card">
-      <div class="e2h-card-hd"><b>阅读理解</b><span class="e2h-pts">40 分</span></div>
-      <p class="e2h-desc">题内一键「拆句去修饰」抓主干，答后直击本题拿分动作与同源错题追击。</p>
-      <div class="e2h-acts">
-        <a class="e2h-btn is-pri" href="#/e2/roam/reading">刷阅读切片 →</a>
-        <a class="e2h-btn" href="#/e2/method/reading">四步法</a>
-      </div>
+  <div class="e2h-hero">
+    <a class="e2h-hcard is-pri" href="#/e2/roam">
+      <div class="e2h-htop"><b>开始刷题</b><span class="mono">${e2.doneQ}/720</span></div>
+      <p>随机一道真题切片 · 错题同源追击</p>
+    </a>
+    <a class="e2h-hcard" href="#/e2/writing">
+      <div class="e2h-htop"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
+      <p>核心句库 · 36 句默写 · 模板 · 41 篇范文</p>
+    </a>
+  </div>
+  <div class="tp-mod">
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>客观题 · 60 分</b></span>
+      <span class="tp-mod-r"><a class="tp-pin" href="#/e2/year/2016/35">精析样板 →</a></span>
     </div>
-    <div class="e2h-card">
-      <div class="e2h-card-hd"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
-      <p class="e2h-desc">12 组核心母本句库、36 句互动挖空默写、大小模板、12 套实战练笔与 41 篇范文。</p>
-      <div class="e2h-acts">
-        <a class="e2h-btn is-pri" href="#/e2/writing/drill">挖空默写 →</a>
-        <a class="e2h-btn" href="#/e2/writing/core">句库</a>
-        <a class="e2h-btn" href="#/e2/writing/practice">写作文</a>
-      </div>
+    <div class="e2h-tri">
+      <a class="e2h-tile" href="#/e2/roam/reading"><b>阅读理解</b><span>40 分 · 320 题</span></a>
+      <a class="e2h-tile" href="#/e2/roam/cloze"><b>完形填空</b><span>10 分 · 320 题</span></a>
+      <a class="e2h-tile" href="#/e2/roam/partb"><b>新题型</b><span>10 分 · 80 题</span></a>
     </div>
-    <div class="e2h-card">
-      <div class="e2h-card-hd"><b>小三门</b><span class="e2h-pts">35 分</span></div>
-      <p class="e2h-desc">完形选项自动标注红花/绿叶与熟词僻义；翻译一键意群断句与被动语态提醒。</p>
-      <div class="e2h-acts">
-        <a class="e2h-btn is-pri" href="#/e2/roam/cloze">完形</a>
-        <a class="e2h-btn" href="#/e2/roam/partb">新题型</a>
-        <a class="e2h-btn" href="#/e2/trans">精翻</a>
-        <a class="e2h-btn" href="#/e2/method/small3">攻略</a>
-      </div>
+  </div>
+  <div class="tp-mod">
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>精翻与复盘</b></span>
+      <span class="tp-mod-r"><a class="tp-pin" href="#/e2/method/reading">方法速查 →</a></span>
     </div>
-    <div class="e2h-card">
-      <div class="e2h-card-hd"><b>地基 · 词汇与长难句</b><span class="e2h-pts">基础</span></div>
-      <p class="e2h-desc">做题点词即查即收，随时切到闪卡模式结合真题原句复习。</p>
-      <div class="e2h-acts">
-        <a class="e2h-btn is-pri" href="#/e2/vocab">生词闪卡 →</a>
-        <a class="e2h-btn" href="#/e2/method/syntax">长难句法</a>
-      </div>
+    <div class="e2h-tri">
+      <a class="e2h-tile" href="#/e2/trans"><b>长难句精翻</b><span>15 分 · 175 句</span></a>
+      <a class="e2h-tile" href="#/e2/vocab"><b>生词闪卡</b><span>${e2.vocabN ? e2.vocabN + ' 词' : '点词即收'}</span></a>
+      <a class="e2h-tile${wrongPending ? ' is-warn' : ''}" href="#/e2/wrong"><b>错题本</b><span>${wrongPending ? wrongPending + ' 题待清' : '暂无错题'}</span></a>
     </div>
   </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
       <span class="tp-mod-l"><b>历年真题（2010–2025）</b></span>
-      <span class="tp-mod-r"><span class="mono">${e2.doneQ}/720 题 · ${e2.touched}/16 套</span></span>
+      <span class="tp-mod-r"><span class="mono">${e2.touched}/16 套</span></span>
     </div>
     <div class="tp-pgrid">
       ${years.map(y => {
@@ -4260,6 +4259,26 @@ function renderDeepExtras(q, ax, skipSvg) {
   }
   if (q.ironRule) {
     parts.push(`<div class="sol-takeaway sol-iron"><b>避坑铁律</b>${q.ironRule}</div>`);
+  }
+  if (q.opts && Array.isArray(q.opts) && q.id && q.id.indexOf('lg') === 0) {
+    const NEVER_RE = [
+      ['诉诸权威', /专家(?:认为|表示|指出)|权威人士|名人/],
+      ['模棱两可', /存在争议|很难(?:确定|判断)|尚无定论|有待进一步/],
+      ['主观情感', /混淆视听|破坏整体形象|打击报复|背后有人指使/],
+      ['费用无关', /耗费巨大|成本过高/],
+      ['非事实陈述', /引起社会(?:广泛)?关注/]
+    ];
+    const hits = [];
+    q.opts.forEach((opt, i) => {
+      const k = LET[i];
+      if (!k || k === q.ans) return;
+      for (const [lbl, re] of NEVER_RE) {
+        if (re.test(String(opt))) { hits.push(`${k}项(${lbl})`); break; }
+      }
+    });
+    if (hits.length) {
+      parts.push(`<div class="sol-takeaway"><b>考场速排</b>${esc(hits.join(' · '))} 属高频干扰特征，可优先排除。</div>`);
+    }
   }
   if (q.kind !== 'cond' && q.blasts && typeof q.blasts === 'object') {
     const keys = ['A', 'B', 'C', 'D', 'E'].filter(k => q.blasts[k]);
@@ -6864,7 +6883,7 @@ function route() {
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
   document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
-  document.body.classList.toggle('e2mode', false);
+  document.body.classList.toggle('e2mode', r === 'e2');
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
   if ((r === 't' || r === 'paper') && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
