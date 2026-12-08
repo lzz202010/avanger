@@ -1746,7 +1746,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120802';
+  const v = '?v=26120803';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1824,7 +1824,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120802';
+  t.src = 'data-math-formulas.js?v=26120803';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1832,7 +1832,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120802';
+  t.src = 'logic-notes-index.js?v=26120803';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2443,48 +2443,65 @@ function viewHomeE2() {
   const wrongMap = load('e2.wrong.v1', {}) || {};
   const wrongPending = Object.keys(wrongMap).length;
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
-  const archs = [
-    ['reading', '同义替换'], ['reading', '细节定位'], ['reading', '因果与对比'],
-    ['reading', '跨句跨段推断'], ['reading', '态度与主旨'], ['reading', '词义与例证'],
-    ['cloze', '语境语义推断'], ['cloze', '固定与动宾搭配'], ['cloze', '逻辑衔接'], ['cloze', '词义辨析'],
-    ['partb', '小标题与主旨'], ['partb', '人物与细节对应']
-  ];
-  const secTag = { reading: '阅读', cloze: '完形', partb: '新题型' };
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
       <div class="tp-qlinks e2h-links">
-        <a class="tp-qpill has" href="#/e2/roam">随机切片</a>
-        <a class="tp-qpill" href="#/e2/trans">长难句精翻</a>
-        <a class="tp-qpill" href="#/e2/vocab">生词本${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
+        <a class="tp-qpill has" href="#/e2/method/reading">方法手册</a>
+        <a class="tp-qpill" href="#/e2/writing">作文 25分</a>
+        <a class="tp-qpill" href="#/e2/vocab">生词闪卡${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
         <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
-        <a class="tp-qpill" href="#/e2/year/${e2.lastY || 2025}">真题年份</a>
       </div>
     </div>
   </section>
+  <div class="e2h-pillars">
+    <div class="e2h-card">
+      <div class="e2h-card-hd"><b>阅读理解</b><span class="e2h-pts">40 分</span></div>
+      <p class="e2h-desc">四步法「看→找→读→比」与六大题型打法，配合 320 道真题定位切片。</p>
+      <div class="e2h-acts">
+        <a class="e2h-btn" href="#/e2/method/reading">看方法</a>
+        <a class="e2h-btn is-pri" href="#/e2/roam/reading">刷阅读切片 →</a>
+      </div>
+    </div>
+    <div class="e2h-card">
+      <div class="e2h-card-hd"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
+      <p class="e2h-desc">12 组核心母本句库、36 句挖空默写、大小作文模板、12 套实战练笔与 43 篇范文。</p>
+      <div class="e2h-acts">
+        <a class="e2h-btn" href="#/e2/writing/core">背句库</a>
+        <a class="e2h-btn" href="#/e2/writing/drill">挖空默写</a>
+        <a class="e2h-btn is-pri" href="#/e2/writing/practice">写作文 →</a>
+      </div>
+    </div>
+    <div class="e2h-card">
+      <div class="e2h-card-hd"><b>小三门</b><span class="e2h-pts">35 分</span></div>
+      <p class="e2h-desc">完形红花绿叶词与 11 大介词、新题型口诀、翻译词法三招 + 175 句长难句精翻。</p>
+      <div class="e2h-acts">
+        <a class="e2h-btn" href="#/e2/method/small3">看攻略</a>
+        <a class="e2h-btn" href="#/e2/roam/cloze">完形</a>
+        <a class="e2h-btn" href="#/e2/roam/partb">新题型</a>
+        <a class="e2h-btn is-pri" href="#/e2/trans">精翻 →</a>
+      </div>
+    </div>
+    <div class="e2h-card">
+      <div class="e2h-card-hd"><b>地基 · 词汇与长难句</b><span class="e2h-pts">基础</span></div>
+      <p class="e2h-desc">长难句四步法（找主干→找并列→找从句→去修饰）、熟词僻义与生词闪卡复习。</p>
+      <div class="e2h-acts">
+        <a class="e2h-btn" href="#/e2/method/syntax">长难句法</a>
+        <a class="e2h-btn is-pri" href="#/e2/vocab">生词闪卡 →</a>
+      </div>
+    </div>
+  </div>
   <a class="roam-bar" href="#/e2/roam">
     <div class="roam-bar-l">
-      <b>随机一道英语二切片</b>
-      <span>720 道客观真题最小化切片 · 12 类题型分层遍历 + 错题同源追击 + 点击查词</span>
+      <b>随机刷新一道英语二切片</b>
+      <span>720 道真题最小化切片 · 12 类题型分层遍历 + 错题同源追击</span>
     </div>
-    <span class="roam-bar-r">开始切片 →</span>
+    <span class="roam-bar-r">开始 →</span>
   </a>
   <div class="tp-mod">
     <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>题型切片 · 12 类母题</b></span>
-      <span class="tp-mod-r"><span class="mono">${e2.doneQ}/720 题</span></span>
-    </div>
-    <div class="tp-grid">
-      ${archs.map(([sec, arch]) => `<a class="tp-cell" href="#/e2/roam/${encodeURIComponent(sec)}/${encodeURIComponent(arch)}">
-        <span class="tp-cname">${arch}</span>
-        <span class="tp-pmeta">${secTag[sec]}</span>
-      </a>`).join('')}
-    </div>
-  </div>
-  <div class="tp-mod">
-    <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>英语二 · 历年真题切片</b></span>
-      <span class="tp-mod-r"><span class="mono">${e2.touched}/16 套</span></span>
+      <span class="tp-mod-l"><b>历年真题（2010–2025）</b></span>
+      <span class="tp-mod-r"><span class="mono">${e2.doneQ}/720 题 · ${e2.touched}/16 套</span></span>
     </div>
     <div class="tp-pgrid">
       ${years.map(y => {

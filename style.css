@@ -3988,3 +3988,73 @@ a { text-underline-offset: 3px; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ── E2 Home 4-Pillar Score Map ── */
+.e2h-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.e2h-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.e2h-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.e2h-pts {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.e2h-desc {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--soft);
+  flex: 1;
+}
+.e2h-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.e2h-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+.e2h-btn:hover { border-color: var(--acc); color: var(--acc); }
+.e2h-btn.is-pri {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+.e2h-btn.is-pri:hover { opacity: 0.92; color: #fff; }
+@media (max-width: 640px) {
+  .e2h-pillars { grid-template-columns: 1fr; }
+}
