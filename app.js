@@ -16,7 +16,7 @@ const SUBJ = {
   logic: { name: '逻辑', pts: 2, per: 30, sec: 120, tgt: 46 },
   gk: { name: '公考', pts: 1, per: 135, sec: 55, tgt: 95 }
 };
-const OFFLINE_MODS = { gk: true, e2: true, or: true };
+const OFFLINE_MODS = { gk: true, e2: false, or: true };
 const ACTIVE_SUBJS = () => Object.keys(SUBJ).filter(k => !OFFLINE_MODS[k]);
 function sanitizeActiveState() {
   if (!S) return;
@@ -1731,17 +1731,22 @@ const orDone = os => (os.done || []).filter(n => OR_CORE.indexOf(n) >= 0).length
 function ensureStyleSheet(part) {
   const lnks = document.querySelectorAll('link[rel="stylesheet"]');
   for (let i = 0; i < lnks.length; i++) {
-    if ((lnks[i].getAttribute('href') || '').indexOf(part) >= 0 && lnks[i].media !== 'all') {
-      lnks[i].media = 'all';
+    if ((lnks[i].getAttribute('href') || '').indexOf(part) >= 0) {
+      if (lnks[i].media !== 'all') lnks[i].media = 'all';
+      return;
     }
   }
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = part + '?v=26120801';
+  document.head.append(l);
 }
 let _wrLoadP = null;
 function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120702';
+  const v = '?v=26120801';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1763,19 +1768,63 @@ function prefetchWriting() {
 function loadWriting(cb) {
   prefetchWriting().then(() => { if (cb) cb(); }).catch(() => toast('写作内容加载失败'));
 }
-function loadE2Native(cb) {
-  ensureStyleSheet('e2-native.css');
-  if (window.renderE2) { cb(); return; }
-  const t = document.createElement('script');
-  t.src = 'e2-native.js?v=26120702';
-  t.onload = cb;
-  t.onerror = () => toast('英语二模块加载失败');
-  document.head.append(t);
+function goE2Home() {
+  S.homeTab = 'e2';
+  save();
+  if (location.hash && location.hash !== '#/' && location.hash !== '#') location.hash = '#/';
+  else route();
+}
+window.goE2Home = goE2Home;
+
+let _e2SlicePrefetched = false;
+function prefetchE2Slice() {
+  if (_e2SlicePrefetched) return;
+  _e2SlicePrefetched = true;
+  const run = () => {
+    ensureStyleSheet('e2-slice.css');
+    if (!window.E2_SLICES && !(window.__QS && window.__QS.e2Ready)) {
+      const s = document.createElement('script');
+      s.src = 'patches/e2-slices.js?v=26120801';
+      s.async = true;
+      document.head.append(s);
+    }
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 1200 });
+  else setTimeout(run, 400);
+}
+
+function loadE2Slice(cb) {
+  ensureStyleSheet('e2-slice.css');
+  const finish = () => {
+    if (window.renderE2Slice) { cb(); return; }
+    const t = document.createElement('script');
+    t.src = 'e2-slice.js?v=26120801';
+    t.onload = cb;
+    t.onerror = () => toast('英语二切片引擎加载失败');
+    document.head.append(t);
+  };
+  if (window.E2_SLICES) { finish(); return; }
+  if (window.__QS && window.__QS.e2Ready) {
+    window.__QS.e2Ready.then(() => {
+      if (window.E2_SLICES) { finish(); return; }
+      const d = document.createElement('script');
+      d.src = 'patches/e2-slices.js?v=26120801';
+      d.onload = finish;
+      d.onerror = () => toast('英语二切片数据加载失败');
+      document.head.append(d);
+    });
+    return;
+  }
+  const d = document.createElement('script');
+  d.src = 'patches/e2-slices.js?v=26120801';
+  d.onload = finish;
+  d.onerror = () => toast('英语二切片数据加载失败');
+  document.head.append(d);
 }
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120702';
+  t.src = 'data-math-formulas.js?v=26120801';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1783,7 +1832,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120702';
+  t.src = 'logic-notes-index.js?v=26120801';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2392,24 +2441,50 @@ function viewHomeE2() {
   const e2 = readE2Summary();
   const ansAll = load('e2.myans', {}) || {};
   const wrongMap = load('e2.wrong.v1', {}) || {};
-  const wrongPending = Object.values(wrongMap).filter(x => x && !x.fixed).length;
+  const wrongPending = Object.keys(wrongMap).length;
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
+  const archs = [
+    ['reading', '同义替换'], ['reading', '细节定位'], ['reading', '因果与对比'],
+    ['reading', '跨句跨段推断'], ['reading', '态度与主旨'], ['reading', '词义与例证'],
+    ['cloze', '语境语义推断'], ['cloze', '固定与动宾搭配'], ['cloze', '逻辑衔接'], ['cloze', '词义辨析'],
+    ['partb', '小标题与主旨'], ['partb', '人物与细节对应']
+  ];
+  const secTag = { reading: '阅读', cloze: '完形', partb: '新题型' };
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
       <div class="tp-qlinks e2h-links">
-        <a class="tp-qpill has" href="#/e2/print${e2.lastY ? '/' + e2.lastY : ''}">试卷打印</a>
-        <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
+        <a class="tp-qpill has" href="#/e2/roam">随机切片</a>
+        <a class="tp-qpill" href="#/e2/trans">长难句精翻</a>
         <a class="tp-qpill" href="#/e2/vocab">生词本${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
-        <a class="tp-qpill" href="#/e2/writing">作文</a>
-        <a class="tp-qpill" href="#/e2/diag">诊断</a>
+        <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
+        <a class="tp-qpill" href="#/e2/year/${e2.lastY || 2025}">真题年份</a>
       </div>
     </div>
   </section>
+  <a class="roam-bar" href="#/e2/roam">
+    <div class="roam-bar-l">
+      <b>随机一道英语二切片</b>
+      <span>720 道客观真题最小化切片 · 12 类题型分层遍历 + 错题同源追击 + 点击查词</span>
+    </div>
+    <span class="roam-bar-r">开始切片 →</span>
+  </a>
   <div class="tp-mod">
     <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>英语二 · 历年真题</b></span>
-      <span class="tp-mod-r"><span class="mono">${e2.touched}/16 套</span><a class="tp-pin" href="#/e2">总览 →</a></span>
+      <span class="tp-mod-l"><b>题型切片 · 12 类母题</b></span>
+      <span class="tp-mod-r"><span class="mono">${e2.doneQ}/720 题</span></span>
+    </div>
+    <div class="tp-grid">
+      ${archs.map(([sec, arch]) => `<a class="tp-cell" href="#/e2/roam/${encodeURIComponent(sec)}/${encodeURIComponent(arch)}">
+        <span class="tp-cname">${arch}</span>
+        <span class="tp-pmeta">${secTag[sec]}</span>
+      </a>`).join('')}
+    </div>
+  </div>
+  <div class="tp-mod">
+    <div class="tp-mod-h">
+      <span class="tp-mod-l"><b>英语二 · 历年真题切片</b></span>
+      <span class="tp-mod-r"><span class="mono">${e2.touched}/16 套</span></span>
     </div>
     <div class="tp-pgrid">
       ${years.map(y => {
@@ -2417,7 +2492,7 @@ function viewHomeE2() {
         const pct = Math.min(100, Math.round(n / 45 * 100));
         const isFull = n >= 45;
         const isLast = e2.lastY === y;
-        return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/e2/y/${y}">
+        return `<a class="tp-cell tp-pcell${isFull ? ' is-full' : ''}${isLast ? ' is-active' : ''}" href="#/e2/year/${y}">
           ${isLast ? '<i class="tp-live-dot" aria-hidden="true"></i>' : ''}
           <span class="tp-cname">${y}</span>
           ${n > 0 ? `<span class="tp-pmeta">${n}/45</span>` : ''}
@@ -2425,8 +2500,8 @@ function viewHomeE2() {
         </a>`;
       }).join('')}
     </div>
-  </div>
-  <p class="ai-note">支持整卷或单篇 A4 打印与导出 PDF</p>`);
+  </div>`);
+  prefetchE2Slice();
 }
 function calcStreak() {
   let streak = 0;
@@ -6628,8 +6703,9 @@ document.addEventListener('visibilitychange', function () {
 /* ───────────── 速通 · 数据驱动高频母题精拆 + 同型 3 题验收 ───────────── */
 /* ───────────── 原生考研英语二引擎入口 (#/e2…) ───────────── */
 function viewE2(h) {
-  loadE2Native(() => {
-    if (location.hash.indexOf('#/e2') === 0 && window.renderE2) window.renderE2(h);
+  if (!h || h.length < 2 || !h[1]) { goE2Home(); return; }
+  loadE2Slice(() => {
+    if (location.hash.indexOf('#/e2') === 0 && window.renderE2Slice) window.renderE2Slice(location.hash);
   });
 }
 
