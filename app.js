@@ -1746,7 +1746,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120803';
+  const v = '?v=26120805';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1824,7 +1824,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120803';
+  t.src = 'data-math-formulas.js?v=26120805';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1832,7 +1832,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120803';
+  t.src = 'logic-notes-index.js?v=26120805';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2447,8 +2447,9 @@ function viewHomeE2() {
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
       <div class="tp-qlinks e2h-links">
-        <a class="tp-qpill has" href="#/e2/method/reading">方法手册</a>
-        <a class="tp-qpill" href="#/e2/writing">作文 25分</a>
+        <a class="tp-qpill has" href="#/e2/roam">刷一道切片</a>
+        <a class="tp-qpill" href="#/e2/writing/drill">默写一句作文</a>
+        <a class="tp-qpill" href="#/e2/trans">精翻一句长难句</a>
         <a class="tp-qpill" href="#/e2/vocab">生词闪卡${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
         <a class="tp-qpill${wrongPending ? ' is-wr' : ''}" href="#/e2/wrong">错题本${wrongPending ? ' ' + wrongPending : ''}</a>
       </div>
@@ -2457,47 +2458,40 @@ function viewHomeE2() {
   <div class="e2h-pillars">
     <div class="e2h-card">
       <div class="e2h-card-hd"><b>阅读理解</b><span class="e2h-pts">40 分</span></div>
-      <p class="e2h-desc">四步法「看→找→读→比」与六大题型打法，配合 320 道真题定位切片。</p>
+      <p class="e2h-desc">题内一键「拆句去修饰」抓主干，答后直击本题拿分动作与同源错题追击。</p>
       <div class="e2h-acts">
-        <a class="e2h-btn" href="#/e2/method/reading">看方法</a>
         <a class="e2h-btn is-pri" href="#/e2/roam/reading">刷阅读切片 →</a>
+        <a class="e2h-btn" href="#/e2/method/reading">四步法</a>
       </div>
     </div>
     <div class="e2h-card">
       <div class="e2h-card-hd"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
-      <p class="e2h-desc">12 组核心母本句库、36 句挖空默写、大小作文模板、12 套实战练笔与 43 篇范文。</p>
+      <p class="e2h-desc">12 组核心母本句库、36 句互动挖空默写、大小模板、12 套实战练笔与 41 篇范文。</p>
       <div class="e2h-acts">
-        <a class="e2h-btn" href="#/e2/writing/core">背句库</a>
-        <a class="e2h-btn" href="#/e2/writing/drill">挖空默写</a>
-        <a class="e2h-btn is-pri" href="#/e2/writing/practice">写作文 →</a>
+        <a class="e2h-btn is-pri" href="#/e2/writing/drill">挖空默写 →</a>
+        <a class="e2h-btn" href="#/e2/writing/core">句库</a>
+        <a class="e2h-btn" href="#/e2/writing/practice">写作文</a>
       </div>
     </div>
     <div class="e2h-card">
       <div class="e2h-card-hd"><b>小三门</b><span class="e2h-pts">35 分</span></div>
-      <p class="e2h-desc">完形红花绿叶词与 11 大介词、新题型口诀、翻译词法三招 + 175 句长难句精翻。</p>
+      <p class="e2h-desc">完形选项自动标注红花/绿叶与熟词僻义；翻译一键意群断句与被动语态提醒。</p>
       <div class="e2h-acts">
-        <a class="e2h-btn" href="#/e2/method/small3">看攻略</a>
-        <a class="e2h-btn" href="#/e2/roam/cloze">完形</a>
+        <a class="e2h-btn is-pri" href="#/e2/roam/cloze">完形</a>
         <a class="e2h-btn" href="#/e2/roam/partb">新题型</a>
-        <a class="e2h-btn is-pri" href="#/e2/trans">精翻 →</a>
+        <a class="e2h-btn" href="#/e2/trans">精翻</a>
+        <a class="e2h-btn" href="#/e2/method/small3">攻略</a>
       </div>
     </div>
     <div class="e2h-card">
       <div class="e2h-card-hd"><b>地基 · 词汇与长难句</b><span class="e2h-pts">基础</span></div>
-      <p class="e2h-desc">长难句四步法（找主干→找并列→找从句→去修饰）、熟词僻义与生词闪卡复习。</p>
+      <p class="e2h-desc">做题点词即查即收，随时切到闪卡模式结合真题原句复习。</p>
       <div class="e2h-acts">
-        <a class="e2h-btn" href="#/e2/method/syntax">长难句法</a>
         <a class="e2h-btn is-pri" href="#/e2/vocab">生词闪卡 →</a>
+        <a class="e2h-btn" href="#/e2/method/syntax">长难句法</a>
       </div>
     </div>
   </div>
-  <a class="roam-bar" href="#/e2/roam">
-    <div class="roam-bar-l">
-      <b>随机刷新一道英语二切片</b>
-      <span>720 道真题最小化切片 · 12 类题型分层遍历 + 错题同源追击</span>
-    </div>
-    <span class="roam-bar-r">开始 →</span>
-  </a>
   <div class="tp-mod">
     <div class="tp-mod-h">
       <span class="tp-mod-l"><b>历年真题（2010–2025）</b></span>

@@ -90,26 +90,23 @@ for (let y = 2010; y <= 2025; y++) {
         if (opt) ansWord[q.n] = cleanOptWord(opt);
       });
       const passage = u.passage || [];
+      const fillOtherGaps = (str, targetN) => String(str || '').replace(/<u class="gap">(\d+)<\/u>/g, (_, numStr) => {
+        const k = parseInt(numStr, 10);
+        if (k === targetN) return '<span class="e2s-blank">___</span>';
+        return `<em class="e2s-ctx-fill">${ansWord[k] || '…'}</em>`;
+      });
+      const firstParaSents = splitSentences(passage[0] || '');
+      const rawTopicSent = firstParaSents[0] || '';
       (u.qs || []).forEach(q => {
         const gapTag = `<u class="gap">${q.n}</u>`;
-        let para = passage.find(p => p.includes(gapTag));
-        if (!para) {
+        let paraIdx = passage.findIndex(p => p.includes(gapTag));
+        if (paraIdx < 0) {
           const { pIdxs } = parseLoc(q.note && q.note.loc, passage.length);
-          para = passage[pIdxs[0]] || passage[0] || '';
+          paraIdx = pIdxs[0] || 0;
         }
-        const sents = splitSentences(para);
-        let tIdx = sents.findIndex(s => s.includes(gapTag));
-        if (tIdx < 0) tIdx = 0;
-        let sliceRaw = sents[tIdx] || para;
-        if (stripTags(sliceRaw).length < 90 && sents.length > 1) {
-          if (tIdx + 1 < sents.length) sliceRaw = sliceRaw + ' ' + sents[tIdx + 1];
-          else if (tIdx > 0) sliceRaw = sents[tIdx - 1] + ' ' + sliceRaw;
-        }
-        const sliceHtml = sliceRaw.replace(/<u class="gap">(\d+)<\/u>/g, (_, numStr) => {
-          const k = parseInt(numStr, 10);
-          if (k === q.n) return '<span class="e2s-blank">___</span>';
-          return `<em class="e2s-ctx-fill">${ansWord[k] || '…'}</em>`;
-        });
+        const para = passage[paraIdx] || passage[0] || '';
+        const sliceHtml = fillOtherGaps(para, q.n);
+        const topicSent = paraIdx > 0 && rawTopicSent ? stripTags(fillOtherGaps(rawTopicSent, -1)) : '';
         const arch = normClozeArch(q.note && q.note.dwhy);
         archCount[`cloze|${arch}`] = (archCount[`cloze|${arch}`] || 0) + 1;
         items.push({
@@ -120,6 +117,8 @@ for (let y = 2010; y <= 2025; y++) {
           arch,
           unitId: u.id,
           label: u.label,
+          pIdx: paraIdx,
+          topicSent,
           sliceHtml,
           opts: q.opts || [],
           ans: (q.note && q.note.a) || '',

@@ -41,6 +41,70 @@
     'whereas', 'whether', 'therefore', 'moreover', 'nevertheless'
   ]);
 
+  const RED_WORDS = new Set(['however', 'although', 'though', 'despite', 'while', 'because', 'yet', 'for example', 'for instance']);
+  const GREEN_WORDS = new Set(['since', 'now that', 'if only', 'as for', 'as to', 'with regard to', 'with respect to', 'in reference to', 'for fear that']);
+  const KEY_WORDS = {
+    against: '反对/不利于', across: '横越/遍及', around: '围绕', off: '离开/脱落',
+    over: '越过/遍及', through: '贯穿', toward: '朝向', within: '内部',
+    subject: '易受…影响', disposable: '一次性的', average: '普通的', mean: '普通的',
+    develop: '患(病)/养成', meet: '满足', shape: '影响', credit: '归功于',
+    cover: '报道', raise: '引起', value: '重视', share: '共有'
+  };
+
+  const ARCH_ACTION = {
+    '同义替换': '盯住定位句的核心动词与抽象名词，选「换词不换义」或双重否定的选项。',
+    '细节定位': '动词常替换、名词多保留；逐一核对限定词（时间/范围/主被动），排除张冠李戴。',
+    '因果与对比': '分清谁是因、谁是果，警惕因果倒置；对比题紧盯转折词（however/while）后半句。',
+    '跨句跨段推断': '推理=温和改写，不脑补；定位句太短时向前后相邻句各扩一句。',
+    '态度与主旨': '态度盯褒贬形容词与转折后；主旨抓高频复现主题词，细节以偏概全必排。',
+    '词义与例证': '例证答案在例子前观点句（90%）；猜词看本句/上下句顺承同向或转折反向。',
+    '语境语义推断': '先看本句已知主干和情感方向，再用排除法锁定最贴合语境的词。',
+    '固定与动宾搭配': '先判空格语法成分，再核对动词+宾语或介词固定习惯搭配。',
+    '逻辑衔接': '先读空前、空后两句语义关系（转折/让步/因果/递进），再选对应连接词。',
+    '词义辨析': '近义词看感情色彩与搭配对象，熟词优先留意高频僻义。',
+    '小标题与主旨': '先上后下再对比：重点扫段落首句、转折句、末句的高频重复词。',
+    '人物与细节对应': '左顾右判去找+比：先带大写专名回原文标记，再对照选项谓语动词差异。'
+  };
+
+  function getClozeOptTag(txt) {
+    const clean = String(txt || '').trim().toLowerCase().replace(/[^a-z\s-]/g, '').trim();
+    if (!clean) return null;
+    if (RED_WORDS.has(clean)) return { cls: 'is-red', txt: '红花词' };
+    if (GREEN_WORDS.has(clean)) return { cls: 'is-green', txt: '绿叶词' };
+    if (KEY_WORDS[clean]) return { cls: 'is-info', txt: KEY_WORDS[clean] };
+    return null;
+  }
+
+  function dimModifiers(rawText) {
+    // Use non-letter sentinels so wrapWords() never splits them
+    return String(rawText || '')
+      .replace(/(\([^)]{6,}\)|—[^—]{6,}—)/g, '«0»$1«1»')
+      .replace(/(,\s*(?:which|who|whom|whose|including|such as|especially|particularly|known as|called|rather than)[^,.?!;]{4,},)/gi, '«0»$1«1»');
+  }
+
+  function applyDimMarkup(htmlStr) {
+    return insertClauseSlashes(
+      String(htmlStr || '')
+        .replace(/«0»/g, '<span class="e2s-dim-mod">')
+        .replace(/«1»/g, '</span>')
+    );
+  }
+
+  function highlightProperNouns(htmlStr) {
+    return String(htmlStr || '').replace(/(<[^>]+>)|(\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b)/g, (m, tag, prop) => {
+      if (tag) return tag;
+      return `<span class="e2s-prop">${prop}</span>`;
+    });
+  }
+
+  function insertClauseSlashes(htmlStr) {
+    const re = /(<[^>]+>)|(\s+)(<span class="e2s-word[^"]*" data-w="(?:which|who|whom|whose|that|although|though|because|while|however|whereas|when|where|unless|until|but|and)">)/gi;
+    return String(htmlStr || '').replace(re, (m, tag, sp, spanOpen) => {
+      if (tag) return tag;
+      return `${sp}<span class="e2s-slash">/</span>${spanOpen}`;
+    });
+  }
+
   let activeKeyHandler = null;
   function setKeyHandler(fn) {
     if (activeKeyHandler) document.removeEventListener('keydown', activeKeyHandler);
@@ -255,7 +319,6 @@
 
   function renderTopBar(activeTab, statText) {
     const tabs = [
-      { id: 'method', label: '方法', hash: '#/e2/method/reading' },
       { id: 'roam', label: '刷题', hash: '#/e2/roam' },
       { id: 'writing', label: '作文', hash: '#/e2/writing' },
       { id: 'trans', label: '精翻', hash: '#/e2/trans' },
@@ -345,8 +408,15 @@
 
     let passageHtml = '';
     let speakableText = '';
+    const simplifyOn = !!ctx.simplifyOn;
     if (item.sec === 'reading' || (item.sec === 'partb' && item.paras)) {
-      passageHtml = (item.paras || []).map(p => renderParaHtml(p, revealed)).join('');
+      passageHtml = (item.paras || []).map(p => {
+        if (simplifyOn) {
+          const modded = { ...p, text: dimModifiers(p.text || '') };
+          return applyDimMarkup(renderParaHtml(modded, revealed));
+        }
+        return renderParaHtml(p, revealed);
+      }).join('');
       if (hintOn && pilotMatch.hits && pilotMatch.hits.length) {
         passageHtml = highlightSignals(passageHtml, pilotMatch.hits);
       }
@@ -358,7 +428,9 @@
         const fillTxt = isCorrect ? (item.ansWord || item.ans) : `${chosenOpt ? chosenOpt.t.trim() : picked} → ${item.ansWord || item.ans}`;
         sh = sh.replace('<span class="e2s-blank">___</span>', `<span class="e2s-blank ${isCorrect ? 'is-ok' : 'is-bad'}">${esc(fillTxt)}</span>`);
       }
-      passageHtml = `<div class="e2s-para">${wrapWords(sh, false)}</div>`;
+      const topicHtml = item.topicSent ? `<div class="e2s-para" style="color:var(--soft);font-size:14.5px"><span class="e2s-pidx">首句定调</span>${wrapWords(esc(item.topicSent), false)}</div>` : '';
+      const pTag = typeof item.pIdx === 'number' ? `<span class="e2s-pidx">P${item.pIdx + 1} 完整段</span>` : '';
+      passageHtml = `${topicHtml}<div class="e2s-para">${pTag}${wrapWords(sh, false)}</div>`;
       speakableText = sh.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
@@ -380,6 +452,7 @@
               <span class="e2s-arch">${esc(item.arch)}</span>
             </div>
             <div class="e2s-meta-r">
+              ${item.sec === 'reading' ? `<button class="e2s-icon-btn ${simplifyOn ? 'is-active' : ''}" data-toggle-simplify title="淡化插入语与长修饰，突出句子主干"><span>${simplifyOn ? '恢复原句' : '拆句'}</span></button>` : ''}
               ${pilotMethod ? `<button class="e2s-icon-btn ${hintOn ? 'is-active' : ''}" data-toggle-hint title="切换定位信号提示"><span>${hintOn ? '隐藏提示' : '定位提示'}</span></button>` : ''}
               ${canSpeak() && speakableText ? `<button class="e2s-icon-btn" data-speak-passage title="朗读语境 (S)">${ICON.audio}<span>朗读</span></button>` : ''}
               <button class="e2s-icon-btn" data-toggle-full title="展开全文 (E)">${ICON.book}<span>全文</span></button>
@@ -400,7 +473,7 @@
 
           ${passageHtml ? `<div class="e2s-passage">${passageHtml}</div>` : ''}
           <div id="e2s-full-box"></div>
-          ${item.stem ? `<h2 class="e2s-stem">${wrapWords(esc(item.stem), false)}</h2>` : ''}
+          ${item.stem ? `<h2 class="e2s-stem">${item.sec === 'partb' ? highlightProperNouns(wrapWords(esc(item.stem), false)) : wrapWords(esc(item.stem), false)}</h2>` : ''}
 
           <div class="e2s-opts">
             ${optsList.map(o => {
@@ -410,9 +483,11 @@
                 else if (o.k === picked) cls += ' is-bad';
                 else cls += ' is-dim';
               }
+              const cTag = (revealed && item.sec === 'cloze') ? getClozeOptTag(o.t) : null;
               return `<button class="${cls}" data-opt="${esc(o.k)}" data-opt-txt="${esc(o.t)}" ${revealed ? 'disabled' : ''}>
                 <span class="e2s-opt-k">${esc(o.k)}</span>
                 <span>${esc(o.t)}</span>
+                ${cTag ? `<span class="e2s-opt-tag ${cTag.cls}">${esc(cTag.txt)}</span>` : ''}
               </button>`;
             }).join('')}
           </div>
@@ -431,6 +506,7 @@
                 ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
                 ${hintOn && pilotTrap ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">易错</span>${esc(pilotTrap.trap)} → ${esc(pilotTrap.correction)}</div>` : ''}
               </div>
+              ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
               ${wEntries.length ? `<div class="e2s-wchips">${wEntries.map(([k, v]) => `<button class="e2s-wchip" data-w="${esc(k)}"><b>${esc(k)}</b> · ${esc(v)}</button>`).join('')}</div>` : ''}
               ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
               <div class="e2s-actions">
@@ -455,6 +531,12 @@
     const hintBtn = app.querySelector('[data-toggle-hint]');
     if (hintBtn) hintBtn.onclick = () => {
       ctx.showHint = !ctx.showHint;
+      renderSliceCard(app, item, ctx);
+    };
+
+    const simpBtn = app.querySelector('[data-toggle-simplify]');
+    if (simpBtn) simpBtn.onclick = () => {
+      ctx.simplifyOn = !ctx.simplifyOn;
       renderSliceCard(app, item, ctx);
     };
 
@@ -666,12 +748,15 @@
     });
   }
 
-  function renderTrans(app, idxParam) {
+  function renderTrans(app, idxParam, slashOn) {
     setKeyHandler(null);
     const list = window.E2_SLICES.trans || [];
     const idx = Math.max(0, Math.min(list.length - 1, parseInt(idxParam, 10) || 0));
     const item = list[idx];
     const saved = loadJSON(LS_TRANS, {});
+    const useSlash = slashOn !== false;
+    const hasPassive = /\b(?:is|are|was|were|be|been|being)\s+[a-z]+(?:ed|en|wn|ht|pt|lt)\b/i.test(item.text || '');
+    const sentHtml = useSlash ? insertClauseSlashes(wrapWords(esc(item.text), true)) : wrapWords(esc(item.text), true);
 
     app.innerHTML = `
       <div class="e2s-wrap">
@@ -680,15 +765,17 @@
           <div class="e2s-meta">
             <div class="e2s-meta-l">
               <span class="e2s-tag">${item.y} · 翻译 P${item.pIdx} S${item.sIdx}</span>
-              <span class="e2s-arch">从句路标已标出 · 点击查词</span>
+              <span class="e2s-arch">${useSlash ? '已按从句/并列断句' : '原句模式'}</span>
             </div>
             <div class="e2s-meta-r">
+              <button class="e2s-icon-btn ${useSlash ? 'is-active' : ''}" data-toggle-slash><span>${useSlash ? '隐藏断句' : '断句 /'}</span></button>
               ${canSpeak() ? `<button class="e2s-icon-btn" data-say-trans>${ICON.audio}<span>朗读</span></button>` : ''}
               <button class="e2s-icon-btn" data-rand-trans>${ICON.shuffle}<span>随机</span></button>
             </div>
           </div>
-          <div class="e2s-passage">${wrapWords(esc(item.text), true)}</div>
-          <textarea class="e2s-ta" id="e2s-trans-input" placeholder="先按从句路标切分主干，再输入中文译文（自动保存）…">${esc(saved[item.id] || '')}</textarea>
+          <div class="e2s-passage">${sentHtml}</div>
+          ${hasPassive ? `<div class="e2s-takeaway" style="margin:0 0 14px"><b>本句触发 · 被动语态</b>可优先用「加主语（人们/我们） / 换 by 后主语 / 得·遭·受」顺译，避免生硬「被」字。</div>` : ''}
+          <textarea class="e2s-ta" id="e2s-trans-input" placeholder="按斜杠意群顺译，输入中文译文（自动保存）…">${esc(saved[item.id] || '')}</textarea>
           <div id="e2s-trans-ref"></div>
           <div class="e2s-actions">
             <button class="e2s-btn-sec" data-show-ref>对照参考译文</button>
@@ -701,6 +788,8 @@
     bindHomeLink(app);
     const sayBtn = app.querySelector('[data-say-trans]');
     if (sayBtn) sayBtn.onclick = () => speakText(item.text);
+    const slashBtn = app.querySelector('[data-toggle-slash]');
+    if (slashBtn) slashBtn.onclick = () => renderTrans(app, idx, !useSlash);
 
     app.querySelectorAll('.e2s-word').forEach(el => {
       el.onclick = e => {

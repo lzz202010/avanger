@@ -349,6 +349,65 @@
   background: color-mix(in srgb, var(--acc) 10%, transparent);
 }
 
+/* ── Live Question-Triggered Method Mechanics ── */
+.e2s-dim-mod {
+  opacity: 0.38;
+  transition: opacity 0.16s var(--ease);
+}
+.e2s-dim-mod:hover { opacity: 0.92; }
+
+.e2s-slash {
+  display: inline-block;
+  margin: 0 5px;
+  color: var(--acc);
+  font-family: var(--mono);
+  font-weight: 700;
+  user-select: none;
+}
+
+.e2s-prop {
+  font-weight: 700;
+  color: var(--acc);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--acc) 50%, transparent);
+}
+
+.e2s-opt-tag {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.e2s-opt-tag.is-red {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.e2s-opt-tag.is-green {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+.e2s-opt-tag.is-info {
+  color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+}
+
+.e2s-takeaway {
+  margin-top: 12px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--acc) 7%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--acc) 22%, var(--line));
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.e2s-takeaway b {
+  color: var(--acc);
+  margin-right: 6px;
+}
+
 /* ── Method Guide & Writing Module (英语二全科体系) ── */
 .e2g-intro {
   font-size: 14px;
