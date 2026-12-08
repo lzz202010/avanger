@@ -1,4 +1,4 @@
-/* ── E2 Atomic-First Slicing Engine ─────────────────────────────────── */
+/* ── E2 Atomic-First Slicing Engine · Editorial Craft Edition ───────── */
 (function () {
   'use strict';
 
@@ -10,50 +10,63 @@
 
   const SEC_CN = { reading: '阅读理解', cloze: '完形填空', partb: '新题型' };
 
-  const BRIDGE_MAP = {
-    '同义替换': { tag: '跨科联动 · 逻辑', text: '同义替换本质是概念外延保持不变的等价改写，与管综逻辑"偷换概念"考点互为镜像。' },
-    '细节定位': { tag: '跨科联动 · 写作', text: '精准定位修饰限定词与数据范围，对应论证有效性分析中的"以偏概全 / 论据失真"识别。' },
-    '因果与对比': { tag: '跨科联动 · 逻辑', text: '因果倒置、强加因果与对比转折，与管综逻辑因果谬误、削弱题高度同构。' },
-    '跨句跨段推断': { tag: '跨科联动 · 逻辑', text: '跨句整合前提推出温和结论，避免过度推理（"未必推出"陷阱）。' },
-    '态度与主旨': { tag: '跨科联动 · 写作', text: '识别作者立场与让步转折结构，可直接迁移为英语二大作文/中文论说文的立意骨架。' },
-    '词义与例证': { tag: '跨科联动 · 逻辑', text: '例证服务于前文论点——分清"论点句"与"论据句"是阅读与论证分析的共同基本功。' },
-    '语境语义推断': { tag: '跨科联动 · 逻辑', text: '利用已知主干与情感极性锁定未知词，等价于闭环条件下的排除法。' },
-    '固定与动宾搭配': { tag: '跨科联动 · 写作', text: '地道动宾/介词搭配可直接收入大作文语料库，提升语言表达准确度。' },
-    '逻辑衔接': { tag: '跨科联动 · 逻辑', text: '转折/让步/因果/递进连接词是英汉双语的通用逻辑路标。' },
-    '词义辨析': { tag: '跨科联动 · 写作', text: '区分近义词的语域与感情色彩，避免写作中中式直译导致的用词不当。' },
-    '小标题与主旨': { tag: '跨科联动 · 写作', text: '提炼段落中心词与高频抽象名词，训练段落主题句（Topic Sentence）概括力。' },
-    '人物与细节对应': { tag: '跨科联动 · 数学', text: '人名-观点-事件的多维匹配，与管综分析推理"元素对应"完全一致。' }
+  const ICON = {
+    back: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>',
+    audio: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6v4h2.8l3.2 2.6V3.4L5.3 6H2.5Z"/><path d="M11 5.6a3.4 3.4 0 0 1 0 4.8"/><path d="M12.9 3.8a6 6 0 0 1 0 8.4"/></svg>',
+    book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h4.2a1.8 1.8 0 0 1 1.3.6v9a1.5 1.5 0 0 0-1.3-.6H2.5v-9Z"/><path d="M13.5 3.5H9.3a1.8 1.8 0 0 0-1.3.6v9a1.5 1.5 0 0 1 1.3-.6h4.2v-9Z"/></svg>',
+    filter: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>',
+    shuffle: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h2.2l5.6 7h3.2"/><path d="M11.5 3l2 1.5-2 1.5"/><path d="M2.5 11.5h2.2l1.8-2.2"/><path d="M9.5 6.7l.8-1.2h3.2"/><path d="M11.5 10l2 1.5-2 1.5"/></svg>',
+    star: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6L8 2.2Z"/></svg>'
   };
 
-  function getVer() {
-    return (window.UFILES && window.UFILES.b) || '26120801';
+  const BRIDGE_MAP = {
+    '同义替换': { tag: '跨科联动 · 逻辑', text: '同义替换本质是概念外延保持不变的等价改写，与管综逻辑「偷换概念」考点互为镜像。' },
+    '细节定位': { tag: '跨科联动 · 写作', text: '精准核对修饰限定词与数据范围，对应论证有效性分析中的「以偏概全 / 论据失真」识别。' },
+    '因果与对比': { tag: '跨科联动 · 逻辑', text: '因果倒置、强加因果与对比转折，与管综逻辑因果谬误、削弱题高度同构。' },
+    '跨句跨段推断': { tag: '跨科联动 · 逻辑', text: '跨句整合前提推出温和结论，避免过度推理（「未必推出」陷阱）。' },
+    '态度与主旨': { tag: '跨科联动 · 写作', text: '识别作者立场与让步转折结构，可直接迁移为英语二大作文与中文论说文的立意骨架。' },
+    '词义与例证': { tag: '跨科联动 · 逻辑', text: '例证服务于前文论点——分清「论点句」与「论据句」是阅读与论证分析的共同基本功。' },
+    '语境语义推断': { tag: '跨科联动 · 逻辑', text: '利用已知主干与情感极性锁定未知词，等价于闭环条件下的排除法。' },
+    '固定与动宾搭配': { tag: '跨科联动 · 写作', text: '地道动宾与介词搭配可直接收入大作文语料库，提升语言表达准确度。' },
+    '逻辑衔接': { tag: '跨科联动 · 逻辑', text: '转折、让步、因果与递进连接词是英汉双语的通用逻辑路标。' },
+    '词义辨析': { tag: '跨科联动 · 写作', text: '区分近义词的语域与感情色彩，避免写作中中式直译导致的用词不当。' },
+    '小标题与主旨': { tag: '跨科联动 · 写作', text: '提炼段落中心词与高频抽象名词，训练段落主题句（Topic Sentence）概括力。' },
+    '人物与细节对应': { tag: '跨科联动 · 数学', text: '人名-观点-事件的多维匹配，与管综分析推理「元素对应」完全一致。' }
+  };
+
+  const CLAUSE_WORDS = new Set([
+    'that', 'which', 'who', 'whom', 'whose', 'where', 'when', 'while',
+    'although', 'though', 'because', 'since', 'unless', 'until', 'however',
+    'whereas', 'whether', 'therefore', 'moreover', 'nevertheless'
+  ]);
+
+  let activeKeyHandler = null;
+  function setKeyHandler(fn) {
+    if (activeKeyHandler) document.removeEventListener('keydown', activeKeyHandler);
+    activeKeyHandler = fn;
+    if (fn) document.addEventListener('keydown', fn);
   }
 
-  function loadJSON(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch { return fallback; }
-  }
-
-  function saveJSON(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
-  }
-
+  function getVer() { return (window.UFILES && window.UFILES.b) || '26120802'; }
+  function loadJSON(key, fb) { try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fb; } catch { return fb; } }
+  function saveJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function toastMsg(m) { if (typeof window.toast === 'function') window.toast(m); }
+  function getApp() { return document.getElementById('app'); }
 
-  function toastMsg(msg) {
-    if (typeof window.toast === 'function') window.toast(msg);
-  }
-
-  function getApp() {
-    return document.getElementById('app');
+  function canSpeak() { return typeof window.speechSynthesis !== 'undefined'; }
+  function speakText(text) {
+    if (!canSpeak() || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text).replace(/___/g, 'blank'));
+      u.lang = 'en-US';
+      u.rate = 0.96;
+      window.speechSynthesis.speak(u);
+    } catch {}
   }
 
   function getMyAns() { return loadJSON(LS_MYANS, {}); }
@@ -63,26 +76,15 @@
     all[y][n] = letter;
     saveJSON(LS_MYANS, all);
   }
-
-  function getVocab() {
-    const arr = loadJSON(LS_VOCAB, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-
-  function getWrongIds() {
-    const w = loadJSON(LS_WRONG, {});
-    return (w && typeof w === 'object' && !Array.isArray(w)) ? w : {};
-  }
+  function getVocab() { const a = loadJSON(LS_VOCAB, []); return Array.isArray(a) ? a : []; }
+  function getWrongIds() { const w = loadJSON(LS_WRONG, {}); return (w && typeof w === 'object' && !Array.isArray(w)) ? w : {}; }
   function setWrongFlag(id, flag) {
     const w = getWrongIds();
-    if (flag) w[id] = Date.now();
-    else delete w[id];
+    if (flag) w[id] = Date.now(); else delete w[id];
     saveJSON(LS_WRONG, w);
   }
-
   function getSliceState() {
-    const st = loadJSON(LS_SLICE, {});
-    return Object.assign({ seen: {}, remQueue: [], lastArch: null, sec: 'all', arch: 'all' }, st);
+    return Object.assign({ seen: {}, remQueue: [], lastArch: null }, loadJSON(LS_SLICE, {}));
   }
   function saveSliceState(st) { saveJSON(LS_SLICE, st); }
 
@@ -122,14 +124,10 @@
     if (!lw) return { key: '', entry: null };
     if (g[lw]) return { key: lw, entry: g[lw] };
     const stems = [
-      lw.replace(/ies$/, 'y'),
-      lw.replace(/ied$/, 'y'),
-      lw.replace(/es$/, ''),
-      lw.replace(/s$/, ''),
-      lw.replace(/ed$/, ''),
-      lw.replace(/ed$/, 'e'),
-      lw.replace(/ing$/, ''),
-      lw.replace(/ing$/, 'e')
+      lw.replace(/ies$/, 'y'), lw.replace(/ied$/, 'y'),
+      lw.replace(/es$/, ''), lw.replace(/s$/, ''),
+      lw.replace(/ed$/, ''), lw.replace(/ed$/, 'e'),
+      lw.replace(/ing$/, ''), lw.replace(/ing$/, 'e')
     ];
     for (const st of stems) {
       if (st.length >= 2 && g[st]) return { key: st, entry: g[st] };
@@ -138,7 +136,7 @@
   }
 
   function formatGloss(entry) {
-    if (!entry) return '词库未收录该词，可点击加入生词本并补充笔记';
+    if (!entry) return '词库暂未收录，可先加入生词本并结合语境记忆';
     if (typeof entry === 'string') return entry;
     const parts = [];
     if (entry.ph) parts.push(`[${entry.ph}]`);
@@ -149,10 +147,11 @@
     return parts.join(' ') || JSON.stringify(entry);
   }
 
-  function wrapWords(htmlStr) {
+  function wrapWords(htmlStr, markClauses) {
     return String(htmlStr || '').replace(/(<[^>]+>)|([A-Za-z][A-Za-z'-]{1,})/g, (m, tag, word) => {
       if (tag) return tag;
-      return `<span class="e2s-word" data-w="${esc(word)}">${esc(word)}</span>`;
+      const isClause = markClauses && CLAUSE_WORDS.has(word.toLowerCase());
+      return `<span class="e2s-word${isClause ? ' e2s-clause' : ''}" data-w="${esc(word)}">${esc(word)}</span>`;
     });
   }
 
@@ -161,12 +160,11 @@
     if (revealed && Array.isArray(pObj.hlSents) && pObj.hlSents.length) {
       const sents = txt.split(/(?<=[.?!]["”’)]?)\s+(?=[A-Z“"(<\[0-9])/);
       txt = sents.map((s, idx) => {
-        const sNum = idx + 1;
-        const inner = wrapWords(esc(s));
-        return pObj.hlSents.includes(sNum) ? `<span class="e2s-hl">${inner}</span>` : inner;
+        const inner = wrapWords(esc(s), false);
+        return pObj.hlSents.includes(idx + 1) ? `<span class="e2s-hl">${inner}</span>` : inner;
       }).join(' ');
     } else {
-      txt = wrapWords(esc(txt));
+      txt = wrapWords(esc(txt), false);
     }
     return `<div class="e2s-para"><span class="e2s-pidx">P${pObj.idx + 1}</span>${txt}</div>`;
   }
@@ -182,21 +180,33 @@
     const pop = document.createElement('div');
     pop.id = 'e2s-pop';
     pop.className = 'e2s-pop';
-    pop.style.left = Math.max(12, Math.min(window.innerWidth - 332, rect.left)) + 'px';
-    pop.style.top = Math.min(window.innerHeight - 170, rect.bottom + 8) + 'px';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', `单词释义: ${word}`);
+    const popW = Math.min(330, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left));
+    const preferBelow = rect.bottom + 175 < window.innerHeight;
+    const top = preferBelow ? rect.bottom + 8 : Math.max(12, rect.top - 165);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
     pop.innerHTML = `
       <div class="e2s-pop-hd">
         <span class="e2s-pop-word">${esc(word)}</span>
-        <button class="e2s-btn-sm" data-pop-close>×</button>
+        <div style="display:flex;gap:6px;align-items:center">
+          ${canSpeak() ? `<button class="e2s-icon-btn" data-pop-say aria-label="发音">${ICON.audio}</button>` : ''}
+          <button class="e2s-icon-btn" data-pop-close aria-label="关闭">×</button>
+        </div>
       </div>
       <div class="e2s-pop-gloss">正在查词…</div>
       <div class="e2s-pop-act">
-        <button class="e2s-btn-pri" data-pop-add>+ 加入生词本</button>
+        <span style="font-size:11.5px;color:var(--mute)">点击空白处关闭</span>
+        <button class="e2s-btn-pri" style="padding:7px 13px;font-size:12.5px" data-pop-add>+ 收入生词本</button>
       </div>
     `;
     document.body.appendChild(pop);
 
     pop.querySelector('[data-pop-close]').onclick = closePop;
+    const sayBtn = pop.querySelector('[data-pop-say]');
+    if (sayBtn) sayBtn.onclick = () => speakText(word);
 
     ensureGloss(() => {
       if (!document.body.contains(pop)) return;
@@ -209,6 +219,7 @@
       if (exists) {
         addBtn.textContent = '已在生词本';
         addBtn.disabled = true;
+        addBtn.style.opacity = '0.55';
       } else {
         addBtn.onclick = () => {
           const cur = getVocab();
@@ -216,7 +227,7 @@
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             word,
             key,
-            sentence: el.closest('.e2s-para, .e2s-context, .e2s-stem')?.textContent?.trim().slice(0, 240) || '',
+            sentence: el.closest('.e2s-para, .e2s-passage, .e2s-stem')?.textContent?.trim().slice(0, 240) || '',
             gloss: glossTxt,
             sentenceCn: '',
             source: item ? {
@@ -235,49 +246,49 @@
           saveJSON(LS_VOCAB, cur);
           addBtn.textContent = '✓ 已收录';
           addBtn.disabled = true;
-          toastMsg(`已收录 "${word}" 到生词本`);
+          toastMsg(`已收录 "${word}"`);
         };
       }
     });
   }
 
-  function renderNavBar(activeTab, statText) {
+  function renderTopBar(activeTab, statText) {
     const tabs = [
-      { id: 'roam', label: '随机切片', hash: '#/e2/roam' },
-      { id: 'year', label: '真题年份', hash: '#/e2/year/2025' },
-      { id: 'trans', label: '长难句精翻', hash: '#/e2/trans' },
-      { id: 'vocab', label: '生词本', hash: '#/e2/vocab' },
-      { id: 'wrong', label: '错题本', hash: '#/e2/wrong' }
+      { id: 'roam', label: '切片', hash: '#/e2/roam' },
+      { id: 'year', label: '真题', hash: '#/e2/year/2025' },
+      { id: 'trans', label: '精翻', hash: '#/e2/trans' },
+      { id: 'vocab', label: '生词', hash: '#/e2/vocab' },
+      { id: 'wrong', label: '错题', hash: '#/e2/wrong' }
     ];
     return `
-      <div class="e2s-bar">
-        <a class="e2s-back" href="#/" data-e2-home>← 英语首页</a>
-        <div class="e2s-nav">
+      <header class="e2s-top">
+        <a class="e2s-back" href="#/" data-e2-home aria-label="返回英语首页">${ICON.back}<span>英语</span></a>
+        <nav class="e2s-seg" aria-label="英语二功能切换">
           ${tabs.map(t => `<a class="e2s-tab ${activeTab === t.id ? 'is-on' : ''}" href="${t.hash}">${t.label}</a>`).join('')}
-        </div>
+        </nav>
         <span class="e2s-stat">${esc(statText)}</span>
-      </div>
+      </header>
     `;
+  }
+
+  function bindHomeLink(app) {
+    const b = app.querySelector('[data-e2-home]');
+    if (b) b.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
   }
 
   function pickNextSlice(pool, st) {
     if (!pool.length) return null;
     if (st.remQueue && st.remQueue.length) {
-      const remId = st.remQueue[0];
-      const hit = pool.find(it => it.id === remId) || window.E2_SLICES.items.find(it => it.id === remId);
+      const hit = pool.find(it => it.id === st.remQueue[0]) || window.E2_SLICES.items.find(it => it.id === st.remQueue[0]);
       if (hit) return hit;
     }
     const unseen = pool.filter(it => !st.seen[it.id]);
-    const candidates = unseen.length ? unseen : pool;
+    const cands = unseen.length ? unseen : pool;
     const byArch = {};
-    candidates.forEach(it => {
-      if (!byArch[it.arch]) byArch[it.arch] = [];
-      byArch[it.arch].push(it);
-    });
-    const archKeys = Object.keys(byArch).filter(k => k !== st.lastArch);
-    const chosenArchList = archKeys.length ? archKeys : Object.keys(byArch);
-    const pickedArch = chosenArchList[Math.floor(Math.random() * chosenArchList.length)];
-    const bucket = byArch[pickedArch];
+    cands.forEach(it => { (byArch[it.arch] = byArch[it.arch] || []).push(it); });
+    const keys = Object.keys(byArch).filter(k => k !== st.lastArch);
+    const chosen = (keys.length ? keys : Object.keys(byArch))[Math.floor(Math.random() * (keys.length || Object.keys(byArch).length))];
+    const bucket = byArch[chosen];
     return bucket[Math.floor(Math.random() * bucket.length)];
   }
 
@@ -286,22 +297,8 @@
     const picked = (myans[item.y] && myans[item.y][item.n]) || ctx.tempPicked || '';
     const revealed = !!picked;
     const isCorrect = revealed && picked === item.ans;
-    const wrongMap = getWrongIds();
-    const isWrong = !!wrongMap[item.id];
+    const isWrong = !!getWrongIds()[item.id];
     const st = getSliceState();
-
-    let contextHtml = '';
-    if (item.sec === 'reading' || (item.sec === 'partb' && item.paras)) {
-      contextHtml = (item.paras || []).map(p => renderParaHtml(p, revealed)).join('');
-    } else if (item.sec === 'cloze') {
-      let sh = item.sliceHtml || '';
-      if (revealed) {
-        sh = sh.replace('<span class="e2s-blank">___</span>', `<span class="e2s-blank">${esc(item.ansWord || item.ans)}</span>`);
-      }
-      contextHtml = `<div class="e2s-para">${wrapWords(sh)}</div>`;
-    } else if (item.sec === 'partb') {
-      contextHtml = `<div class="e2s-para"><span class="e2s-pidx">备选池</span>点击下方最匹配的段落标题或人物观点：</div>`;
-    }
 
     const optsList = item.sec === 'partb'
       ? (item.pool || []).map(o => ({ k: o.k, t: o.t }))
@@ -310,11 +307,26 @@
           return m ? { k: m[1], t: m[2] } : { k: raw.slice(0, 1), t: raw };
         });
 
+    let passageHtml = '';
+    let speakableText = '';
+    if (item.sec === 'reading' || (item.sec === 'partb' && item.paras)) {
+      passageHtml = (item.paras || []).map(p => renderParaHtml(p, revealed)).join('');
+      speakableText = (item.paras || []).map(p => p.text).join(' ').slice(0, 450);
+    } else if (item.sec === 'cloze') {
+      let sh = item.sliceHtml || '';
+      if (revealed) {
+        const chosenOpt = optsList.find(o => o.k === picked);
+        const fillTxt = isCorrect ? (item.ansWord || item.ans) : `${chosenOpt ? chosenOpt.t.trim() : picked} → ${item.ansWord || item.ans}`;
+        sh = sh.replace('<span class="e2s-blank">___</span>', `<span class="e2s-blank ${isCorrect ? 'is-ok' : 'is-bad'}">${esc(fillTxt)}</span>`);
+      }
+      passageHtml = `<div class="e2s-para">${wrapWords(sh, false)}</div>`;
+      speakableText = sh.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
     const wEntries = Object.entries(item.w || {});
     const bridge = BRIDGE_MAP[item.arch];
-
     const remBanner = (st.remQueue && st.remQueue.length && ctx.mode === 'roam')
-      ? `<div class="e2s-rem"><span>同源错题追击 · ${esc(item.arch)} · 队列剩余 ${st.remQueue.length} 题</span><button data-skip-rem>跳过追击</button></div>`
+      ? `<div class="e2s-rem"><span>同源错题追击 · ${esc(item.arch)}（队列剩余 ${st.remQueue.length} 题）</span><button class="e2s-icon-btn" data-skip-rem>跳过</button></div>`
       : '';
 
     app.innerHTML = `
@@ -322,58 +334,71 @@
         ${ctx.headerHtml}
         ${ctx.filterHtml || ''}
         ${remBanner}
-        <div class="e2s-card">
+        <article class="e2s-sheet">
           <div class="e2s-meta">
-            <div class="e2s-meta-left">
-              <span class="e2s-badge">${item.y} · ${esc(SEC_CN[item.sec] || item.sec)} · 第 ${item.n} 题</span>
+            <div class="e2s-meta-l">
+              <span class="e2s-tag">${item.y} · ${esc(SEC_CN[item.sec] || item.sec)} #${item.n}</span>
               <span class="e2s-arch">${esc(item.arch)}</span>
             </div>
-            <button class="e2s-btn-sm" data-toggle-full>展开全文 ▾</button>
+            <div class="e2s-meta-r">
+              ${canSpeak() && speakableText ? `<button class="e2s-icon-btn" data-speak-passage title="朗读语境 (S)">${ICON.audio}<span>朗读</span></button>` : ''}
+              <button class="e2s-icon-btn" data-toggle-full title="展开全文 (E)">${ICON.book}<span>全文</span></button>
+            </div>
           </div>
-          <div class="e2s-context">${contextHtml}</div>
+
+          ${passageHtml ? `<div class="e2s-passage">${passageHtml}</div>` : ''}
           <div id="e2s-full-box"></div>
-          ${item.stem ? `<div class="e2s-stem">${wrapWords(esc(item.stem))}</div>` : ''}
+          ${item.stem ? `<h2 class="e2s-stem">${wrapWords(esc(item.stem), false)}</h2>` : ''}
+
           <div class="e2s-opts">
             ${optsList.map(o => {
               let cls = 'e2s-opt';
               if (revealed) {
                 if (o.k === item.ans) cls += ' is-ok';
                 else if (o.k === picked) cls += ' is-bad';
+                else cls += ' is-dim';
               }
-              return `<button class="${cls}" data-opt="${esc(o.k)}" ${revealed ? 'disabled' : ''}>
+              return `<button class="${cls}" data-opt="${esc(o.k)}" data-opt-txt="${esc(o.t)}" ${revealed ? 'disabled' : ''}>
                 <span class="e2s-opt-k">${esc(o.k)}</span>
                 <span>${esc(o.t)}</span>
               </button>`;
             }).join('')}
           </div>
+
           ${revealed ? `
-            <div class="e2s-explain">
+            <section class="e2s-explain">
               <div class="e2s-verdict">
                 <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
-                  ${isCorrect ? '✓ 回答正确' : `✗ 错选 ${picked}，正确答案 ${item.ans}`}
+                  ${isCorrect ? '回答正确' : `错选 ${picked} · 正解 ${item.ans}`}
                 </span>
-                <button class="e2s-btn-sm" data-toggle-wrong>${isWrong ? '★ 已在错题本' : '☆ 记入错题本'}</button>
+                <button class="e2s-icon-btn" data-toggle-wrong>${ICON.star}<span>${isWrong ? '已在错题本' : '加入错题本'}</span></button>
               </div>
-              ${item.loc ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">原文定位</span>${esc(item.loc)}</div>` : ''}
-              ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解题关键</span>${esc(item.key)}</div>` : ''}
-              ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">命题解析</span>${esc(item.dwhy)}</div>` : ''}
+              <div class="e2s-ex-grid">
+                ${item.loc ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">定位</span>${esc(item.loc)}</div>` : ''}
+                ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">关键</span>${esc(item.key)}</div>` : ''}
+                ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
+              </div>
               ${wEntries.length ? `<div class="e2s-wchips">${wEntries.map(([k, v]) => `<button class="e2s-wchip" data-w="${esc(k)}"><b>${esc(k)}</b> · ${esc(v)}</button>`).join('')}</div>` : ''}
-              ${bridge ? `<div class="know-bridge"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
+              ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
               <div class="e2s-actions">
-                <button class="e2s-btn-sec" data-same-arch>同题型再练一题</button>
-                <button class="e2s-btn-pri" data-next-slice>${ctx.nextLabel || '下一道切片 →'}</button>
+                <button class="e2s-btn-sec" data-same-arch>同题型再练</button>
+                <span class="e2s-kbd-hint"><span class="e2s-kbd">Enter</span> 下一题 · <span class="e2s-kbd">E</span> 全文</span>
+                <button class="e2s-btn-pri" data-next-slice>${esc(ctx.nextLabel || '下一道切片 →')}</button>
               </div>
+            </section>
+          ` : `
+            <div class="e2s-actions">
+              <span class="e2s-kbd-hint">点击任意英文查词 · 快捷键 <span class="e2s-kbd">A</span>-<span class="e2s-kbd">D</span> 作答</span>
+              <button class="e2s-btn-sec" data-next-slice>跳过此题 →</button>
             </div>
-          ` : ''}
-        </div>
+          `}
+        </article>
       </div>
     `;
 
-    // Bind home button cleanly
-    const homeBtn = app.querySelector('[data-e2-home]');
-    if (homeBtn) homeBtn.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
+    bindHomeLink(app);
+    if (ctx.onAfterRender) ctx.onAfterRender(app);
 
-    // Bind clickable English words
     app.querySelectorAll('.e2s-word, .e2s-wchip').forEach(el => {
       el.onclick = e => {
         e.stopPropagation();
@@ -383,7 +408,9 @@
       };
     });
 
-    // Skip remediation
+    const speakBtn = app.querySelector('[data-speak-passage]');
+    if (speakBtn) speakBtn.onclick = () => speakText(speakableText);
+
     const skipRem = app.querySelector('[data-skip-rem]');
     if (skipRem) skipRem.onclick = () => {
       const cur = getSliceState();
@@ -392,70 +419,94 @@
       ctx.onNext();
     };
 
-    // Expand full passage lazily
     const fullBtn = app.querySelector('[data-toggle-full]');
     const fullBox = app.querySelector('#e2s-full-box');
-    if (fullBtn && fullBox) {
-      fullBtn.onclick = () => {
-        if (fullBox.innerHTML) {
-          fullBox.innerHTML = '';
-          fullBtn.textContent = '展开全文 ▾';
-          return;
-        }
-        fullBtn.textContent = '加载全文…';
-        ensureYearData(item.y, dy => {
-          if (!dy) { fullBtn.textContent = '全文加载失败'; return; }
-          const u = (dy.units || []).find(x => x.id === item.unitId) || (dy.units || []).find(x => x.sec === item.sec);
-          const paras = (u && u.passage) || [];
-          const targetIdxs = new Set((item.paras || []).map(p => p.idx));
-          fullBtn.textContent = '收起全文 ▴';
-          fullBox.innerHTML = `<div class="e2s-full">${paras.map((p, idx) => `<div class="e2s-full-p ${targetIdxs.has(idx) ? 'is-target' : ''}"><b>[P${idx + 1}]</b> ${esc(p.replace(/<[^>]+>/g, ''))}</div>`).join('')}</div>`;
+    const toggleFull = () => {
+      if (!fullBtn || !fullBox) return;
+      if (fullBox.innerHTML) {
+        fullBox.innerHTML = '';
+        fullBtn.querySelector('span').textContent = '全文';
+        return;
+      }
+      fullBtn.querySelector('span').textContent = '加载中…';
+      ensureYearData(item.y, dy => {
+        if (!dy) { fullBtn.querySelector('span').textContent = '加载失败'; return; }
+        const u = (dy.units || []).find(x => x.id === item.unitId) || (dy.units || []).find(x => x.sec === item.sec);
+        const paras = (u && u.passage) || [];
+        const targetIdxs = new Set((item.paras || []).map(p => p.idx));
+        fullBtn.querySelector('span').textContent = '收起';
+        fullBox.innerHTML = `<div class="e2s-full">${paras.map((p, idx) => `<div class="e2s-full-p ${targetIdxs.has(idx) ? 'is-target' : ''}"><b>[P${idx + 1}]</b> ${esc(p.replace(/<[^>]+>/g, ''))}</div>`).join('')}</div>`;
+      });
+    };
+    if (fullBtn) fullBtn.onclick = toggleFull;
+
+    // Cloze live blank hover preview
+    if (item.sec === 'cloze' && !revealed) {
+      const blankEl = app.querySelector('.e2s-blank');
+      if (blankEl) {
+        app.querySelectorAll('[data-opt]').forEach(btn => {
+          btn.onmouseenter = () => { blankEl.textContent = btn.getAttribute('data-opt-txt').trim(); };
+          btn.onmouseleave = () => { blankEl.textContent = '___'; };
         });
-      };
+      }
     }
 
-    // Bind options
-    app.querySelectorAll('[data-opt]').forEach(btn => {
-      btn.onclick = () => {
-        const k = btn.getAttribute('data-opt');
-        setMyAns(item.y, item.n, k);
-        const cur = getSliceState();
-        cur.seen[item.id] = 1;
-        cur.lastArch = item.arch;
-        if (cur.remQueue && cur.remQueue[0] === item.id) cur.remQueue.shift();
+    const pickOption = k => {
+      if (revealed) return;
+      setMyAns(item.y, item.n, k);
+      const cur = getSliceState();
+      cur.seen[item.id] = 1;
+      cur.lastArch = item.arch;
+      if (cur.remQueue && cur.remQueue[0] === item.id) cur.remQueue.shift();
+      if (k !== item.ans) {
+        setWrongFlag(item.id, true);
+        const allItems = window.E2_SLICES.items || [];
+        const homo = allItems.filter(x => x.id !== item.id && x.arch === item.arch && !cur.seen[x.id]);
+        const fb = homo.length ? homo : allItems.filter(x => x.id !== item.id && x.arch === item.arch);
+        const picks = fb.sort(() => Math.random() - 0.5).slice(0, 2).map(x => x.id);
+        const set = new Set(cur.remQueue || []);
+        picks.forEach(pid => { if (!set.has(pid)) cur.remQueue.push(pid); });
+        toastMsg(`错题已记录，已排队 ${picks.length} 道「${item.arch}」同源追击`);
+      }
+      saveSliceState(cur);
+      ctx.tempPicked = k;
+      renderSliceCard(app, item, ctx);
+    };
 
-        if (k !== item.ans) {
-          setWrongFlag(item.id, true);
-          // Push 2 homologous unseen items of the same archetype
-          const allItems = window.E2_SLICES.items || [];
-          const homo = allItems.filter(x => x.id !== item.id && x.arch === item.arch && !cur.seen[x.id]);
-          const fallbackHomo = homo.length ? homo : allItems.filter(x => x.id !== item.id && x.arch === item.arch);
-          const picks = fallbackHomo.sort(() => Math.random() - 0.5).slice(0, 2).map(x => x.id);
-          const existing = new Set(cur.remQueue || []);
-          picks.forEach(pid => { if (!existing.has(pid)) cur.remQueue.push(pid); });
-          toastMsg(`已加入错题本，为你安排 ${picks.length} 道同源「${item.arch}」追击`);
-        }
-        saveSliceState(cur);
-        ctx.tempPicked = k;
-        renderSliceCard(app, item, ctx);
-      };
+    app.querySelectorAll('[data-opt]').forEach(btn => {
+      btn.onclick = () => pickOption(btn.getAttribute('data-opt'));
     });
 
-    // Wrong toggle
     const wBtn = app.querySelector('[data-toggle-wrong]');
     if (wBtn) wBtn.onclick = () => {
       const next = !getWrongIds()[item.id];
       setWrongFlag(item.id, next);
-      wBtn.textContent = next ? '★ 已在错题本' : '☆ 记入错题本';
+      wBtn.querySelector('span').textContent = next ? '已在错题本' : '加入错题本';
     };
 
-    // Next / same archetype
     const nextBtn = app.querySelector('[data-next-slice]');
     if (nextBtn) nextBtn.onclick = () => ctx.onNext();
     const sameBtn = app.querySelector('[data-same-arch]');
     if (sameBtn) sameBtn.onclick = () => {
       location.hash = `#/e2/roam/${encodeURIComponent(item.sec)}/${encodeURIComponent(item.arch)}`;
     };
+
+    // Keyboard ergonomics (ignored while typing in inputs/textareas)
+    setKeyHandler(e => {
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toUpperCase();
+      if (key === 'ESCAPE') { closePop(); return; }
+      if (!revealed) {
+        const numMap = { '1': 'A', '2': 'B', '3': 'C', '4': 'D' };
+        const letter = numMap[key] || key;
+        if (optsList.some(o => o.k === letter)) { e.preventDefault(); pickOption(letter); return; }
+      } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault(); ctx.onNext(); return;
+      }
+      if (key === 'E') { e.preventDefault(); toggleFull(); }
+      else if (key === 'S' && speakableText) { e.preventDefault(); speakText(speakableText); }
+    });
   }
 
   function renderRoam(app, secParam, archParam) {
@@ -473,36 +524,44 @@
     const item = pickNextSlice(pool, st);
 
     const secFilters = [
-      { k: 'all', label: '全部题型' },
-      { k: 'reading', label: '阅读理解' },
-      { k: 'cloze', label: '完形填空' },
+      { k: 'all', label: '全部' },
+      { k: 'reading', label: '阅读' },
+      { k: 'cloze', label: '完形' },
       { k: 'partb', label: '新题型' }
     ];
-
     const archList = (data.meta.archetypes || []).filter(a => sec === 'all' || a.sec === sec);
+    const activeLbl = arch !== 'all' ? arch : (sec === 'all' ? '全部题型' : (SEC_CN[sec] || sec));
 
     const filterHtml = `
-      <div class="e2s-filters">
-        ${secFilters.map(f => `<button class="e2s-pill ${sec === f.k && arch === 'all' ? 'is-on' : ''}" data-f-sec="${f.k}">${f.label}</button>`).join('')}
-        ${archList.map(a => `<button class="e2s-pill ${arch === a.arch ? 'is-on' : ''}" data-f-sec="${a.sec}" data-f-arch="${esc(a.arch)}">${esc(a.arch)}</button>`).join('')}
-      </div>
+      <details class="e2s-drawer">
+        <summary>${ICON.filter}<span>筛选 · ${esc(activeLbl)}（${pool.length} 题）</span></summary>
+        <div class="e2s-drawer-body">
+          <div class="e2s-rail-wrap">
+            ${secFilters.map(f => `<button class="e2s-pill ${sec === f.k && arch === 'all' ? 'is-on' : ''}" data-f-sec="${f.k}">${f.label}</button>`).join('')}
+          </div>
+          <div class="e2s-rail-wrap">
+            ${archList.map(a => `<button class="e2s-pill ${arch === a.arch ? 'is-on' : ''}" data-f-sec="${a.sec}" data-f-arch="${esc(a.arch)}">${esc(a.arch)}</button>`).join('')}
+          </div>
+        </div>
+      </details>
     `;
 
     renderSliceCard(app, item, {
       mode: 'roam',
-      headerHtml: renderNavBar('roam', `已刷 ${seenCount} / ${data.meta.total}`),
+      headerHtml: renderTopBar('roam', `${seenCount}/${data.meta.total}`),
       filterHtml,
       nextLabel: '下一道切片 →',
-      onNext: () => renderRoam(app, sec, arch)
-    });
-
-    app.querySelectorAll('[data-f-sec]').forEach(b => {
-      b.onclick = () => {
-        const s = b.getAttribute('data-f-sec');
-        const a = b.getAttribute('data-f-arch');
-        if (a) location.hash = `#/e2/roam/${encodeURIComponent(s)}/${encodeURIComponent(a)}`;
-        else location.hash = s === 'all' ? '#/e2/roam' : `#/e2/roam/${encodeURIComponent(s)}`;
-      };
+      onNext: () => renderRoam(app, sec, arch),
+      onAfterRender: root => {
+        root.querySelectorAll('[data-f-sec]').forEach(b => {
+          b.onclick = () => {
+            const s = b.getAttribute('data-f-sec');
+            const a = b.getAttribute('data-f-arch');
+            if (a) location.hash = `#/e2/roam/${encodeURIComponent(s)}/${encodeURIComponent(a)}`;
+            else location.hash = s === 'all' ? '#/e2/roam' : `#/e2/roam/${encodeURIComponent(s)}`;
+          };
+        });
+      }
     });
   }
 
@@ -512,36 +571,44 @@
     const pool = data.items.filter(it => it.y === y);
     const idx = Math.max(0, Math.min(pool.length - 1, qIndex || 0));
     const item = pool[idx];
+    const myans = getMyAns()[y] || {};
 
     const years = [];
     for (let yr = 2025; yr >= 2010; yr--) years.push(yr);
 
     const filterHtml = `
-      <div class="e2s-filters">
-        ${years.map(yr => `<button class="e2s-pill ${yr === y ? 'is-on' : ''}" data-yr="${yr}">${yr}</button>`).join('')}
-      </div>
-      <div class="e2s-filters">
-        ${pool.map((q, i) => `<button class="e2s-pill ${i === idx ? 'is-on' : ''}" data-qi="${i}">${q.n}</button>`).join('')}
-      </div>
+      <details class="e2s-drawer">
+        <summary>${ICON.filter}<span>${y} 年真题 · 第 ${item.n} 题（${idx + 1}/${pool.length}）</span></summary>
+        <div class="e2s-drawer-body">
+          <div class="e2s-rail">
+            ${years.map(yr => `<button class="e2s-pill ${yr === y ? 'is-on' : ''}" data-yr="${yr}">${yr}</button>`).join('')}
+          </div>
+          <div class="e2s-rail-wrap">
+            ${pool.map((q, i) => `<button class="e2s-pill ${i === idx ? 'is-on' : ''}${myans[q.n] ? ' is-done' : ''}" data-qi="${i}">${q.n}</button>`).join('')}
+          </div>
+        </div>
+      </details>
     `;
 
     renderSliceCard(app, item, {
       mode: 'year',
-      headerHtml: renderNavBar('year', `${y} 真题 · ${idx + 1}/${pool.length}`),
+      headerHtml: renderTopBar('year', `${y} · ${idx + 1}/${pool.length}`),
       filterHtml,
       nextLabel: idx + 1 < pool.length ? '下一题 →' : '回到第 1 题',
-      onNext: () => renderYear(app, y, (idx + 1) % pool.length)
-    });
-
-    app.querySelectorAll('[data-yr]').forEach(b => {
-      b.onclick = () => { location.hash = `#/e2/year/${b.getAttribute('data-yr')}`; };
-    });
-    app.querySelectorAll('[data-qi]').forEach(b => {
-      b.onclick = () => renderYear(app, y, parseInt(b.getAttribute('data-qi'), 10));
+      onNext: () => renderYear(app, y, (idx + 1) % pool.length),
+      onAfterRender: root => {
+        root.querySelectorAll('[data-yr]').forEach(b => {
+          b.onclick = () => { location.hash = `#/e2/year/${b.getAttribute('data-yr')}`; };
+        });
+        root.querySelectorAll('[data-qi]').forEach(b => {
+          b.onclick = () => renderYear(app, y, parseInt(b.getAttribute('data-qi'), 10));
+        });
+      }
     });
   }
 
   function renderTrans(app, idxParam) {
+    setKeyHandler(null);
     const list = window.E2_SLICES.trans || [];
     const idx = Math.max(0, Math.min(list.length - 1, parseInt(idxParam, 10) || 0));
     const item = list[idx];
@@ -549,28 +616,32 @@
 
     app.innerHTML = `
       <div class="e2s-wrap">
-        ${renderNavBar('trans', `第 ${idx + 1} / ${list.length} 句`)}
-        <div class="e2s-card">
+        ${renderTopBar('trans', `${idx + 1}/${list.length}`)}
+        <article class="e2s-sheet">
           <div class="e2s-meta">
-            <div class="e2s-meta-left">
-              <span class="e2s-badge">${item.y} · 翻译第 ${item.pIdx} 段第 ${item.sIdx} 句</span>
-              <span class="e2s-arch">点击英文单词即时查词</span>
+            <div class="e2s-meta-l">
+              <span class="e2s-tag">${item.y} · 翻译 P${item.pIdx} S${item.sIdx}</span>
+              <span class="e2s-arch">从句路标已标出 · 点击查词</span>
             </div>
-            <button class="e2s-btn-sm" data-rand-trans>随机一句</button>
+            <div class="e2s-meta-r">
+              ${canSpeak() ? `<button class="e2s-icon-btn" data-say-trans>${ICON.audio}<span>朗读</span></button>` : ''}
+              <button class="e2s-icon-btn" data-rand-trans>${ICON.shuffle}<span>随机</span></button>
+            </div>
           </div>
-          <div class="e2s-context">${wrapWords(esc(item.text))}</div>
-          <textarea class="e2s-ta" id="e2s-trans-input" placeholder="输入你的中文翻译（自动保存）…">${esc(saved[item.id] || '')}</textarea>
+          <div class="e2s-passage">${wrapWords(esc(item.text), true)}</div>
+          <textarea class="e2s-ta" id="e2s-trans-input" placeholder="先按从句路标切分主干，再输入中文译文（自动保存）…">${esc(saved[item.id] || '')}</textarea>
           <div id="e2s-trans-ref"></div>
           <div class="e2s-actions">
-            <button class="e2s-btn-sec" data-show-ref>对照参考译文 & 切分</button>
+            <button class="e2s-btn-sec" data-show-ref>对照参考译文</button>
             <button class="e2s-btn-pri" data-next-trans>下一句 →</button>
           </div>
-        </div>
+        </article>
       </div>
     `;
 
-    const homeBtn = app.querySelector('[data-e2-home]');
-    if (homeBtn) homeBtn.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
+    bindHomeLink(app);
+    const sayBtn = app.querySelector('[data-say-trans]');
+    if (sayBtn) sayBtn.onclick = () => speakText(item.text);
 
     app.querySelectorAll('.e2s-word').forEach(el => {
       el.onclick = e => {
@@ -586,13 +657,8 @@
       saveJSON(LS_TRANS, cur);
     };
 
-    app.querySelector('[data-rand-trans]').onclick = () => {
-      renderTrans(app, Math.floor(Math.random() * list.length));
-    };
-    app.querySelector('[data-next-trans]').onclick = () => {
-      renderTrans(app, (idx + 1) % list.length);
-    };
-
+    app.querySelector('[data-rand-trans]').onclick = () => renderTrans(app, Math.floor(Math.random() * list.length));
+    app.querySelector('[data-next-trans]').onclick = () => renderTrans(app, (idx + 1) % list.length);
     app.querySelector('[data-show-ref]').onclick = () => {
       const box = app.querySelector('#e2s-trans-ref');
       box.innerHTML = '<div class="e2s-full">加载参考译文中…</div>';
@@ -600,53 +666,111 @@
         const u = dy && (dy.units || []).find(x => x.sec === 'translation');
         const refPara = u && u.ref && u.ref[item.pIdx - 1];
         const tip = u && u.note ? u.note : '';
-        box.innerHTML = `<div class="e2s-full">
+        box.innerHTML = `<div class="e2s-full" style="font-family:var(--sans);color:var(--ink)">
           <div><b>段落参考译文：</b>${esc(refPara || '暂无整段参考译文，可点击句子中的生词逐词查义后自行顺句')}</div>
-          ${tip ? `<div style="margin-top:8px;color:var(--ink2)"><b>译点提示：</b>${esc(tip)}</div>` : ''}
+          ${tip ? `<div style="margin-top:8px;color:var(--soft)"><b>译点提示：</b>${esc(tip)}</div>` : ''}
         </div>`;
       });
     };
   }
 
-  function renderVocab(app, query) {
+  function renderVocab(app, query, mode, cardIdx, flipped) {
+    setKeyHandler(null);
     const vocab = getVocab();
+    const viewMode = mode || 'list';
     const q = String(query || '').trim().toLowerCase();
     const filtered = q ? vocab.filter(v => (v.word + ' ' + v.gloss).toLowerCase().includes(q)) : vocab;
 
+    let bodyHtml = '';
+    if (!vocab.length) {
+      bodyHtml = '<div class="e2s-sheet" style="text-align:center;color:var(--soft);padding:36px 20px">生词本暂无记录。做切片题时点击任意英文单词即可一键收录。</div>';
+    } else if (viewMode === 'flash') {
+      const idx = Math.max(0, Math.min(vocab.length - 1, cardIdx || 0));
+      const v = vocab[idx];
+      bodyHtml = `
+        <article class="e2s-sheet e2s-flash">
+          <div style="font-size:12px;color:var(--mute);margin-bottom:14px">${idx + 1} / ${vocab.length} · ${esc(v.source && v.source.label || '生词闪卡')}</div>
+          <div class="e2s-flash-word">${esc(v.word)}</div>
+          ${canSpeak() ? `<div style="margin-bottom:14px"><button class="e2s-icon-btn" data-flash-say>${ICON.audio}<span>发音</span></button></div>` : ''}
+          ${v.sentence ? `<div class="e2s-flash-sent">${esc(v.sentence)}</div>` : ''}
+          ${flipped ? `
+            <div class="e2s-flash-ans">${esc(v.gloss || '暂无释义')}</div>
+            <div style="display:flex;justify-content:center;gap:10px">
+              <button class="e2s-btn-sec" data-flash-next>再记一次</button>
+              <button class="e2s-btn-pri" data-flash-next>已掌握 →</button>
+            </div>
+          ` : `
+            <button class="e2s-btn-pri" data-flash-flip>显示释义</button>
+          `}
+        </article>
+      `;
+    } else {
+      bodyHtml = `
+        <input class="e2s-search" id="e2s-v-search" placeholder="搜索生词或中文释义…" value="${esc(query || '')}" />
+        <div class="e2s-sheet" style="padding:6px 20px">
+          ${filtered.length ? filtered.map((v, i) => `
+            <div class="e2s-list-row">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <strong style="font-family:Georgia,serif;font-size:16px">${esc(v.word)}</strong>
+                  ${canSpeak() ? `<button class="e2s-icon-btn" style="padding:2px 6px" data-say-w="${esc(v.word)}" aria-label="发音">${ICON.audio}</button>` : ''}
+                  <span style="font-size:12px;color:var(--mute)">${esc(v.source && v.source.label || '')}</span>
+                </div>
+                <div style="color:var(--soft);font-size:13.5px;margin:4px 0">${esc(v.gloss || '')}</div>
+                ${v.sentence ? `<div style="font-size:12.5px;color:var(--mute);line-height:1.5">${esc(v.sentence)}</div>` : ''}
+              </div>
+              <button class="e2s-icon-btn" data-del-v="${esc(v.id || i)}">移除</button>
+            </div>
+          `).join('') : '<div style="padding:20px 0;color:var(--soft);text-align:center">未匹配到相关生词</div>'}
+        </div>
+      `;
+    }
+
     app.innerHTML = `
       <div class="e2s-wrap">
-        ${renderNavBar('vocab', `共 ${vocab.length} 词`)}
-        <input class="e2s-search" id="e2s-v-search" placeholder="搜索生词或中文释义…" value="${esc(query || '')}" />
-        ${filtered.length ? filtered.map((v, i) => `
-          <div class="e2s-list-item">
-            <div>
-              <div style="font-weight:700;font-size:15px">${esc(v.word)} <span style="font-weight:400;font-size:12px;color:var(--ink2)">${esc(v.source && v.source.label || '')}</span></div>
-              <div style="color:var(--ink2);font-size:13.5px;margin:4px 0">${esc(v.gloss || '')}</div>
-              ${v.sentence ? `<div style="font-size:12.5px;color:var(--ink3)">${esc(v.sentence)}</div>` : ''}
-            </div>
-            <button class="e2s-btn-sm" data-del-v="${esc(v.id || i)}">移除</button>
+        ${renderTopBar('vocab', `${vocab.length} 词`)}
+        ${vocab.length ? `
+          <div style="display:flex;gap:8px;margin-bottom:12px">
+            <button class="e2s-pill ${viewMode === 'list' ? 'is-on' : ''}" data-vmode="list">词汇列表</button>
+            <button class="e2s-pill ${viewMode === 'flash' ? 'is-on' : ''}" data-vmode="flash">闪卡复习</button>
           </div>
-        `).join('') : '<div class="e2s-card">生词本暂无记录。做题时点击任意英文单词即可一键收录！</div>'}
+        ` : ''}
+        ${bodyHtml}
       </div>
     `;
 
-    const homeBtn = app.querySelector('[data-e2-home]');
-    if (homeBtn) homeBtn.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
-
-    const inp = app.querySelector('#e2s-v-search');
-    inp.oninput = () => renderVocab(app, inp.value);
-
-    app.querySelectorAll('[data-del-v]').forEach(b => {
-      b.onclick = () => {
-        const id = b.getAttribute('data-del-v');
-        const next = getVocab().filter((v, idx) => String(v.id || idx) !== id);
-        saveJSON(LS_VOCAB, next);
-        renderVocab(app, inp.value);
-      };
+    bindHomeLink(app);
+    app.querySelectorAll('[data-vmode]').forEach(b => {
+      b.onclick = () => renderVocab(app, query, b.getAttribute('data-vmode'), 0, false);
     });
+
+    if (viewMode === 'flash' && vocab.length) {
+      const idx = Math.max(0, Math.min(vocab.length - 1, cardIdx || 0));
+      const say = app.querySelector('[data-flash-say]');
+      if (say) say.onclick = () => speakText(vocab[idx].word);
+      const flip = app.querySelector('[data-flash-flip]');
+      if (flip) flip.onclick = () => renderVocab(app, query, 'flash', idx, true);
+      app.querySelectorAll('[data-flash-next]').forEach(b => {
+        b.onclick = () => renderVocab(app, query, 'flash', (idx + 1) % vocab.length, false);
+      });
+    } else {
+      const inp = app.querySelector('#e2s-v-search');
+      if (inp) inp.oninput = () => renderVocab(app, inp.value, 'list');
+      app.querySelectorAll('[data-say-w]').forEach(b => {
+        b.onclick = () => speakText(b.getAttribute('data-say-w'));
+      });
+      app.querySelectorAll('[data-del-v]').forEach(b => {
+        b.onclick = () => {
+          const id = b.getAttribute('data-del-v');
+          saveJSON(LS_VOCAB, getVocab().filter((v, idx) => String(v.id || idx) !== id));
+          renderVocab(app, inp ? inp.value : '', 'list');
+        };
+      });
+    }
   }
 
   function renderWrong(app) {
+    setKeyHandler(null);
     const items = window.E2_SLICES.items || [];
     const wrongMap = getWrongIds();
     const myans = getMyAns();
@@ -657,37 +781,35 @@
     });
 
     const groups = {};
-    wrongItems.forEach(it => {
-      if (!groups[it.arch]) groups[it.arch] = [];
-      groups[it.arch].push(it);
-    });
+    wrongItems.forEach(it => { (groups[it.arch] = groups[it.arch] || []).push(it); });
 
     app.innerHTML = `
       <div class="e2s-wrap">
-        ${renderNavBar('wrong', `共 ${wrongItems.length} 题`)}
+        ${renderTopBar('wrong', `${wrongItems.length} 题`)}
         ${wrongItems.length ? Object.entries(groups).map(([arch, list]) => `
-          <div class="e2s-card" style="margin-bottom:12px">
-            <div class="e2s-meta">
-              <div class="e2s-meta-left">
+          <section class="e2s-sheet" style="margin-bottom:14px">
+            <div class="e2s-meta" style="margin-bottom:8px">
+              <div class="e2s-meta-l">
                 <span class="e2s-arch">${esc(arch)}</span>
-                <span class="e2s-badge">${list.length} 道错题</span>
+                <span class="e2s-tag">${list.length} 道错题</span>
               </div>
-              <button class="e2s-btn-pri" data-drill-arch="${esc(list[0].sec)}|${esc(arch)}">同源专项追击 →</button>
+              <button class="e2s-btn-pri" style="padding:7px 13px;font-size:12.5px" data-drill-arch="${esc(list[0].sec)}|${esc(arch)}">同源专项追击 →</button>
             </div>
-            ${list.slice(0, 6).map(it => `
-              <div class="e2s-list-item">
-                <div><b>${it.y} · 第 ${it.n} 题</b> · ${esc(it.key || it.stem || it.label)}</div>
-                <button class="e2s-btn-sm" data-open-item="${it.y}|${it.n}">重做</button>
+            ${list.slice(0, 8).map(it => `
+              <div class="e2s-list-row">
+                <div style="font-size:13.5px;line-height:1.55">
+                  <strong class="e2s-tag" style="color:var(--ink);margin-right:6px">${it.y} #${it.n}</strong>
+                  <span style="color:var(--soft)">${esc(it.key || it.stem || it.label)}</span>
+                </div>
+                <button class="e2s-icon-btn" data-open-item="${it.y}|${it.n}">重做</button>
               </div>
             `).join('')}
-          </div>
-        `).join('') : '<div class="e2s-card">太棒了，当前没有英语二错题！去「随机切片」开启训练吧。</div>'}
+          </section>
+        `).join('') : '<div class="e2s-sheet" style="text-align:center;color:var(--soft);padding:36px 20px">当前没有英语二错题，去「切片」保持手感吧。</div>'}
       </div>
     `;
 
-    const homeBtn = app.querySelector('[data-e2-home]');
-    if (homeBtn) homeBtn.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
-
+    bindHomeLink(app);
     app.querySelectorAll('[data-drill-arch]').forEach(b => {
       b.onclick = () => {
         const [sec, arch] = b.getAttribute('data-drill-arch').split('|');
@@ -698,8 +820,7 @@
       b.onclick = () => {
         const [y, n] = b.getAttribute('data-open-item').split('|').map(Number);
         const pool = items.filter(it => it.y === y);
-        const qi = pool.findIndex(it => it.n === n);
-        renderYear(app, y, Math.max(0, qi));
+        renderYear(app, y, Math.max(0, pool.findIndex(it => it.n === n)));
       };
     });
   }
@@ -716,16 +837,15 @@
     const app = getApp();
     if (!app) return;
     if (!window.E2_SLICES) {
-      app.innerHTML = '<div class="e2s-wrap"><div class="e2s-card">英语二切片索引加载中…</div></div>';
+      app.innerHTML = '<div class="e2s-wrap"><div class="e2s-sheet">英语二切片索引加载中…</div></div>';
       return;
     }
     const clean = String(hash || location.hash || '#/e2/roam').replace(/^#\/?/, '');
     const parts = clean.split('/').map(p => { try { return decodeURIComponent(p); } catch { return p; } });
-    // parts[0] === 'e2'
     const sub = parts[1] || 'roam';
     if (sub === 'year') renderYear(app, parts[2], 0);
     else if (sub === 'trans') renderTrans(app, parts[2]);
-    else if (sub === 'vocab') renderVocab(app, '');
+    else if (sub === 'vocab') renderVocab(app, '', 'list');
     else if (sub === 'wrong') renderWrong(app);
     else renderRoam(app, parts[2] || 'all', parts[3] || 'all');
   };

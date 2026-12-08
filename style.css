@@ -3958,3 +3958,33 @@ html.is-standalone body.playing main {
   .avp-card h3 { margin: 0 0 3pt; font-size: 10.5pt; }
   .avp-card p { margin: 2pt 0; font-size: 9.5pt; }
 }
+
+/* ── Global Craft Polish (Browser Surfaces, Tabular Data & Micro-Physics) ── */
+::selection {
+  background: color-mix(in srgb, var(--acc) 26%, transparent);
+  color: var(--ink);
+}
+input, textarea { caret-color: var(--acc); }
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.mono, .tp-pmeta, .stat-v {
+  font-variant-numeric: tabular-nums;
+}
+a { text-underline-offset: 3px; }
+.tp-cell, .tp-qpill, .roam-bar {
+  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease), transform 0.12s var(--ease);
+}
+.tp-cell:hover, .roam-bar:hover {
+  border-color: color-mix(in srgb, var(--acc) 60%, var(--line));
+}
+.tp-pgrid {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+}
