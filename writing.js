@@ -136,6 +136,13 @@
       if (typeof footHtml === 'string') { const f = el('div', 'wr-foot'); f.innerHTML = footHtml; shell.append(f); }
       else shell.append(footHtml);
     }
+    shell.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href^="#/writing/"]') : null;
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const href = a.getAttribute('href');
+      if (href && href !== location.hash) location.replace(href);
+    });
     $app.append(shell);
     window.scrollTo(0, 0);
 
@@ -698,8 +705,11 @@
               }).join('')}
             </div>
             ${isRev ? `<div class="wr-roam-verdict ${isOk ? 'ok' : 'bad'}">
-              <b>${isOk ? '✓ 抓准漏洞！' : `✗ 应为 [${esc(f.cat7.code)}] ${esc(f.cat7.name)}`}</b>
-              <span>考场拿不准术语名一律写「此处推理不当」</span>
+              <div class="wr-roam-vtxt">
+                <b>${isOk ? '✓ 抓准漏洞！' : `✗ 应为 [${esc(f.cat7.code)}] ${esc(f.cat7.name)}`}</b>
+                <span>考场拿不准术语名一律写「此处推理不当」</span>
+              </div>
+              <button type="button" class="roam-go" id="wrRoamNext">下一题 →</button>
             </div>
             ${(!isOk && sameSib) ? `<div class="roam-rem-card">
               <div class="roam-rem-main">
@@ -715,7 +725,6 @@
             <div class="wr-roam-foot">
               <a class="wr-chain-pill" href="#/writing/read/${it.id}">看整篇真题拆解 →</a>
               <a class="wr-chain-pill is-logic" href="${logicHref}">${logicTxt} →</a>
-              <button type="button" class="roam-go" id="wrRoamNext">↻ 随机下一题</button>
             </div>` : ''}
           </section>`;
         } else {
@@ -745,8 +754,11 @@
               }).join('')}
             </div>
             ${isRev ? `<div class="wr-roam-verdict ${isOk ? 'ok' : 'bad'}">
-              <b>${isOk ? '✓ 立意精准！' : `✗ 属于「${esc(st.matType)}」· 推荐 ${esc(st.structRec)}`}</b>
-              <span>标题必含材料原词，找不到原词即跑题</span>
+              <div class="wr-roam-vtxt">
+                <b>${isOk ? '✓ 立意精准！' : `✗ 属于「${esc(st.matType)}」· 推荐 ${esc(st.structRec)}`}</b>
+                <span>标题必含材料原词，找不到原词即跑题</span>
+              </div>
+              <button type="button" class="roam-go" id="wrRoamNext">下一题 →</button>
             </div>
             ${(!isOk && sameSib) ? `<div class="roam-rem-card">
               <div class="roam-rem-main">
@@ -761,7 +773,6 @@
             <div class="wr-roam-foot">
               <a class="wr-chain-pill" href="#/writing/read/${it.id}">看五段骨架与范文 →</a>
               <a class="wr-chain-pill is-logic" href="#/t/logic/l-sup">互通逻辑 · 因果论证 →</a>
-              <button type="button" class="roam-go" id="wrRoamNext">↻ 随机下一题</button>
             </div>` : ''}
           </section>`;
         }
@@ -919,6 +930,31 @@
               </div>` : ''}
             </section>
 
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>⑥ 6 类非论证排雷 & 5 大句式攻击公式</b><span class="mono">宁跳难点不选错点</span></div>
+              <div class="wr-iron-bar">写错 1 点严格扣 7.5 分（4 点制）——遇到以下 6 类非论证句直接跳过，不浪费 1 秒</div>
+              <div class="wr-bad-chips" style="margin:8px 0 12px">
+                <span>✕ 纯观点 / 总结论（无前提）</span>
+                <span>✕ 客观事实 / 背景知识</span>
+                <span>✕ 单纯引用（未接「所以…」推导）</span>
+                <span>✕ 并列 / 转折 / 递进句</span>
+                <span>✕ 前提确实能推出结论的表述</span>
+                <span>✕ 概率 / 「往往·可能」委婉表达</span>
+              </div>
+              <div class="wr-tbl-wrap">
+                <table class="wr-tbl">
+                  <thead><tr><th>推理句式</th><th>破题方向</th><th>考场直写攻击公式</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono">充分条件（如果A就B）</td><td>反例 / 拆桥 / 他因</td><td>虽然 A，但因为（），无法 B。</td></tr>
+                    <tr><td class="mono">必要条件（只有A才B）</td><td>寻找替代路径</td><td>没有 A，因为（），也能 B。</td></tr>
+                    <tr><td class="mono">正比关系（越A越B）</td><td>构建反比或无关</td><td>越 A，因为（），越不 B。</td></tr>
+                    <tr><td class="mono">不当类比（也 / 同样）</td><td>找主体资源与天赋差异</td><td>A 与 B 在（）方面存在差异，不可简单类比。</td></tr>
+                    <tr><td class="mono">以偏概全（举例 / 都）</td><td>指样本特殊性</td><td>（）仅是部分/特殊情况，未必能代表整体。</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             ${(lz.demos || []).map(d => renderDemoFold(d, true)).join('')}`
           : `<section class="wr-mcard">
               <div class="wr-mh"><b>① 审题立意三步（占 70% 分数）</b><span class="mono">读三遍 · 写原词 · 求稳妥</span></div>
@@ -974,6 +1010,23 @@
                   <span>${esc(m.desc)}</span>
                   <small>${esc(m.sample)}</small>
                 </div>`).join('')}
+              </div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>⑤ 四加一万能理由底牌 & 剩 3 分钟保命铁律</b><span class="mono">正方 → 反方 → 推翻</span></div>
+              <div class="wr-iron-bar">木桶效应铁律：审偏题或无结尾直接降入五类卷（10 分以下）；若只剩 3 分钟，必须先写完结尾保结构！</div>
+              <div class="wr-tbl-wrap" style="margin-top:8px">
+                <table class="wr-tbl">
+                  <thead><tr><th>类别</th><th>正方理由词（3 好处）</th><th>反方担心</th><th>推翻反方（收束）</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono">万能底牌</td><td>赢家通吃、需求升级、瓶颈突破、核心竞争力、降本增效、长期主义</td><td>怕成本、怕失败、路径依赖、缺外部环境</td><td>短期投入是长线布局；小规模试点；行动中补足能力</td></tr>
+                    <tr><td class="mono">借助外力</td><td>打破信息差、专业精进、防范多元风险、集思广益</td><td>意见分歧、动机不纯、权威稀释、失去主见</td><td>和而不同建机制、合同约束、把控战略交予细节</td></tr>
+                    <tr><td class="mono">规避风险</td><td>平稳发展、及时止损、未雨绸缪、守住基本盘</td><td>故步自封、效率低下、错过机会</td><td>低风险高价值路径；短期慢实为长期快、少返工</td></tr>
+                    <tr><td class="mono">奉献底线</td><td>口碑形象、政策扶持、社会示范、防劣币驱逐良币（写谁做事谁受益）</td><td>成本高、被质疑炒作、触动既得利益</td><td>商业向善形成长期护城河，收益远大于短期成本</td></tr>
+                    <tr><td class="mono">以人为本</td><td>被尊重、归属感、激发潜能、留住人才、凝聚力</td><td>质疑权威、团队涣散、诉求膨胀</td><td>共情不等于没规矩；用共同目标替代无度诉求</td></tr>
+                  </tbody>
+                </table>
               </div>
             </section>
 

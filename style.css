@@ -4071,3 +4071,157 @@ html { -webkit-text-size-adjust: 100%; }
   .e2h-tile b { font-size: 13px; }
   .e2h-tile span { font-size: 11px; }
 }
+
+/* ── v26120901 Global Touch Crispness, iOS Standalone PWA Safe Area & Reshaped Me Hub ── */
+a, button, summary, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+html.is-standalone .top {
+  padding-top: max(10px, env(safe-area-inset-top, 0px));
+}
+.me-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.me-ov-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 12px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--hi);
+  transition: border-color 0.14s var(--ease), transform 0.1s var(--ease);
+}
+.me-ov-card:hover { border-color: var(--acc); }
+.me-ov-card:active { transform: scale(0.985); }
+.me-ov-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.me-ov-top b { font-size: 14px; font-weight: 700; color: var(--ink); }
+.me-ov-top .mono { font-size: 12px; font-weight: 600; color: var(--acc); font-variant-numeric: tabular-nums; }
+.me-ov-sub { font-size: 11.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.me-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink);
+}
+.me-pref-row:last-child { border-bottom: none; }
+.me-pseg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.me-pseg button {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease), color 0.14s var(--ease), transform 0.1s var(--ease);
+}
+.me-pseg button:active { transform: scale(0.97); }
+.me-pseg button.on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), var(--hi);
+}
+
+.me-sync-bar {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.me-sync-tip {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--soft);
+  margin-bottom: 10px;
+}
+.me-sync-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.me-sync-acts .go.sm {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  margin: 0;
+}
+.me-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s var(--ease), color 0.14s var(--ease), transform 0.1s var(--ease);
+}
+.me-sec-btn:hover { border-color: var(--acc); color: var(--acc); }
+.me-sec-btn:active { transform: scale(0.985); }
+
+.me-maint {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.me-maint > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 14px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.me-maint > summary::-webkit-details-marker { display: none; }
+.me-maint[open] > summary {
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.me-maint-body { padding: 12px; }
+
+@media (max-width: 640px) {
+  .me-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .me-pref-row { padding: 8px 12px; font-size: 13.5px; }
+  .me-pseg button { padding: 0 9px; font-size: 12px; }
+}

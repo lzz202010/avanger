@@ -195,13 +195,14 @@ for (let y = 2010; y <= 2025; y++) {
         items.push(item);
       });
     } else if (u.sec === 'translation') {
-      (u.passage || []).forEach((p, pi) => {
+      const cleanParas = (u.passage || []).filter(p => !/Mayghin Levine|Erica Gwyn|^determination and dedication\.$|^\[[A-G]\]/i.test(String(p || '').trim()));
+      cleanParas.forEach((p, cleanPi) => {
         splitSentences(p).forEach((s, si) => {
           if (s.length >= 25) {
             trans.push({
-              id: `${y}-t-${pi + 1}-${si + 1}`,
+              id: `${y}-t-${cleanPi + 1}-${si + 1}`,
               y,
-              pIdx: pi + 1,
+              pIdx: cleanPi + 1,
               sIdx: si + 1,
               text: s
             });

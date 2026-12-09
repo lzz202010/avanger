@@ -24,7 +24,7 @@ bumpFile('files.js', s =>
     .replace(/"([vb])":"\d+"/g, `"$1":"${tag}"`)
 );
 bumpFile('app.js', s =>
-  s.replace(/\b(patches\/math-bundle\.js|patches\/logic-bundle\.js|patches\/writing-bundle\.js|patches\/writing-structured\.js|e2-native\.js|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)
+  s.replace(/\b(patches\/math-bundle\.js|patches\/logic-bundle\.js|patches\/writing-bundle\.js|patches\/writing-structured\.js|patches\/e2-slices\.js|e2-slice\.js|e2-native\.js|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)
     .replace(/const v = '\?v=\d+';/g, `const v = '?v=${tag}';`)
     .replace(/(patches\/(?:math|logic)-bundle\.js)\?v=\d+/g, `$1?v=${tag}`)
 );

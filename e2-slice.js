@@ -138,9 +138,17 @@
 
   function cleanBrand(s) {
     return String(s == null ? '' : s)
-      .replace(/[（(]\s*(?:八哥|琦哥|胡凯)[^）)]*[）)]/g, '')
-      .replace(/(?:八哥|琦哥|胡凯)(?:老师|smile|原文|体系|背诵句)?/gi, '')
+      .replace(/[（(]\s*(?:八哥|琦哥|胡凯|按八哥|斯大林)[^）)]*[）)]/g, '')
+      .replace(/(?:八哥|琦哥|胡凯)(?:老师|smile|原文|体系|背诵句|原创)?/gi, '')
+      .replace(/(?:斯大林劈腿\s*\(?\s*sdlpt\s*\)?|sdlpt)/gi, '')
       .trim();
+  }
+
+  function navE2(hash) {
+    const h = String(hash || '#/e2/roam');
+    if (location.hash === h) return;
+    if ((location.hash || '').startsWith('#/e2')) location.replace(h);
+    else location.hash = h;
   }
 
   function getOptionInlineTag(item, optText) {
@@ -315,7 +323,15 @@
 
   function bindHomeLink(app) {
     const b = app.querySelector('[data-e2-home]');
-    if (b) b.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.hash = '#/'; };
+    if (b) b.onclick = e => { e.preventDefault(); if (typeof window.goE2Home === 'function') window.goE2Home(); else location.replace('#/'); };
+    app.querySelectorAll('a[href^="#/e2/"], a[href^="#/drill"]').forEach(a => {
+      a.onclick = e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        const href = a.getAttribute('href') || '';
+        navE2(href.startsWith('#/drill') ? '#/e2/writing/drill' : href);
+      };
+    });
   }
 
   function pickNextSlice(pool, st) {
@@ -341,7 +357,10 @@
     const isCorrect = revealed && picked === item.ans;
     const isWrong = !!getWrongIds()[item.id];
     const st = getSliceState();
-    const deepQ = window.E2_DEEP_UPGRADE && window.E2_DEEP_UPGRADE.questions && window.E2_DEEP_UPGRADE.questions[item.id];
+    const U = window.E2_DEEP_UPGRADE || {};
+    const deepQ = U.questions && U.questions[item.id];
+    const sigPair = U.sigPairs && U.sigPairs[item.id];
+    const optPrinciple = U.optPrinciples && U.optPrinciples[item.id];
 
     const optsList = item.sec === 'partb'
       ? (item.pool || []).map(o => ({ k: o.k, t: o.t }))
@@ -371,26 +390,50 @@
       speakableText = sh.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
-    const wEntries = Object.entries(item.w || {});
+    const wMap = item.w || {};
     const bridge = BRIDGE_MAP[item.arch];
     const remBanner = (st.remQueue && st.remQueue.length && ctx.mode === 'roam')
       ? `<div class="e2s-rem"><span>同源错题追击 · ${esc(item.arch)}（余 ${st.remQueue.length} 题）</span><button class="e2s-icon-btn" data-skip-rem>跳过</button></div>`
       : '';
 
-    const deepExplainHtml = deepQ ? `
+    const blastRows = deepQ && Array.isArray(deepQ.options) && deepQ.options.length
+      ? deepQ.options.map(o => ({
+          key: o.key,
+          isAns: o.verdict === 'correct',
+          isPick: o.key === picked,
+          tag: o.errorType || (o.verdict === 'correct' ? '正解' : '干扰项'),
+          why: o.why
+        }))
+      : optsList.map(o => {
+          const isA = o.k === item.ans;
+          const reason = isA ? (item.key || item.dwhy || '与原文定位句语义一致') : (wMap[o.k] || '');
+          return reason ? {
+            key: o.k,
+            isAns: isA,
+            isPick: o.k === picked,
+            tag: isA ? '正解' : (o.k === picked ? '你的错选' : '排除'),
+            why: reason
+          } : null;
+        }).filter(Boolean);
+
+    const deepExplainHtml = (deepQ || blastRows.length) ? `
       <div class="e2s-deep-box">
-        <div class="e2s-deep-h">定位句主干拆解</div>
-        <div class="e2s-backbone">${esc(deepQ.mainClause)}</div>
-        ${deepQ.modifiers && deepQ.modifiers.length ? `<ul class="e2s-mod-list">${deepQ.modifiers.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
-        <div class="e2s-deep-h" style="margin-top:14px">逐项排雷（A–D）</div>
-        <div class="e2s-blast-list">
-          ${(deepQ.options || []).map(o => `
-            <div class="e2s-blast-row ${o.verdict === 'correct' ? 'is-ans' : ''}">
-              <span class="e2s-blast-k">${esc(o.key)}</span>
-              <div><span class="e2s-blast-type">${esc(o.errorType)}</span>${esc(o.why)}</div>
-            </div>
-          `).join('')}
-        </div>
+        ${deepQ && deepQ.mainClause ? `
+          <div class="e2s-deep-h">定位句主干拆解</div>
+          <div class="e2s-backbone">${esc(deepQ.mainClause)}</div>
+          ${deepQ.modifiers && deepQ.modifiers.length ? `<ul class="e2s-mod-list">${deepQ.modifiers.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
+        ` : ''}
+        ${blastRows.length ? `
+          <div class="e2s-deep-h" ${deepQ && deepQ.mainClause ? 'style="margin-top:14px"' : ''}>选项逐一排雷</div>
+          <div class="e2s-blast-list">
+            ${blastRows.map(o => `
+              <div class="e2s-blast-row ${o.isAns ? 'is-ans' : ''} ${o.isPick ? 'is-pick' : ''}">
+                <span class="e2s-blast-k">${esc(o.key)}</span>
+                <div><span class="e2s-blast-type">${esc(o.tag)}</span>${esc(o.why)}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
       </div>
     ` : '';
 
@@ -434,16 +477,30 @@
             }).join('')}
           </div>
 
+          <div class="e2s-actbar">
+            <div class="e2s-act-l">
+              ${revealed ? `
+                <button class="e2s-btn-sec" data-same-arch>同题型再练</button>
+                <button class="e2s-icon-btn" data-toggle-wrong>${ICON.star}<span>${isWrong ? '已在错题本' : '记入错题'}</span></button>
+                <span class="e2s-kbd-hint"><span class="e2s-kbd">Enter</span> 下一题</span>
+              ` : `
+                <span class="e2s-kbd-hint">点词即查 · <span class="e2s-kbd">A</span>-<span class="e2s-kbd">D</span> 作答</span>
+              `}
+            </div>
+            <button class="${revealed ? 'e2s-btn-pri' : 'e2s-btn-sec'}" data-next-slice>${revealed ? esc(ctx.nextLabel || '下一题 →') : '跳过 →'}</button>
+          </div>
+
           ${revealed ? `
             <section class="e2s-explain">
               <div class="e2s-verdict">
                 <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
                   ${isCorrect ? '回答正确' : `错选 ${picked} · 正解 ${item.ans}`}
                 </span>
-                <button class="e2s-icon-btn" data-toggle-wrong>${ICON.star}<span>${isWrong ? '已在错题本' : '记入错题'}</span></button>
+                <span class="e2s-tag">${esc(item.loc || '')}</span>
               </div>
               <div class="e2s-ex-grid">
-                ${item.loc ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">定位</span>${esc(item.loc)}</div>` : ''}
+                ${sigPair ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">信号</span>题干 <b>${esc(sigPair.stem)}</b> → 原文 <b>${esc(sigPair.loc)}</b></div>` : ''}
+                ${optPrinciple ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">比对</span>${esc(optPrinciple)}</div>` : ''}
                 ${deepQ && deepQ.logic ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">精析</span>${esc(deepQ.logic)}</div>` : `
                   ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">关键</span>${esc(item.key)}</div>` : ''}
                   ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
@@ -451,20 +508,9 @@
               </div>
               ${deepExplainHtml}
               ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
-              ${wEntries.length ? `<div class="e2s-wchips">${wEntries.map(([k, v]) => `<button class="e2s-wchip" data-w="${esc(k)}"><b>${esc(k)}</b> · ${esc(v)}</button>`).join('')}</div>` : ''}
               ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
-              <div class="e2s-actions">
-                <button class="e2s-btn-sec" data-same-arch>同题型再练</button>
-                <span class="e2s-kbd-hint"><span class="e2s-kbd">Enter</span> 下一题 · <span class="e2s-kbd">E</span> 全文</span>
-                <button class="e2s-btn-pri" data-next-slice>${esc(ctx.nextLabel || '下一题 →')}</button>
-              </div>
             </section>
-          ` : `
-            <div class="e2s-actions">
-              <span class="e2s-kbd-hint">点词即查 · <span class="e2s-kbd">A</span>-<span class="e2s-kbd">D</span> 作答</span>
-              <button class="e2s-btn-sec" data-next-slice>跳过 →</button>
-            </div>
-          `}
+          ` : ''}
         </article>
       </div>
       ${renderDock('drill')}
@@ -476,7 +522,7 @@
     const simpBtn = app.querySelector('[data-toggle-simplify]');
     if (simpBtn) simpBtn.onclick = () => { ctx.simplifyOn = !ctx.simplifyOn; renderSliceCard(app, item, ctx); };
 
-    app.querySelectorAll('.e2s-word, .e2s-wchip').forEach(el => {
+    app.querySelectorAll('.e2s-word').forEach(el => {
       el.onclick = e => {
         e.stopPropagation();
         if (el.closest('.e2s-blank, .e2s-opt')) return;
@@ -552,7 +598,7 @@
     const nextBtn = app.querySelector('[data-next-slice]');
     if (nextBtn) nextBtn.onclick = () => ctx.onNext();
     const sameBtn = app.querySelector('[data-same-arch]');
-    if (sameBtn) sameBtn.onclick = () => { location.hash = `#/e2/roam/${encodeURIComponent(item.sec)}/${encodeURIComponent(item.arch)}`; };
+    if (sameBtn) sameBtn.onclick = () => { navE2(`#/e2/roam/${encodeURIComponent(item.sec)}/${encodeURIComponent(item.arch)}`); };
 
     setKeyHandler(e => {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -621,8 +667,8 @@
             b.onclick = () => {
               const s = b.getAttribute('data-f-sec');
               const a = b.getAttribute('data-f-arch');
-              if (a) location.hash = `#/e2/roam/${encodeURIComponent(s)}/${encodeURIComponent(a)}`;
-              else location.hash = s === 'all' ? '#/e2/roam' : `#/e2/roam/${encodeURIComponent(s)}`;
+              if (a) navE2(`#/e2/roam/${encodeURIComponent(s)}/${encodeURIComponent(a)}`);
+              else navE2(s === 'all' ? '#/e2/roam' : `#/e2/roam/${encodeURIComponent(s)}`);
             };
           });
         }
@@ -659,7 +705,7 @@
         nextLabel: idx + 1 < pool.length ? '下一题 →' : '回到第 1 题',
         onNext: () => renderYear(app, y, (idx + 1) % pool.length),
         onAfterRender: root => {
-          root.querySelectorAll('[data-yr]').forEach(b => { b.onclick = () => { location.hash = `#/e2/year/${b.getAttribute('data-yr')}`; }; });
+          root.querySelectorAll('[data-yr]').forEach(b => { b.onclick = () => { navE2(`#/e2/year/${b.getAttribute('data-yr')}`); }; });
           root.querySelectorAll('[data-qi]').forEach(b => { b.onclick = () => renderYear(app, y, parseInt(b.getAttribute('data-qi'), 10)); });
         }
       });
@@ -694,11 +740,11 @@
           <div class="e2s-passage">${sentHtml}</div>
           ${hasPassive ? `<div class="e2s-takeaway" style="margin:0 0 14px"><b>本句触发 · 被动语态</b>优先用「加主语（人们/我们） / 换 by 后主语 / 得·遭·受」顺译。</div>` : ''}
           <textarea class="e2s-ta" id="e2s-trans-input" placeholder="按斜杠意群顺译，输入中文译文（自动保存）…">${esc(saved[item.id] || '')}</textarea>
-          <div id="e2s-trans-ref"></div>
-          <div class="e2s-actions">
+          <div class="e2s-actbar" style="margin-top:0;margin-bottom:14px">
             <button class="e2s-btn-sec" data-show-ref>对照参考译文</button>
             <button class="e2s-btn-pri" data-next-trans>下一句 →</button>
           </div>
+          <div id="e2s-trans-ref"></div>
         </article>
       </div>
       ${renderDock('trans')}
@@ -851,7 +897,7 @@
     `;
     bindHomeLink(app);
     app.querySelectorAll('[data-drill-arch]').forEach(b => {
-      b.onclick = () => { const [sec, arch] = b.getAttribute('data-drill-arch').split('|'); location.hash = `#/e2/roam/${encodeURIComponent(sec)}/${encodeURIComponent(arch)}`; };
+      b.onclick = () => { const [sec, arch] = b.getAttribute('data-drill-arch').split('|'); navE2(`#/e2/roam/${encodeURIComponent(sec)}/${encodeURIComponent(arch)}`); };
     });
     app.querySelectorAll('[data-open-item]').forEach(b => {
       b.onclick = () => { const [y, n] = b.getAttribute('data-open-item').split('|').map(Number); const pool = items.filter(it => it.y === y); renderYear(app, y, Math.max(0, pool.findIndex(it => it.n === n))); };
@@ -914,7 +960,54 @@
     return '';
   }
 
-  function renderWriting(app, tabParam, subIdx) {
+  function renderToolkitHtml(wrUp, isBig) {
+    const tk = (wrUp && wrUp.toolkit) || {};
+    if (!tk.xyzReasons && !tk.merits3) return '';
+    if (isBig) {
+      return `
+        <details class="e2w-acc" style="margin-bottom:12px">
+          <summary><span>高分万能素材箱（原因库 · 主题词 · 收尾句）</span><span class="e2s-tag">展开 ▾</span></summary>
+          <div class="e2w-acc-body">
+            ${wrUp.topicFormulas && wrUp.topicFormulas.length ? `
+              <h3>主题词公式速查</h3>
+              <div class="e2g-kv">${wrUp.topicFormulas.map(f => `<div class="e2g-kv-item"><b>${esc(f)}</b></div>`).join('')}</div>
+              ${wrUp.fallbackTopics ? `<div class="wnote" style="margin-top:8px"><b>保底通用词：</b>${esc(wrUp.fallbackTopics.join(' / '))}</div>` : ''}
+            ` : ''}
+            ${tk.xyzReasons && tk.xyzReasons.length ? `
+              <h3>万能原因短语库（第二段可直接拼装）</h3>
+              <div class="e2g-kv">${tk.xyzReasons.map(r => `<div class="e2g-kv-item"><b>${esc(r.zh)}</b><span>${esc(r.en)}</span></div>`).join('')}</div>
+            ` : ''}
+            ${tk.socialVocab && Object.keys(tk.socialVocab).length ? `
+              <h3>高频社会热点词</h3>
+              <div class="e2g-kv">${Object.entries(tk.socialVocab).map(([zh, en]) => `<div class="e2g-kv-item"><b>${esc(zh)}</b><span>${esc(en)}</span></div>`).join('')}</div>
+            ` : ''}
+            <h3>第三段高分收尾句</h3>
+            <ul class="wsent">
+              ${tk.harvardPersonal ? `<li><span class="en">${esc(tk.harvardPersonal)}</span><span class="zh">个人 / 校园 / 居民类图表收尾</span></li>` : ''}
+              ${tk.harvardNational ? `<li><span class="en">${esc(tk.harvardNational)}</span><span class="zh">宏观 / 国家 / 产业类图表收尾</span></li>` : ''}
+              ${tk.predictionAlt ? `<li><span class="en">${esc(tk.predictionAlt)}</span><span class="zh">通用趋势预测收尾</span></li>` : ''}
+            </ul>
+          </div>
+        </details>
+      `;
+    }
+    return `
+      <details class="e2w-acc" style="margin-bottom:12px">
+        <summary><span>小作文万能功能段（推荐三句 · 道歉三步 · 纪要格式）</span><span class="e2s-tag">展开 ▾</span></summary>
+        <div class="e2w-acc-body">
+          ${tk.merits3 && tk.merits3.length ? `<h3>推荐 / 事物优点三句</h3><ul class="wsent">${tk.merits3.map(s => `<li><span class="en">${esc(s)}</span></li>`).join('')}</ul>` : ''}
+          ${tk.apology3 && tk.apology3.length ? `<h3>道歉信三步模板</h3><ul class="wsent">${tk.apology3.map(s => `<li><span class="en">${esc(s)}</span></li>`).join('')}</ul>` : ''}
+          ${tk.minutesFields && tk.minutesFields.length ? `
+            <h3>会议纪要（Minutes）顶格格式</h3>
+            <div class="wnote">${esc(tk.minutesRule || '')}</div>
+            <ul class="wsent">${tk.minutesFields.map(s => `<li><span class="en">${esc(s)}</span></li>`).join('')}</ul>
+          ` : ''}
+        </div>
+      </details>
+    `;
+  }
+
+  function renderWriting(app, tabParam, subIdx, practiceSrc) {
     setKeyHandler(null);
     app.innerHTML = `<div class="e2s-wrap">${renderHeader('英语二作文', '25 分')}<div class="e2s-sheet">加载作文体系…</div></div>${renderDock('writing')}`;
     bindHomeLink(app);
@@ -922,16 +1015,19 @@
       const W = window.WR2;
       if (!W) { app.querySelector('.e2s-sheet').textContent = '作文数据加载失败'; return; }
       const tab = ['core', 'drill', 'tpl', 'practice', 'samples'].includes(tabParam) ? tabParam : 'core';
+      const wrUp = (window.E2_DEEP_UPGRADE && window.E2_DEEP_UPGRADE.writing) || {};
+      const realExams = Array.isArray(wrUp.realExams) ? wrUp.realExams : [];
       const subTabs = [
         { id: 'core', label: `句库 (${W.core.length})` },
         { id: 'drill', label: `默写 (${W.drill.length})` },
         { id: 'tpl', label: `模板 (${W.small.length + W.big.length})` },
-        { id: 'practice', label: `练笔 (${W.preds.length})` },
+        { id: 'practice', label: `练笔 (${realExams.length || W.preds.length})` },
         { id: 'samples', label: `范文 (${Object.keys(W.samples).length})` }
       ];
-      const wrUp = (window.E2_DEEP_UPGRADE && window.E2_DEEP_UPGRADE.writing) || {};
 
       let body = '';
+      let activeDraftId = '';
+      let pSrc = practiceSrc || (realExams.length ? 'real' : 'pred');
       if (tab === 'core') {
         body = W.core.map((c, i) => `<details class="e2w-acc" ${i === 0 ? 'open' : ''}><summary><span>${esc(c.no)} · ${esc(cleanBrand(c.title))}</span><span class="e2s-tag">${esc(cleanBrand(c.tag))}</span></summary><div class="e2w-acc-body">${cleanBrand(c.html)}</div></details>`).join('');
       } else if (tab === 'tpl') {
@@ -947,57 +1043,95 @@
           </div>
           <div class="e2s-passage">${esc(d.s).replace('___', '<span class="e2s-blank" id="e2w-d-slot">___</span>')}</div>
           <input class="e2w-drill-in" id="e2w-d-in" placeholder="输入空缺英文词或短语，按 Enter 检查…" autocomplete="off" spellcheck="false" />
-          <div id="e2w-d-res" style="font-size:13.5px;min-height:22px;margin-bottom:8px"></div>
-          <div class="e2s-actions">
-            <button class="e2s-btn-sec" data-drill-show>看答案</button>
-            <div style="display:flex;gap:8px"><button class="e2s-btn-sec" data-drill-prev>← 上句</button><button class="e2s-btn-pri" data-drill-next>下一句 →</button></div>
+          <div class="e2s-actbar" style="margin-top:0;margin-bottom:10px">
+            <div class="e2s-act-l">
+              <button class="e2s-btn-sec" data-drill-show>看答案</button>
+              <button class="e2s-btn-sec" data-drill-prev>← 上句</button>
+            </div>
+            <button class="e2s-btn-pri" data-drill-next>下一句 →</button>
           </div>
+          <div id="e2w-d-res" style="font-size:13.5px;min-height:22px"></div>
         </article>`;
       } else if (tab === 'practice') {
-        const idx = Math.max(0, Math.min(W.preds.length - 1, parseInt(subIdx, 10) || 0));
-        const pr = W.preds[idx];
         const drafts = loadJSON('e2.wr2.drafts', {});
-        const draftTxt = drafts[pr.id] || '';
-        const wc = draftTxt.trim() ? draftTxt.trim().split(/\s+/).length : 0;
-        const sample = pr.sample && W.samples[pr.sample];
-        const isBig = pr.kind === 'big' || pr.kind === '大作文' || /图|漫画/.test(pr.type || '');
-        const autoSmallType = !isBig ? detectSmallLetterType(pr.dir) : '';
-        const dataHtml = pr.data
-          ? (/<tr|<td|<th/i.test(pr.data)
-              ? `<div class="e2w-acc-body" style="padding:8px 0 0"><table class="wtable">${cleanBrand(pr.data)}</table></div>`
-              : `<div style="margin-top:8px;font-size:13px;color:var(--acc)">数据要点：${esc(cleanBrand(pr.data))}</div>`)
-          : '';
-        body = `
-          <div class="e2s-rail" style="margin-bottom:12px">
-            ${W.preds.map((p, i) => `<button class="e2s-pill ${i === idx ? 'is-on' : ''}" data-p-idx="${i}">${esc(p.no)} ${esc(cleanBrand(p.title).slice(0, 10))}</button>`).join('')}
+        const srcSwitch = `
+          <div style="display:flex;gap:8px;margin-bottom:10px">
+            ${realExams.length ? `<button class="e2s-pill ${pSrc === 'real' ? 'is-on' : ''}" data-psrc="real">历年真题 (${realExams.length}题·含图表)</button>` : ''}
+            <button class="e2s-pill ${pSrc === 'pred' ? 'is-on' : ''}" data-psrc="pred">考前预测 (${W.preds.length}题)</button>
           </div>
-          <article class="e2s-sheet">
-            <div class="e2s-meta">
-              <div class="e2s-meta-l">
-                <span class="e2s-tag">${isBig ? '大作文 15分' : '小作文 10分'} · ${esc(cleanBrand(pr.type))}</span>
-                <span class="e2s-arch">${esc(autoSmallType ? `自动识别：${autoSmallType}（建议 ${wrUp.partATarget || '110-130'} 词）` : cleanBrand(pr.title))}</span>
-              </div>
-              <span class="e2s-stat" id="e2w-wc">${wc} 词</span>
+        `;
+        if (pSrc === 'real' && realExams.length) {
+          const idx = Math.max(0, Math.min(realExams.length - 1, parseInt(subIdx, 10) || 0));
+          const ex = realExams[idx];
+          activeDraftId = ex.id;
+          const draftTxt = drafts[ex.id] || '';
+          const wc = draftTxt.trim() ? draftTxt.trim().split(/\s+/).length : 0;
+          const isBig = ex.kind === 'big';
+          const autoSmallType = !isBig ? detectSmallLetterType(ex.dir) : '';
+          const sample = ex.sampleKey && W.samples[ex.sampleKey];
+          const figsHtml = (ex.figs || []).map(src => `<img class="e2w-fig" src="${esc(src)}" loading="lazy" alt="${esc(ex.label)}" />`).join('');
+          body = `
+            ${srcSwitch}
+            <div class="e2s-rail" style="margin-bottom:12px">
+              ${realExams.map((r, i) => `<button class="e2s-pill ${i === idx ? 'is-on' : ''}" data-p-idx="${i}">${r.y} ${r.kind === 'big' ? '大作文' : '小作文'}</button>`).join('')}
             </div>
-            <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
-              <div style="font-weight:600;margin-bottom:6px">${esc(cleanBrand(pr.cn))}</div>
-              <div style="font-family:Georgia,serif;color:var(--soft)">${esc(pr.dir || '')}</div>
-              ${dataHtml}
-            </div>
-            ${pr.think ? `<div class="e2s-ex-row" style="margin-bottom:10px"><span class="e2s-ex-lbl">审题</span>${esc(cleanBrand(pr.think))}</div>` : ''}
-            ${isBig && wrUp.topicFormulas && wrUp.topicFormulas.length ? `
-              <details class="e2w-acc" style="margin-bottom:12px">
-                <summary><span>主题词公式速查（${wrUp.topicFormulas.length} 组 + 保底词）</span><span class="e2s-tag">展开 ▾</span></summary>
-                <div class="e2w-acc-body">
-                  <div class="e2g-kv">${wrUp.topicFormulas.map(f => `<div class="e2g-kv-item"><b>${esc(f)}</b></div>`).join('')}</div>
-                  ${wrUp.fallbackTopics ? `<div class="wnote" style="margin-top:10px"><b>保底通用抽象词：</b>${esc(wrUp.fallbackTopics.join(' / '))}</div>` : ''}
+            <article class="e2s-sheet">
+              <div class="e2s-meta">
+                <div class="e2s-meta-l">
+                  <span class="e2s-tag">${isBig ? '大作文 15分' : '小作文 10分'} · ${ex.y} 真题 #${ex.n}</span>
+                  <span class="e2s-arch">${esc(autoSmallType ? `自动识别：${autoSmallType}（建议 ${wrUp.partATarget || '110-130'} 词）` : cleanBrand(ex.label))}</span>
                 </div>
-              </details>
-            ` : ''}
-            <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
-            ${pr.checks && pr.checks.length ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:6px">交卷自查清单</div><ul class="e2w-checks">${pr.checks.map(ck => `<li><label><input type="checkbox" /><span>${esc(cleanBrand(ck))}</span></label></li>`).join('')}</ul>` : ''}
-            ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
-          </article>`;
+                <span class="e2s-stat" id="e2w-wc">${wc} 词</span>
+              </div>
+              <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
+                <div style="font-family:Georgia,serif;color:var(--ink);white-space:pre-line">${esc(ex.dir || '')}</div>
+                ${figsHtml}
+              </div>
+              ${renderToolkitHtml(wrUp, isBig)}
+              <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此对照真题原图模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
+              ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文 · ${esc(cleanBrand(sample.title))}</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
+            </article>
+          `;
+        } else {
+          pSrc = 'pred';
+          const idx = Math.max(0, Math.min(W.preds.length - 1, parseInt(subIdx, 10) || 0));
+          const pr = W.preds[idx];
+          activeDraftId = pr.id;
+          const draftTxt = drafts[pr.id] || '';
+          const wc = draftTxt.trim() ? draftTxt.trim().split(/\s+/).length : 0;
+          const sample = pr.sample && W.samples[pr.sample];
+          const isBig = pr.kind === 'big' || pr.kind === '大作文' || /图|漫画/.test(pr.type || '');
+          const autoSmallType = !isBig ? detectSmallLetterType(pr.dir) : '';
+          const dataHtml = pr.data
+            ? (/<tr|<td|<th/i.test(pr.data)
+                ? `<div class="e2w-acc-body" style="padding:8px 0 0"><table class="wtable">${cleanBrand(pr.data)}</table></div>`
+                : `<div style="margin-top:8px;font-size:13px;color:var(--acc)">数据要点：${esc(cleanBrand(pr.data))}</div>`)
+            : '';
+          body = `
+            ${srcSwitch}
+            <div class="e2s-rail" style="margin-bottom:12px">
+              ${W.preds.map((p, i) => `<button class="e2s-pill ${i === idx ? 'is-on' : ''}" data-p-idx="${i}">${esc(p.no)} ${esc(cleanBrand(p.title).slice(0, 10))}</button>`).join('')}
+            </div>
+            <article class="e2s-sheet">
+              <div class="e2s-meta">
+                <div class="e2s-meta-l">
+                  <span class="e2s-tag">${isBig ? '大作文 15分' : '小作文 10分'} · ${esc(cleanBrand(pr.type))}</span>
+                  <span class="e2s-arch">${esc(autoSmallType ? `自动识别：${autoSmallType}（建议 ${wrUp.partATarget || '110-130'} 词）` : cleanBrand(pr.title))}</span>
+                </div>
+                <span class="e2s-stat" id="e2w-wc">${wc} 词</span>
+              </div>
+              <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
+                <div style="font-weight:600;margin-bottom:6px">${esc(cleanBrand(pr.cn))}</div>
+                <div style="font-family:Georgia,serif;color:var(--soft)">${esc(pr.dir || '')}</div>
+                ${dataHtml}
+              </div>
+              ${pr.think ? `<div class="e2s-ex-row" style="margin-bottom:10px"><span class="e2s-ex-lbl">审题</span>${esc(cleanBrand(pr.think))}</div>` : ''}
+              ${renderToolkitHtml(wrUp, isBig)}
+              <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
+              ${pr.checks && pr.checks.length ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:6px">交卷自查清单</div><ul class="e2w-checks">${pr.checks.map(ck => `<li><label><input type="checkbox" /><span>${esc(cleanBrand(ck))}</span></label></li>`).join('')}</ul>` : ''}
+              ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
+            </article>`;
+        }
       } else {
         body = Object.entries(W.samples).map(([k, s]) => `<details class="e2w-acc"><summary><span>${k.startsWith('l-') ? '小作文' : '大作文'} · ${esc(cleanBrand(s.title))}</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body">${canSpeak() ? `<button class="e2s-icon-btn" style="margin-bottom:8px" data-say-sample="${esc(k)}">${ICON.audio}<span>朗读范文</span></button>` : ''}<div class="e2w-sample-en">${esc(s.en)}</div>${s.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(s.zh)}</div>` : ''}</div></details>`).join('');
       }
@@ -1024,13 +1158,16 @@
         app.querySelector('[data-drill-prev]').onclick = () => renderWriting(app, 'drill', (idx - 1 + W.drill.length) % W.drill.length);
         app.querySelector('[data-drill-next]').onclick = () => renderWriting(app, 'drill', (idx + 1) % W.drill.length);
       } else if (tab === 'practice') {
-        const idx = Math.max(0, Math.min(W.preds.length - 1, parseInt(subIdx, 10) || 0));
-        const pr = W.preds[idx], ta = app.querySelector('#e2w-draft'), wcEl = app.querySelector('#e2w-wc');
-        ta.oninput = () => {
-          const all = loadJSON('e2.wr2.drafts', {}); all[pr.id] = ta.value; saveJSON('e2.wr2.drafts', all);
-          wcEl.textContent = `${ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0} 词`;
-        };
-        app.querySelectorAll('[data-p-idx]').forEach(b => { b.onclick = () => renderWriting(app, 'practice', parseInt(b.getAttribute('data-p-idx'), 10)); });
+        const ta = app.querySelector('#e2w-draft'), wcEl = app.querySelector('#e2w-wc');
+        if (ta && activeDraftId) {
+          ta.oninput = () => {
+            const all = loadJSON('e2.wr2.drafts', {}); all[activeDraftId] = ta.value; saveJSON('e2.wr2.drafts', all);
+            wcEl.textContent = `${ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0} 词`;
+          };
+        }
+        app.querySelectorAll('.wsent .en').forEach(el => { el.style.cursor = 'pointer'; el.title = '点击朗读'; el.onclick = () => speakText(el.textContent); });
+        app.querySelectorAll('[data-psrc]').forEach(b => { b.onclick = () => renderWriting(app, 'practice', 0, b.getAttribute('data-psrc')); });
+        app.querySelectorAll('[data-p-idx]').forEach(b => { b.onclick = () => renderWriting(app, 'practice', parseInt(b.getAttribute('data-p-idx'), 10), pSrc); });
       } else if (tab === 'samples') {
         app.querySelectorAll('[data-say-sample]').forEach(b => {
           b.onclick = () => { const s = W.samples[b.getAttribute('data-say-sample')]; if (s && s.en) speakText(s.en); };
@@ -1041,7 +1178,7 @@
 
   document.addEventListener('click', e => {
     const pop = document.getElementById('e2s-pop');
-    if (pop && !pop.contains(e.target) && !e.target.classList.contains('e2s-word') && !e.target.closest('.e2s-wchip')) closePop();
+    if (pop && !pop.contains(e.target) && !e.target.classList.contains('e2s-word')) closePop();
   });
 
   window.renderE2Slice = function (hash) {

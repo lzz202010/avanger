@@ -15,17 +15,17 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26120414">
 <link rel="manifest" href="manifest.json?v=26120414">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=26120414">
-<link rel="preload" as="style" href="style.css?v=26120807" fetchpriority="high">
-<link rel="preload" as="script" href="files.js?v=26120807" fetchpriority="high">
-<link rel="preload" as="script" href="app.js?v=26120807" fetchpriority="high">
+<link rel="preload" as="style" href="style.css?v=26120901" fetchpriority="high">
+<link rel="preload" as="script" href="files.js?v=26120901" fetchpriority="high">
+<link rel="preload" as="script" href="app.js?v=26120901" fetchpriority="high">
 <link rel="stylesheet" href="vendor/katex/katex.min.css" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="vendor/katex/katex.min.css"></noscript>
-<link rel="stylesheet" href="writing.css?v=26120807" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="writing.css?v=26120807"></noscript>
-<link rel="stylesheet" href="style.css?v=26120807">
+<link rel="stylesheet" href="writing.css?v=26120901" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="writing.css?v=26120901"></noscript>
+<link rel="stylesheet" href="style.css?v=26120901">
 <script>try{var r=document.documentElement.dataset,_s=localStorage.getItem('next.style'),_f=localStorage.getItem('next.font'),_z=localStorage.getItem('next.size');if(_s)r.style=_s;if(_f)r.font=_f;if(_z)r.size=_z;}catch(e){}</script>
-<script defer src="files.js?v=26120807"></script>
-<script defer src="app.js?v=26120807"></script>
+<script defer src="files.js?v=26120901"></script>
+<script defer src="app.js?v=26120901"></script>
 </head>
 <body>
 <header class="top">
@@ -57,30 +57,38 @@
     return this.state;
   };
   if (typeof document === 'undefined') return;
-  var SEL = '.back, [data-back], .wr-back, .aiback, .vb-back, .wback';
-  var m = new Machine(), scroller = window, lastY = 0;
+  document.addEventListener('touchstart', function () {}, { passive: true });
+  var SEL = '.back, [data-back], .wr-back, .wr-bback, .e2s-back, .aiback, .vb-back, .wback';
+  var m = new Machine(), scroller = window, lastY = 0, appliedState = null, rafId = 0;
   function getY(el) { return (!el || el === window || el === document || el === document.body || el === document.documentElement) ? (window.scrollY || window.pageYOffset || 0) : (el.scrollTop || 0); }
-  function apply() {
+  function apply(force) {
     var hide = m.state === 'hidden';
+    if (!force && hide === appliedState) return;
+    appliedState = hide;
     document.documentElement.classList.toggle('back-hidden', hide);
     var list = document.querySelectorAll(SEL);
     for (var i = 0; i < list.length; i++) list[i].classList.toggle('is-back-hidden', hide);
   }
-  function reset() { scroller = window; lastY = getY(window); m.reset(performance.now()); apply(); }
+  function scheduleApply() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(function () { rafId = 0; apply(true); });
+  }
+  function reset() { scroller = window; lastY = getY(window); m.reset(performance.now()); apply(true); }
   window.addEventListener('scroll', function (e) {
     var t = e.target, el = (t && t !== document && t !== document.documentElement && t !== document.body) ? t : window, y = getY(el);
     if (el !== scroller) { scroller = el; lastY = y; }
     var dy = y - lastY; lastY = y;
     if (Math.abs(dy) < 0.5) return;
-    m.feed(dy, y, performance.now()); apply();
+    m.feed(dy, y, performance.now()); apply(false);
   }, { passive: true, capture: true });
   var ty0 = 0, tt0 = 0, tyLast = 0;
   window.addEventListener('touchstart', function (e) { if (e.touches.length !== 1) return; ty0 = tyLast = e.touches[0].clientY; tt0 = performance.now(); }, { passive: true });
-  window.addEventListener('touchmove', function (e) { if (e.touches.length !== 1) return; var y = e.touches[0].clientY, d = y - tyLast; tyLast = y; if (d > 3 && m.state === 'hidden') { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(); } }, { passive: true });
-  window.addEventListener('touchend', function (e) { if (!e.changedTouches.length) return; var d = e.changedTouches[0].clientY - ty0, dt = performance.now() - tt0; if (d >= DEFAULTS.flickPx && dt <= DEFAULTS.flickMs) { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(); } }, { passive: true });
+  window.addEventListener('touchmove', function (e) { if (e.touches.length !== 1) return; var y = e.touches[0].clientY, d = y - tyLast; tyLast = y; if (d > 3 && m.state === 'hidden') { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(false); } }, { passive: true });
+  window.addEventListener('touchend', function (e) { if (!e.changedTouches.length) return; var d = e.changedTouches[0].clientY - ty0, dt = performance.now() - tt0; if (d >= DEFAULTS.flickPx && dt <= DEFAULTS.flickMs) { m.feed(-d, getY(scroller), performance.now(), 'up'); apply(false); } }, { passive: true });
   window.addEventListener('hashchange', reset);
   window.addEventListener('popstate', reset);
-  if (window.MutationObserver) new MutationObserver(apply).observe(document.documentElement, { childList: true, subtree: true });
+  var appRoot = document.getElementById('app');
+  if (window.MutationObserver && appRoot) new MutationObserver(scheduleApply).observe(appRoot, { childList: true });
   reset();
 })();
 </script>

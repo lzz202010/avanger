@@ -1759,7 +1759,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120807';
+  const v = '?v=26120901';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1784,7 +1784,7 @@ function loadWriting(cb) {
 function goE2Home() {
   S.homeTab = 'e2';
   save();
-  if (location.hash && location.hash !== '#/' && location.hash !== '#') location.hash = '#/';
+  if (location.hash && location.hash !== '#/' && location.hash !== '#') location.replace('#/');
   else route();
 }
 window.goE2Home = goE2Home;
@@ -1794,10 +1794,11 @@ function prefetchE2Slice() {
   if (_e2SlicePrefetched) return;
   _e2SlicePrefetched = true;
   const run = () => {
+    const bv = (window.UFILES && window.UFILES.b) || '26120901';
     ensureStyleSheet('e2-slice.css');
     if (!window.E2_SLICES && !(window.__QS && window.__QS.e2Ready)) {
       const s = document.createElement('script');
-      s.src = 'patches/e2-slices.js?v=26120801';
+      s.src = 'patches/e2-slices.js?v=' + bv;
       s.async = true;
       document.head.append(s);
     }
@@ -1807,11 +1808,12 @@ function prefetchE2Slice() {
 }
 
 function loadE2Slice(cb) {
+  const bv = (window.UFILES && window.UFILES.b) || '26120901';
   ensureStyleSheet('e2-slice.css');
   const finish = () => {
     if (window.renderE2Slice) { cb(); return; }
     const t = document.createElement('script');
-    t.src = 'e2-slice.js?v=26120801';
+    t.src = 'e2-slice.js?v=' + bv;
     t.onload = cb;
     t.onerror = () => toast('英语二切片引擎加载失败');
     document.head.append(t);
@@ -1821,7 +1823,7 @@ function loadE2Slice(cb) {
     window.__QS.e2Ready.then(() => {
       if (window.E2_SLICES) { finish(); return; }
       const d = document.createElement('script');
-      d.src = 'patches/e2-slices.js?v=26120801';
+      d.src = 'patches/e2-slices.js?v=' + bv;
       d.onload = finish;
       d.onerror = () => toast('英语二切片数据加载失败');
       document.head.append(d);
@@ -1829,7 +1831,7 @@ function loadE2Slice(cb) {
     return;
   }
   const d = document.createElement('script');
-  d.src = 'patches/e2-slices.js?v=26120801';
+  d.src = 'patches/e2-slices.js?v=' + bv;
   d.onload = finish;
   d.onerror = () => toast('英语二切片数据加载失败');
   document.head.append(d);
@@ -1837,7 +1839,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120807';
+  t.src = 'data-math-formulas.js?v=26120901';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1845,7 +1847,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120807';
+  t.src = 'logic-notes-index.js?v=26120901';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -1980,7 +1982,7 @@ function openQuickCollectionDrawer(subj, initTab) {
 }
 const idle = f => (window.requestIdleCallback || (g => setTimeout(g, 300)))(f);
 const SCROLL_POS = {};
-let curScrollKey = '', prevHash = '', pendingScrollY = null, restoringScroll = false;
+let curScrollKey = '', prevHash = '', lastBrowseOrigin = '#/', pendingScrollY = null, restoringScroll = false;
 function routeScrollKey(hStr) {
   const h = String(hStr || location.hash || '#/').split('?')[0].replace(/\/+$/, '') || '#/';
   if (h === '#/' || h === '#') return '#/home|' + (S.homeTab || S.subj);
@@ -2333,7 +2335,7 @@ window.goWritingHome = function () {
   S.homeTab = 'wr';
   save();
   if ((location.hash || '#/') === '#/') viewHome();
-  else location.hash = '#/';
+  else location.replace('#/');
 };
 function viewHomeWR() {
   const wr = load('gzb.wr.v1', {});
@@ -3104,7 +3106,10 @@ function viewTopic(subj, tid) {
     };
     drawTp();
 
-    $('#back').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
+    $('#back').onclick = ev => {
+      ev.preventDefault();
+      location.replace(lastBrowseOrigin === '#/search' ? '#/search' : '#/');
+    };
     const roamTpBtn = $('#drillRoamTp');
     if (roamTpBtn) roamTpBtn.onclick = () => startRoam(subj, { tid: tid });
     const fmBtn = $('#tpFm');
@@ -3378,10 +3383,11 @@ function startSession(o) {
   else location.hash = '#/s';
 }
 function leaveSession(clear) {
-  const cur = S.cur, to = (cur && cur.from) || '#/';
+  const cur = S.cur;
+  let to = (cur && cur.from) || '#/';
+  if (to === '#/s' || to === '#/sum') to = '#/';
   if (clear) { S.cur = null; save(); }
-  if (cur && cur.pushed && history.length > 1) history.back();
-  else location.replace(to);
+  location.replace(to);
 }
 function snapshot(subj) { const o = {}; topicsOf(subj).forEach(t => { o[t.id] = stage(subj, t.id).k; }); return o; }
 function masterySnap(subj) { const o = {}; topicsOf(subj).forEach(t => { o[t.id] = mastery(subj, t.id); }); return o; }
@@ -5222,9 +5228,9 @@ function viewSession() {
         if (!swOpt || e.touches.length > 1) return;
         const dx = e.touches[0].clientX - swOpt.x0, dy = e.touches[0].clientY - swOpt.y0;
         swOpt.dx = dx;
-        if (!swOpt.locked && Math.hypot(dx, dy) > 8) {
+        if (!swOpt.locked && Math.hypot(dx, dy) > 18) {
           swOpt.locked = true;
-          swOpt.active = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.25;
+          swOpt.active = dx > 18 && Math.abs(dx) > Math.abs(dy) * 1.8;
           if (swOpt.active) b.classList.add('is-swiping');
         }
         if (swOpt.active) b.style.transform = `translate3d(${Math.min(54, Math.max(0, dx) * 0.65)}px,0,0)`;
@@ -5235,7 +5241,7 @@ function viewSession() {
         swOpt = null;
         b.classList.remove('is-swiping');
         b.style.transform = '';
-        if (wasActive && dx >= 38) {
+        if (wasActive && dx >= 52) {
           b.dataset.skipClick = String(Date.now());
           toggleElim(b.dataset.id, b.dataset.p, b);
         }
@@ -5313,7 +5319,6 @@ function viewSession() {
       el.className = 'clock mono' + (s > std * 1.25 ? ' over' : '');
     };
     upd(); tick = setInterval(upd, 1000);
-    if (reveal && !a.ok) { const v = $('.verdict'); if (v) setTimeout(() => v.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); }
   });
 }
 
@@ -5552,7 +5557,7 @@ function viewSum() {
       </div>
       <button class="go" id="again">${nextBatch.length ? `下一组（${Math.min(20, nextBatch.length)} 题）` : s.tid ? '返回考点' : (s.from === '#/search' ? '返回搜题' : '返回主页')}</button>
       <div class="mode-pills">
-        ${nextBatch.length && s.tid ? `<a href="#/t/${s.subj}/${s.tid}">返回考点</a>` : ''}
+        ${nextBatch.length && s.tid ? `<a href="#/t/${s.subj}/${s.tid}" id="sumBackTp">返回考点</a>` : ''}
         <a href="#" id="rv">逐题回看</a>
         ${wrongs.length ? `<a href="#" id="redoW" class="hot">重做错题 (${wrongs.length})</a>` : ''}
         <a href="#" id="pr">打印本组</a>
@@ -5560,6 +5565,8 @@ function viewSum() {
     </section>`);
 
     animateNum($('.home .num'));
+    const sbt = $('#sumBackTp');
+    if (sbt) sbt.onclick = ev => { ev.preventDefault(); location.replace('#/t/' + s.subj + '/' + s.tid); };
     $('#again').onclick = () => {
       if (nextBatch.length && s.tid) {
         const ids = [];
@@ -5917,7 +5924,10 @@ function viewPaperLookup(subj, pid) {
       togBtn.textContent = allOpen ? '全部收起' : '全部展开';
     };
 
-    $('#pkBack').onclick = ev => { if (navCount > 1) { ev.preventDefault(); history.back(); } };
+    $('#pkBack').onclick = ev => {
+      ev.preventDefault();
+      location.replace(lastBrowseOrigin === '#/papers' ? '#/papers' : '#/');
+    };
     $('#pkSeq').onclick = () => startSession({ mode: 'list', subj: subj, ids: p.ids.slice(), pid: pid, realOnly: 1, title: p.name });
     $('#pkPrint').onclick = ev => { ev.preventDefault(); printAsk(subj, p.ids, p.name, false); };
     typeset($('#pkList'), true);
@@ -6187,17 +6197,35 @@ function submitPaper() {
   finish();
 }
 
-/* ───────────── 一页式账本与数据中心 (#/me) ───────────── */
+/* ───────────── 四科学习指挥舱与数据中心 (#/me) ───────────── */
 function viewMe() {
-  const subj = S.subj, cf = SUBJ[subj];
-  const wrong = wrongIds(subj, []);
-  const slows = slowIds(subj);
-  const slips = slipIds(subj);
-  const done = Object.keys(S.cards).filter(id => S.cards[id].s === subj).length;
-  const fav = favIds(subj);
+  const meSubj = ['math', 'logic', 'e2'].includes(S.meSubj) ? S.meSubj : (S.subj === 'logic' ? 'logic' : 'math');
+  const isE2 = meSubj === 'e2';
+  const subj = isE2 ? S.subj : meSubj;
+
+  const mathDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'math').length;
+  const mathWrongN = wrongIds('math', []).length;
+  const logicDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'logic').length;
+  const logicWrongN = wrongIds('logic', []).length;
+  const e2SliceSt = load('e2.slice.v1', {}) || {};
+  const e2SeenN = Object.keys(e2SliceSt.seen || {}).length;
+  const e2WrongMap = load('e2.wrong.v1', {}) || {};
+  const e2WrongIds = Object.keys(e2WrongMap);
+  const e2Vocab = load('e2.vocab.v1', []);
+  const e2VocabN = Array.isArray(e2Vocab) ? e2Vocab.length : 0;
+  const e2TransMap = load('e2.trans.v1', {}) || {};
+  const e2TransN = Object.keys(e2TransMap).filter(k => String(e2TransMap[k] || '').trim()).length;
+  const wrData = load('gzb.wr.v1', {}) || {};
+  const wrDoneN = Object.keys(wrData.read || {}).length;
+
+  const wrong = isE2 ? [] : wrongIds(subj, []);
+  const slows = isE2 ? [] : slowIds(subj);
+  const slips = isE2 ? [] : slipIds(subj);
+  const done = isE2 ? e2SeenN : Object.keys(S.cards).filter(id => S.cards[id].s === subj).length;
+  const fav = isE2 ? [] : favIds(subj);
   const wTab = ['gap', 'slow', 'slip', 'fav'].indexOf(S.meTab) >= 0 ? S.meTab : 'gap';
   const activeList = wTab === 'gap' ? wrong : wTab === 'slow' ? slows : wTab === 'slip' ? slips : fav;
-  const dsDiag = subj === 'math' ? dsDiagnosis() : '';
+  const dsDiag = (!isE2 && subj === 'math') ? dsDiagnosis() : '';
 
   // 近 14 天刷题柱状图
   const now = Date.now(), dayBars = [];
@@ -6216,57 +6244,158 @@ function viewMe() {
 
   const row = (id, label, val, cls) => `<a href="#" class="row-i${cls ? ' ' + cls : ''}" id="${id}"><span>${label}</span><span class="v">${val || ''}</span></a>`;
 
-  const subjCards = Object.keys(S.cards).filter(id => S.cards[id].s === subj);
+  const subjCards = isE2 ? [] : Object.keys(S.cards).filter(id => S.cards[id].s === subj);
   const accHit = subjCards.filter(id => { const c = S.cards[id]; return c && (c.st > 0 || c.w === 0); }).length;
   const accPct = subjCards.length ? Math.round(accHit / subjCards.length * 100) + '%' : '—';
 
-  const needBk = done >= 10 && (!S.lastBackup || (now - S.lastBackup > 7 * DAY));
-  const bkVal = S.lastBackup ? (needBk ? '建议备份 · ' + ago(S.lastBackup) : ago(S.lastBackup)) : (done >= 10 ? '建议首次备份' : '从未');
-  html(`<section class="slim">${subjSwitch('me')}</section>
-  <section class="stats-grid">
-    <div><b id="meRealProg">—</b><span>真题进度</span></div>
-    <div><b>${done}</b><span>累计刷题</span></div>
-    <div><b>${accPct}</b><span>掌握率</span></div>
-    <div><b class="${wrong.length ? 'hot' : ''}">${wrong.length}</b><span>待攻克错题</span></div>
+  const totalActivity = mathDone + logicDone + e2SeenN + wrDoneN;
+  const needBk = totalActivity >= 10 && (!S.lastBackup || (now - S.lastBackup > 7 * DAY));
+  const bkVal = S.lastBackup ? (needBk ? '建议备份 · ' + ago(S.lastBackup) : ago(S.lastBackup)) : (totalActivity >= 10 ? '建议首次备份' : '尚未备份');
+
+  const curSty = curStyleId();
+  const curFnt = curPref('next.font', FONTS, 'sans');
+  const curSiz = curPref('next.size', SIZES, 'md');
+
+  const e2ReviewHtml = `
+    <section class="stats-grid">
+      <div><b>${e2SeenN}/720</b><span>已刷切片</span></div>
+      <div><b class="${e2WrongIds.length ? 'hot' : ''}">${e2WrongIds.length}</b><span>英语错题</span></div>
+      <div><b>${e2VocabN}</b><span>生词本</span></div>
+      <div><b>${e2TransN}</b><span>精翻句数</span></div>
+    </section>
+    <div class="grp-h">
+      <span>英语二复盘直达</span>
+      <span><a href="#/e2/wrong" class="hot">错题本 →</a> · <a href="#/e2/vocab">生词闪卡 →</a></span>
+    </div>
+    <div class="grp" id="meQBox">
+      ${e2WrongIds.length ? `<div class="wlist">${e2WrongIds.slice(0, 12).map(id => {
+        const [y, n] = String(id).split(/[-|]/);
+        return `<div class="wrow"><div class="wt" data-e2-open="${esc(y)}"><span class="dim">${esc(y)} 年真题 · 第 ${esc(n || '?')} 题</span><span>点击进入真题精刷重做</span></div><a href="#/e2/wrong">去追击</a></div>`;
+      }).join('')}</div>` : `<div class="row-i off"><span>暂无英语二错题，去「英语二」刷切片保持手感</span></div>`}
+      ${e2VocabN ? `<a href="#/e2/vocab" class="row-i chev"><span>最近收录生词：${esc(e2Vocab.slice(0, 4).map(v => v.word).join(' · '))}</span><span class="v">${e2VocabN} 词</span></a>` : ''}
+    </div>
+  `;
+
+  const mlReviewHtml = `
+    <section class="stats-grid">
+      <div><b id="meRealProg">—</b><span>真题进度</span></div>
+      <div><b>${done}</b><span>累计刷题</span></div>
+      <div><b>${accPct}</b><span>掌握率</span></div>
+      <div><b class="${wrong.length ? 'hot' : ''}">${wrong.length}</b><span>待攻克错题</span></div>
+    </section>
+    ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
+    <div class="grp-h">
+      <span>错题与收藏</span>
+      ${activeList.length ? `<span><a href="#" id="actDrill" class="hot">重做 ${Math.min(20, activeList.length)} 题</a> · <a href="#" id="actPrint">打印</a></span>` : ''}
+    </div>
+    <div class="seg bk-seg">
+      <button class="${wTab === 'gap' ? 'on' : ''}" data-mt="gap">错题 (${wrong.length})</button>
+      <button class="${wTab === 'slow' ? 'on' : ''}" data-mt="slow">超时 (${slows.length})</button>
+      <button class="${wTab === 'slip' ? 'on' : ''}" data-mt="slip">手滑 (${slips.length})</button>
+      <button class="${wTab === 'fav' ? 'on' : ''}" data-mt="fav">收藏 (${fav.length})</button>
+    </div>
+    <div class="grp" id="meQBox"><div class="row-i off"><span>加载题目详情…</span></div></div>
+  `;
+
+  html(`
+  <div class="grp-h" style="margin-top:0"><span>全科总览</span><span class="mono">今日 ${S.days[dayKey()] || 0} 题</span></div>
+  <section class="me-ov-grid">
+    <a href="#/" class="me-ov-card" data-me-jump="math">
+      <div class="me-ov-top"><b>数学</b><span class="mono">${mathDone} 题</span></div>
+      <div class="me-ov-sub">${mathWrongN ? `待清错题 ${mathWrongN}` : '稳步推进'}</div>
+    </a>
+    <a href="#/" class="me-ov-card" data-me-jump="logic">
+      <div class="me-ov-top"><b>逻辑</b><span class="mono">${logicDone} 题</span></div>
+      <div class="me-ov-sub">${logicWrongN ? `待清错题 ${logicWrongN}` : '稳步推进'}</div>
+    </a>
+    <a href="#/e2/roam" class="me-ov-card" data-me-jump="e2">
+      <div class="me-ov-top"><b>英语二</b><span class="mono">${e2SeenN}/720</span></div>
+      <div class="me-ov-sub">${e2WrongIds.length ? `错题 ${e2WrongIds.length} · ` : ''}生词 ${e2VocabN}</div>
+    </a>
+    <a href="#/writing/roam/lz" class="me-ov-card" data-me-jump="wr">
+      <div class="me-ov-top"><b>写作</b><span class="mono">${wrDoneN} 篇</span></div>
+      <div class="me-ov-sub">论效 · 论说微练</div>
+    </a>
   </section>
-  ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
 
   <section class="days-card">
     <div class="days-head"><span>近 14 天刷题节奏</span><span class="mono">累计 ${sum14} 题 · 今日 ${S.days[dayKey()] || 0} 题</span></div>
     <div class="days">${dayBars.join('')}</div>
   </section>
 
-  <div class="grp-h">
-    <span>错题与收藏</span>
-    ${activeList.length ? `<span><a href="#" id="actDrill" class="hot">重做 ${Math.min(20, activeList.length)} 题</a> · <a href="#" id="actPrint">打印</a></span>` : ''}
+  <div class="grp-h"><span>分科复盘</span></div>
+  <div class="seg bk-seg" style="margin-bottom:12px">
+    <button type="button" class="${meSubj === 'math' ? 'on' : ''}" data-me-subj="math">数学</button>
+    <button type="button" class="${meSubj === 'logic' ? 'on' : ''}" data-me-subj="logic">逻辑</button>
+    <button type="button" class="${meSubj === 'e2' ? 'on' : ''}" data-me-subj="e2">英语二</button>
   </div>
-  <div class="seg bk-seg">
-    <button class="${wTab === 'gap' ? 'on' : ''}" data-mt="gap">错题 (${wrong.length})</button>
-    <button class="${wTab === 'slow' ? 'on' : ''}" data-mt="slow">超时 (${slows.length})</button>
-    <button class="${wTab === 'slip' ? 'on' : ''}" data-mt="slip">手滑 (${slips.length})</button>
-    <button class="${wTab === 'fav' ? 'on' : ''}" data-mt="fav">收藏 (${fav.length})</button>
-  </div>
-  <div class="grp" id="meQBox"><div class="row-i off"><span>加载题目详情…</span></div></div>
+  ${isE2 ? e2ReviewHtml : mlReviewHtml}
 
-  <div class="grp-h"><span>阅读显示</span></div>
+  <div class="grp-h"><span>显示偏好</span></div>
   <div class="grp">
-    ${row('styleRow', '界面风格', styleName(), 'chev')}
-    ${row('fontRow', '题面字体', prefLabel(FONTS, curPref('next.font', FONTS, 'sans')), 'chev')}
-    ${row('sizeRow', '阅读字号', prefLabel(SIZES, curPref('next.size', SIZES, 'md')), 'chev')}
+    <div class="me-pref-row">
+      <span>界面风格</span>
+      <div class="me-pseg">
+        <button type="button" class="${curSty === 'swiss' ? 'on' : ''}" data-set-style="swiss">瑞士</button>
+        <button type="button" class="${curSty === 'forest' ? 'on' : ''}" data-set-style="forest">松林</button>
+        <button type="button" class="${curSty === 'ink' ? 'on' : ''}" data-set-style="ink">宣纸</button>
+      </div>
+    </div>
+    <div class="me-pref-row">
+      <span>题面字体</span>
+      <div class="me-pseg">
+        <button type="button" class="${curFnt === 'sans' ? 'on' : ''}" data-set-font="sans">无衬线</button>
+        <button type="button" class="${curFnt === 'serif' ? 'on' : ''}" data-set-font="serif">衬线</button>
+      </div>
+    </div>
+    <div class="me-pref-row">
+      <span>阅读字号</span>
+      <div class="me-pseg">
+        <button type="button" class="${curSiz === 'sm' ? 'on' : ''}" data-set-size="sm">紧凑</button>
+        <button type="button" class="${curSiz === 'md' ? 'on' : ''}" data-set-size="md">标准</button>
+        <button type="button" class="${curSiz === 'lg' ? 'on' : ''}" data-set-size="lg">舒朗</button>
+      </div>
+    </div>
   </div>
 
-  <div class="grp-h"><span>备份与清理</span></div>
-  <div class="grp">
-    ${row('ex', '导出备份 (.json)', bkVal, needBk ? 'chev hot' : 'chev')}
-    ${row('im', '从备份文件恢复', '', 'chev')}
-    ${row('cleanBk', '清理旧快照与冗余缓存', '约 ' + storageKB() + ' KB', 'chev')}
+  <div class="grp-h"><span>iPhone / Mac 跨端备份</span><span class="${needBk ? 'hot' : 'dim'}">${esc(bkVal)}</span></div>
+  <div class="me-sync-bar">
+    <div class="me-sync-tip">含数学、逻辑、英语二（切片/错题/生词/翻译/作文草稿）及写作全部记录</div>
+    <div class="me-sync-acts">
+      <button type="button" class="go sm" id="ex">导出备份 (.json)</button>
+      <button type="button" class="me-sec-btn" id="im">从文件恢复</button>
+    </div>
   </div>
-  <div class="grp-h"><span>本机自动快照</span></div>
-  <div class="grp" id="snaps"><div class="row-i off"><span>读取中…</span></div></div>
-  <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>
+
+  <details class="me-maint">
+    <summary><span>快照与存储维护</span><span class="mono">约 ${storageKB()} KB</span></summary>
+    <div class="me-maint-body">
+      <div class="grp">${row('cleanBk', '清理旧快照与冗余缓存', '保留最新 2 份', 'chev')}</div>
+      <div class="grp-h"><span>本机自动快照</span></div>
+      <div class="grp" id="snaps"><div class="row-i off"><span>读取中…</span></div></div>
+      <div class="grp danger-g">${row('rs', '清空全部记录', '', 'danger')}</div>
+    </div>
+  </details>
   <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
-  app.querySelectorAll('a.row-i').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
+  app.querySelectorAll('a.row-i[href="#"]').forEach(a => a.addEventListener('click', ev => ev.preventDefault()));
+  app.querySelectorAll('[data-me-jump]').forEach(a => a.onclick = ev => {
+    const k = a.dataset.meJump;
+    if (k === 'math' || k === 'logic') {
+      ev.preventDefault();
+      S.subj = k; S.homeTab = ''; save();
+      location.replace('#/');
+    } else if (k === 'e2') {
+      S.homeTab = 'e2'; save();
+    } else if (k === 'wr') {
+      S.homeTab = 'wr'; save();
+    }
+  });
+  app.querySelectorAll('[data-me-subj]').forEach(b => b.onclick = () => {
+    S.meSubj = b.dataset.meSubj;
+    if (S.meSubj === 'math' || S.meSubj === 'logic') S.subj = S.meSubj;
+    save(); viewMe();
+  });
   app.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
     S.meTab = b.dataset.mt;
     curScrollKey = routeScrollKey(location.hash);
@@ -6274,85 +6403,106 @@ function viewMe() {
     pendingScrollY = null;
     save(); viewMe();
   });
+  app.querySelectorAll('[data-set-style]').forEach(b => b.onclick = () => {
+    const v = b.dataset.setStyle;
+    try { localStorage.setItem('next.style', v); } catch (e) {}
+    applyStyle(v);
+    b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  app.querySelectorAll('[data-set-font]').forEach(b => b.onclick = () => {
+    const v = b.dataset.setFont;
+    try { localStorage.setItem('next.font', v); } catch (e) {}
+    applyFont(v);
+    b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  app.querySelectorAll('[data-set-size]').forEach(b => b.onclick = () => {
+    const v = b.dataset.setSize;
+    try { localStorage.setItem('next.size', v); } catch (e) {}
+    applySize(v);
+    b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
 
-  $('#styleRow').onclick = () => { cycleStyle(); viewMe(); };
-  $('#fontRow').onclick = () => { cycleFont(); viewMe(); };
-  $('#sizeRow').onclick = () => { cycleSize(); viewMe(); };
-
-  const ad = $('#actDrill'), ap = $('#actPrint');
-  if (ad) ad.onclick = ev => {
-    ev.preventDefault();
-    Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => {
-      if (wTab === 'gap') {
-        const ids = [];
-        activeList.slice(0, 20).forEach(wid => { if (d.byId[wid] && ids.indexOf(wid) < 0) pushQ({ ids }, d, d.byId[wid]); });
-        startSession({ mode: 'redo', subj: subj, title: '错题重做', ids: ids });
-      } else if (wTab === 'slow') {
-        startSession({ mode: 'speed', subj: subj, title: '超时提速', ids: activeList.slice(0, 20) });
-      } else {
-        startSession({ mode: 'list', subj: subj, title: wTab === 'slip' ? '手滑复查' : '收藏重刷', ids: activeList.slice(0, 20) });
-      }
-    });
-  };
-  if (ap) ap.onclick = ev => {
-    ev.preventDefault();
-    const label = wTab === 'gap' ? '错题本' : wTab === 'slow' ? '超时提速' : wTab === 'slip' ? '手滑复查' : '收藏';
-    loadData(subj).then(() => printAsk(subj, activeList.slice(0, 50), SUBJ[subj].name + label, false));
-  };
-
-  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => {
-    const rpEl = $('#meRealProg');
-    if (rpEl) {
-      const reals = d.qs.filter(q => q.real);
-      const rDone = reals.filter(q => S.cards[q.id]).length;
-      rpEl.textContent = `${rDone}/${reals.length}`;
-    }
-    const qBox = $('#meQBox');
-    if (!qBox) return;
-    const slice = activeList.slice(0, 40);
-    qBox.innerHTML = slice.length ? `<div class="wlist">${slice.map(function (id) {
-      const q = d.byId[id], c = S.cards[id];
-      if (!q) return '';
-      const txt = plainText(q.stem).slice(0, 44);
-      const meta = wTab === 'slow'
-        ? `${esc(q.src)} · 上次用时 ${c && c.lastSec ? mmss(c.lastSec) : '--'} / 标准 ${mmss(secOf(subj, q.t))}`
-        : `${esc(q.src)} · ${esc(q.sub || '')}${c && c.w ? ' · 错 ' + c.w + ' 次' : ''}`;
-      return `<div class="wrow" data-id="${id}">
-        <div class="wt" data-open="${id}">
-          <span class="dim">${meta}</span>
-          <span>${esc(txt)}</span>
-        </div>
-        ${(wTab === 'gap' || wTab === 'slip') ? `<a href="#" data-flip="${id}" title="在真漏洞与手滑失误之间切换">${wTab === 'gap' ? '改手滑' : '改漏洞'}</a>` : ''}
-        <a href="#" class="wdel" data-del="${id}">移出</a>
-      </div>`;
-    }).join('')}</div>` : `<div class="row-i off"><span>${wTab === 'gap' ? '暂无待攻克真漏洞' : wTab === 'slow' ? '暂无超时题目，做题节奏很稳' : wTab === 'slip' ? '暂无手滑失误记录' : '暂无收藏题目'}</span></div>`;
-
-    qBox.querySelectorAll('[data-open]').forEach(el => el.onclick = function () {
-      const k = activeList.indexOf(el.dataset.open);
-      if (wTab === 'slow') {
-        startSession({ mode: 'speed', subj: subj, ids: activeList.slice(k, k + 25), title: '限时提速特训' });
-      } else {
-        startSession({ mode: 'redo', subj: subj, ids: activeList.slice(k, k + 25), title: wTab === 'gap' ? '错题重做' : wTab === 'slip' ? '手滑复查' : '收藏' });
-      }
-    });
-    qBox.querySelectorAll('[data-flip]').forEach(a => a.onclick = function (ev) {
-      ev.preventDefault();
-      const nk = toggleKind(subj, a.dataset.flip);
-      toast(nk === 'slip' ? '已转为「手滑失误」' : '已转为「真漏洞」');
-      viewMe();
-    });
-    qBox.querySelectorAll('[data-del]').forEach(a => a.onclick = function (ev) {
-      ev.preventDefault();
-      const id = a.dataset.del;
-      if (wTab === 'fav') toggleFav(id, subj);
-      else if (wTab === 'slow') { if (S.cards[id]) { S.cards[id].slow = 0; save(); } }
-      else removeWrong(id);
-      viewMe();
+  if (isE2) {
+    app.querySelectorAll('[data-e2-open]').forEach(el => el.onclick = () => {
+      location.hash = '#/e2/year/' + el.dataset.e2Open;
     });
     commitScroll(true);
-  });
+  } else {
+    const ad = $('#actDrill'), ap = $('#actPrint');
+    if (ad) ad.onclick = ev => {
+      ev.preventDefault();
+      Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+      .then(([d]) => {
+        if (wTab === 'gap') {
+          const ids = [];
+          activeList.slice(0, 20).forEach(wid => { if (d.byId[wid] && ids.indexOf(wid) < 0) pushQ({ ids }, d, d.byId[wid]); });
+          startSession({ mode: 'redo', subj: subj, title: '错题重做', ids: ids });
+        } else if (wTab === 'slow') {
+          startSession({ mode: 'speed', subj: subj, title: '超时提速', ids: activeList.slice(0, 20) });
+        } else {
+          startSession({ mode: 'list', subj: subj, title: wTab === 'slip' ? '手滑复查' : '收藏重刷', ids: activeList.slice(0, 20) });
+        }
+      });
+    };
+    if (ap) ap.onclick = ev => {
+      ev.preventDefault();
+      const label = wTab === 'gap' ? '错题本' : wTab === 'slow' ? '超时提速' : wTab === 'slip' ? '手滑复查' : '收藏';
+      loadData(subj).then(() => printAsk(subj, activeList.slice(0, 50), SUBJ[subj].name + label, false));
+    };
+
+    Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
+      .then(([d]) => {
+      const rpEl = $('#meRealProg');
+      if (rpEl) {
+        const reals = d.qs.filter(q => q.real);
+        const rDone = reals.filter(q => S.cards[q.id]).length;
+        rpEl.textContent = `${rDone}/${reals.length}`;
+      }
+      const qBox = $('#meQBox');
+      if (!qBox) return;
+      const slice = activeList.slice(0, 40);
+      qBox.innerHTML = slice.length ? `<div class="wlist">${slice.map(function (id) {
+        const q = d.byId[id], c = S.cards[id];
+        if (!q) return '';
+        const txt = plainText(q.stem).slice(0, 44);
+        const meta = wTab === 'slow'
+          ? `${esc(q.src)} · 上次用时 ${c && c.lastSec ? mmss(c.lastSec) : '--'} / 标准 ${mmss(secOf(subj, q.t))}`
+          : `${esc(q.src)} · ${esc(q.sub || '')}${c && c.w ? ' · 错 ' + c.w + ' 次' : ''}`;
+        return `<div class="wrow" data-id="${id}">
+          <div class="wt" data-open="${id}">
+            <span class="dim">${meta}</span>
+            <span>${esc(txt)}</span>
+          </div>
+          ${(wTab === 'gap' || wTab === 'slip') ? `<a href="#" data-flip="${id}" title="在真漏洞与手滑失误之间切换">${wTab === 'gap' ? '改手滑' : '改漏洞'}</a>` : ''}
+          <a href="#" class="wdel" data-del="${id}">移出</a>
+        </div>`;
+      }).join('')}</div>` : `<div class="row-i off"><span>${wTab === 'gap' ? '暂无待攻克真漏洞' : wTab === 'slow' ? '暂无超时题目，做题节奏很稳' : wTab === 'slip' ? '暂无手滑失误记录' : '暂无收藏题目'}</span></div>`;
+
+      qBox.querySelectorAll('[data-open]').forEach(el => el.onclick = function () {
+        const k = activeList.indexOf(el.dataset.open);
+        if (wTab === 'slow') {
+          startSession({ mode: 'speed', subj: subj, ids: activeList.slice(k, k + 25), title: '限时提速特训' });
+        } else {
+          startSession({ mode: 'redo', subj: subj, ids: activeList.slice(k, k + 25), title: wTab === 'gap' ? '错题重做' : wTab === 'slip' ? '手滑复查' : '收藏' });
+        }
+      });
+      qBox.querySelectorAll('[data-flip]').forEach(a => a.onclick = function (ev) {
+        ev.preventDefault();
+        const nk = toggleKind(subj, a.dataset.flip);
+        toast(nk === 'slip' ? '已转为「手滑失误」' : '已转为「真漏洞」');
+        viewMe();
+      });
+      qBox.querySelectorAll('[data-del]').forEach(a => a.onclick = function (ev) {
+        ev.preventDefault();
+        const id = a.dataset.del;
+        if (wTab === 'fav') toggleFav(id, subj);
+        else if (wTab === 'slow') { if (S.cards[id]) { S.cards[id].slow = 0; save(); } }
+        else removeWrong(id);
+        viewMe();
+      });
+      commitScroll(true);
+    });
+  }
 
   $('#ex').onclick = exportBackup;
   $('#im').onclick = importBackup;
@@ -6478,7 +6628,7 @@ async function bkFolder(askUser) {
   }
   return root.name === BK_DIR ? root : root.getDirectoryHandle(BK_DIR, { create: true });
 }
-const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.notes.v1', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1'];
+const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.notes.v1', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1', 'e2.wrong.v1', 'e2.slice.v1', 'e2.trans.v1', 'e2.wr2.drafts'];
 function packE2() {
   const out = {};
   let has = false;
@@ -6877,13 +7027,15 @@ function route() {
     const d0 = routeDepth(prevHash), d1 = routeDepth(hFull);
     navAnimDir = d1 > d0 ? 'nav-fwd' : d1 < d0 ? 'nav-back' : 'nav-tab';
   }
+  if (hFull === '#/' || hFull === '#/papers' || hFull === '#/search') lastBrowseOrigin = hFull;
   prevHash = hFull;
   curScrollKey = routeScrollKey(hFull);
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   document.body.classList.toggle('playing', r === 's');
   document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
-  document.body.classList.toggle('e2mode', r === 'e2');
+  document.body.classList.toggle('e2mode', false);
+  document.body.classList.toggle('in-e2', r === 'e2');
   if (r === 'e2' && OFFLINE_MODS.e2) { location.replace('#/'); return; }
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
   if ((r === 't' || r === 'paper') && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
@@ -7003,10 +7155,25 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     const t = e.changedTouches[0], dx = t.clientX - edgeSw.x, dy = t.clientY - edgeSw.y, dt = Date.now() - edgeSw.t;
     edgeSw = null;
     if (dt < 550 && dx >= 65 && Math.abs(dy) < dx * 0.55) {
-      const backBtn = document.querySelector('#back, .wr-bback, .wr-home-back, .e2n-back, .back');
-      if (backBtn && backBtn.offsetParent !== null) backBtn.click();
-      else if (history.length > 1) history.back();
-      else location.hash = '#/';
+      const h = location.hash || '#/';
+      if (h === '#/s' || h.startsWith('#/s/')) {
+        const qBtn = document.getElementById('quit');
+        if (qBtn) qBtn.click(); else leaveSession(false);
+      } else if (h.startsWith('#/e2')) {
+        goE2Home();
+      } else if (h.startsWith('#/writing')) {
+        window.goWritingHome();
+      } else if (h.startsWith('#/paper/')) {
+        const pb = document.getElementById('pkBack');
+        if (pb) pb.click(); else location.replace(lastBrowseOrigin === '#/papers' ? '#/papers' : '#/');
+      } else if (h.startsWith('#/t/')) {
+        const tb = document.getElementById('back');
+        if (tb) tb.click(); else location.replace(lastBrowseOrigin === '#/search' ? '#/search' : '#/');
+      } else if (h.startsWith('#/sum')) {
+        location.replace(lastBrowseOrigin || '#/');
+      } else {
+        location.replace('#/');
+      }
     }
   }, { passive: true });
 
