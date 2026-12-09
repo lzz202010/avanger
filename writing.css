@@ -1075,3 +1075,21 @@
   margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
 }
+
+@media (min-width: 1024px) {
+  .wr-read-shell { max-width: 1140px; }
+  .wr-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .wr-split-l {
+    position: sticky;
+    top: 56px;
+    max-height: calc(100vh - 84px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .wr-split-l .wr-mat { margin-bottom: 0; }
+}

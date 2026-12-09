@@ -507,6 +507,82 @@
       </div>
     ` : '';
 
+    const qStartAt = Date.now();
+    ctx.vocabLookups = ctx.vocabLookups || 0;
+    ctx.usedFull = ctx.usedFull || false;
+    const isNarrowPassage = !passageHtml;
+
+    const mainColHtml = `
+      <div class="e2s-meta">
+        <div class="e2s-meta-l">
+          <span class="e2s-tag">${item.y} · ${esc(SEC_CN[item.sec] || item.sec)} #${item.n}</span>
+          <span class="e2s-arch">${esc(item.arch)}</span>
+          ${ctx.recTag ? `<span class="e2s-rec-tag">${esc(ctx.recTag)}</span>` : ''}
+        </div>
+        <div class="e2s-meta-r">
+          ${item.sec === 'reading' ? `<button class="e2s-icon-btn ${simplifyOn ? 'is-active' : ''}" data-toggle-simplify><span>${simplifyOn ? '原句' : '拆句'}</span></button>` : ''}
+          ${canSpeak() && speakableText ? `<button class="e2s-icon-btn" data-speak-passage aria-label="朗读">${ICON.audio}<span>朗读</span></button>` : ''}
+          <button class="e2s-icon-btn" data-toggle-full>${ICON.book}<span>全文</span></button>
+        </div>
+      </div>
+    `;
+
+    const rightColHtml = `
+      ${item.stem ? `<h2 class="e2s-stem">${item.sec === 'partb' ? highlightProperNouns(wrapWords(esc(item.stem), false)) : wrapWords(esc(item.stem), false)}</h2>` : ''}
+
+      <div class="e2s-opts">
+        ${optsList.map(o => {
+          let cls = 'e2s-opt';
+          if (revealed) {
+            if (o.k === item.ans) cls += ' is-ok';
+            else if (o.k === picked) cls += ' is-bad';
+            else cls += ' is-dim';
+          }
+          const tag = revealed ? getOptionInlineTag(item, o.t) : null;
+          return `<button class="${cls}" data-opt="${esc(o.k)}" data-opt-txt="${esc(o.t)}" ${revealed ? 'disabled' : ''}>
+            <span class="e2s-opt-k">${esc(o.k)}</span>
+            <span>${esc(o.t)}</span>
+            ${tag ? `<span class="e2s-opt-tag ${tag.cls}">${esc(tag.txt)}</span>` : ''}
+          </button>`;
+        }).join('')}
+      </div>
+
+      <div class="e2s-actbar">
+        <div class="e2s-act-l">
+          ${revealed ? `
+            <button class="e2s-icon-btn ${isWrong ? 'is-active' : ''}" data-toggle-wrong>${ICON.star}<span>${isWrong ? '已在错题本' : (ctx.autoClearedWrong ? '已移出错题（点此保留）' : '记入错题')}</span></button>
+            ${ctx.mode === 'year' ? `<button class="e2s-btn-sec" data-redo-one>重做本题</button>` : ''}
+            <span class="e2s-kbd-hint"><span class="e2s-kbd">Enter</span> 下一题</span>
+          ` : `
+            <span class="e2s-kbd-hint">点词即查 · <span class="e2s-kbd">A</span>-<span class="e2s-kbd">D</span> 作答</span>
+          `}
+        </div>
+        <button class="${revealed ? 'e2s-btn-pri' : 'e2s-btn-sec'}" data-next-slice>${revealed ? esc(ctx.nextLabel || '下一题 →') : '跳过 →'}</button>
+      </div>
+
+      ${revealed ? `
+        <section class="e2s-explain">
+          <div class="e2s-verdict">
+            <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
+              ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${picked} · 正解 ${item.ans}`}
+            </span>
+            <span class="e2s-tag">${esc(item.loc || '')}</span>
+          </div>
+          <div class="e2s-ex-grid">
+            ${sigPair ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">信号</span>题干 <b>${esc(sigPair.stem)}</b> → 原文 <b>${esc(sigPair.loc)}</b></div>` : ''}
+            ${optPrinciple ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">比对</span>${esc(optPrinciple)}</div>` : ''}
+            ${deepQ && deepQ.logic ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">精析</span>${esc(deepQ.logic)}</div>` : `
+              ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">关键</span>${esc(item.key)}</div>` : ''}
+              ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
+            `}
+          </div>
+          ${deepExplainHtml}
+          ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
+          ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
+        </section>
+      ` : ''}
+    `;
+
     app.innerHTML = `
       <div class="e2s-wrap">
         ${ctx.headerHtml}
@@ -514,73 +590,21 @@
         ${ctx.filterHtml || ''}
         ${remBanner}
         <article class="e2s-sheet">
-          <div class="e2s-meta">
-            <div class="e2s-meta-l">
-              <span class="e2s-tag">${item.y} · ${esc(SEC_CN[item.sec] || item.sec)} #${item.n}</span>
-              <span class="e2s-arch">${esc(item.arch)}</span>
-            </div>
-            <div class="e2s-meta-r">
-              ${item.sec === 'reading' ? `<button class="e2s-icon-btn ${simplifyOn ? 'is-active' : ''}" data-toggle-simplify><span>${simplifyOn ? '原句' : '拆句'}</span></button>` : ''}
-              ${canSpeak() && speakableText ? `<button class="e2s-icon-btn" data-speak-passage aria-label="朗读">${ICON.audio}<span>朗读</span></button>` : ''}
-              <button class="e2s-icon-btn" data-toggle-full>${ICON.book}<span>全文</span></button>
-            </div>
-          </div>
-
-          ${passageHtml ? `<div class="e2s-passage">${passageHtml}</div>` : ''}
-          <div id="e2s-full-box"></div>
-          ${item.stem ? `<h2 class="e2s-stem">${item.sec === 'partb' ? highlightProperNouns(wrapWords(esc(item.stem), false)) : wrapWords(esc(item.stem), false)}</h2>` : ''}
-
-          <div class="e2s-opts">
-            ${optsList.map(o => {
-              let cls = 'e2s-opt';
-              if (revealed) {
-                if (o.k === item.ans) cls += ' is-ok';
-                else if (o.k === picked) cls += ' is-bad';
-                else cls += ' is-dim';
-              }
-              const tag = revealed ? getOptionInlineTag(item, o.t) : null;
-              return `<button class="${cls}" data-opt="${esc(o.k)}" data-opt-txt="${esc(o.t)}" ${revealed ? 'disabled' : ''}>
-                <span class="e2s-opt-k">${esc(o.k)}</span>
-                <span>${esc(o.t)}</span>
-                ${tag ? `<span class="e2s-opt-tag ${tag.cls}">${esc(tag.txt)}</span>` : ''}
-              </button>`;
-            }).join('')}
-          </div>
-
-          <div class="e2s-actbar">
-            <div class="e2s-act-l">
-              ${revealed ? `
-                <button class="e2s-icon-btn ${isWrong ? 'is-active' : ''}" data-toggle-wrong>${ICON.star}<span>${isWrong ? '已在错题本' : (ctx.autoClearedWrong ? '已移出错题（点此保留）' : '记入错题')}</span></button>
-                ${ctx.mode === 'year' ? `<button class="e2s-btn-sec" data-redo-one>重做本题</button>` : ''}
-                <span class="e2s-kbd-hint"><span class="e2s-kbd">Enter</span> 下一题</span>
-              ` : `
-                <span class="e2s-kbd-hint">点词即查 · <span class="e2s-kbd">A</span>-<span class="e2s-kbd">D</span> 作答</span>
-              `}
-            </div>
-            <button class="${revealed ? 'e2s-btn-pri' : 'e2s-btn-sec'}" data-next-slice>${revealed ? esc(ctx.nextLabel || '下一题 →') : '跳过 →'}</button>
-          </div>
-
-          ${revealed ? `
-            <section class="e2s-explain">
-              <div class="e2s-verdict">
-                <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
-                  ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${picked} · 正解 ${item.ans}`}
-                </span>
-                <span class="e2s-tag">${esc(item.loc || '')}</span>
+          ${mainColHtml}
+          ${isNarrowPassage ? `
+            <div id="e2s-full-box"></div>
+            ${rightColHtml}
+          ` : `
+            <div class="e2s-split">
+              <div class="e2s-split-l">
+                <div class="e2s-passage">${passageHtml}</div>
+                <div id="e2s-full-box"></div>
               </div>
-              <div class="e2s-ex-grid">
-                ${sigPair ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">信号</span>题干 <b>${esc(sigPair.stem)}</b> → 原文 <b>${esc(sigPair.loc)}</b></div>` : ''}
-                ${optPrinciple ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">比对</span>${esc(optPrinciple)}</div>` : ''}
-                ${deepQ && deepQ.logic ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">精析</span>${esc(deepQ.logic)}</div>` : `
-                  ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">关键</span>${esc(item.key)}</div>` : ''}
-                  ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
-                `}
+              <div class="e2s-split-r">
+                ${rightColHtml}
               </div>
-              ${deepExplainHtml}
-              ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
-              ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
-            </section>
-          ` : ''}
+            </div>
+          `}
         </article>
       </div>
     `;
@@ -596,7 +620,10 @@
         e.stopPropagation();
         if (el.closest('.e2s-blank, .e2s-opt')) return;
         const w = el.getAttribute('data-w');
-        if (w) showWordPop(el, w, item);
+        if (w) {
+          ctx.vocabLookups = (ctx.vocabLookups || 0) + 1;
+          showWordPop(el, w, item);
+        }
       };
     });
 
@@ -613,6 +640,7 @@
     const toggleFull = () => {
       if (!fullBtn || !fullBox) return;
       if (fullBox.innerHTML) { fullBox.innerHTML = ''; fullBtn.querySelector('span').textContent = '全文'; return; }
+      ctx.usedFull = true;
       fullBtn.querySelector('span').textContent = '加载…';
       ensureYearData(item.y, dy => {
         if (!dy) { fullBtn.querySelector('span').textContent = '失败'; return; }
@@ -663,6 +691,18 @@
         toastMsg('✓ 答对已自动移出错题本');
       }
       saveSliceState(cur);
+      if (window.AV_MAC_REC && typeof window.AV_MAC_REC.recordEvent === 'function') {
+        window.AV_MAC_REC.recordEvent({
+          id: item.id,
+          subj: 'e2',
+          topic: `${item.sec}:${item.arch}`,
+          ok: k === item.ans,
+          sec: Math.max(1, (Date.now() - qStartAt) / 1000),
+          stdSec: item.sec === 'reading' ? 95 : 45,
+          vocabLookups: ctx.vocabLookups || 0,
+          usedFull: !!ctx.usedFull
+        });
+      }
       ctx.tempPicked = k;
       ctx.forceFresh = false;
       if (ctx.onAnswered) ctx.onAnswered(k === item.ans);
@@ -714,6 +754,7 @@
     return `<div class="e2s-subbar">${pills.map(p => `<a class="e2s-pill ${activeMode === p.k ? 'is-on' : ''}" href="${p.hash}">${p.label}</a>`).join('')}</div>`;
   }
 
+  let lastRoamId = '';
   function renderRoam(app, secParam, archParam) {
     ensureDeep(() => {
       const data = window.E2_SLICES;
@@ -727,16 +768,36 @@
       if (!pool.length) pool = data.items;
 
       const doneCount = getTotalDoneCount();
-      const item = pickNextSlice(pool, st);
       const title = sec === 'all' ? '随机刷题' : (SEC_CN[sec] || '随机刷题');
 
-      renderSliceCard(app, item, {
-        mode: 'roam',
-        headerHtml: renderHeader(title, `${doneCount}/${data.meta.total}`),
-        subBarHtml: renderDrillSubBar(sec),
-        nextLabel: '下一题 →',
-        onNext: () => renderRoam(app, sec, arch)
-      });
+      const showPicked = (item, recTag) => {
+        if (!item) return;
+        lastRoamId = item.id;
+        renderSliceCard(app, item, {
+          mode: 'roam',
+          recTag: recTag || '',
+          headerHtml: renderHeader(title, `${doneCount}/${data.meta.total}`),
+          subBarHtml: renderDrillSubBar(sec),
+          nextLabel: '下一题 →',
+          onNext: () => renderRoam(app, sec, arch)
+        });
+      };
+
+      if (window.AV_MAC_REC && typeof window.AV_MAC_REC.pickNext === 'function' && (!st.remQueue || !st.remQueue.length)) {
+        const recPool = pool.map(it => ({
+          id: it.id,
+          topic: `${it.sec}:${it.arch}`,
+          lv: it.sec === 'reading' ? 2.4 : 2.0,
+          w: it.sec === 'reading' ? 2.5 : 1.2
+        }));
+        window.AV_MAC_REC.pickNext({ subj: 'e2', excludeId: lastRoamId, pool: recPool }).then(res => {
+          const hit = res && res.id && pool.find(it => it.id === res.id);
+          if (hit) showPicked(hit, res.reasonTag || '');
+          else showPicked(pickNextSlice(pool, st), '');
+        });
+      } else {
+        showPicked(pickNextSlice(pool, st), st.remQueue && st.remQueue.length ? '错题追击' : '');
+      }
     });
   }
 
@@ -1240,13 +1301,19 @@
                 </div>
                 <span class="e2s-stat" id="e2w-wc">${wc} 词</span>
               </div>
-              <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
-                <div style="font-family:Georgia,serif;color:var(--ink);white-space:pre-line">${esc(ex.dir || '')}</div>
-                ${figsHtml}
+              <div class="e2w-split">
+                <div class="e2w-split-l">
+                  <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
+                    <div style="font-family:Georgia,serif;color:var(--ink);white-space:pre-line">${esc(ex.dir || '')}</div>
+                    ${figsHtml}
+                  </div>
+                  ${renderToolkitHtml(wrUp, isBig)}
+                </div>
+                <div class="e2w-split-r">
+                  <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此对照真题原图模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
+                  ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文 · ${esc(cleanBrand(sample.title))}</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
+                </div>
               </div>
-              ${renderToolkitHtml(wrUp, isBig)}
-              <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此对照真题原图模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
-              ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文 · ${esc(cleanBrand(sample.title))}</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
             </article>
           `;
         } else {
@@ -1277,16 +1344,22 @@
                 </div>
                 <span class="e2s-stat" id="e2w-wc">${wc} 词</span>
               </div>
-              <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
-                <div style="font-weight:600;margin-bottom:6px">${esc(cleanBrand(pr.cn))}</div>
-                <div style="font-family:Georgia,serif;color:var(--soft)">${esc(pr.dir || '')}</div>
-                ${dataHtml}
+              <div class="e2w-split">
+                <div class="e2w-split-l">
+                  <div class="e2s-passage" style="font-family:var(--sans);font-size:14.5px;line-height:1.7">
+                    <div style="font-weight:600;margin-bottom:6px">${esc(cleanBrand(pr.cn))}</div>
+                    <div style="font-family:Georgia,serif;color:var(--soft)">${esc(pr.dir || '')}</div>
+                    ${dataHtml}
+                  </div>
+                  ${pr.think ? `<div class="e2s-ex-row" style="margin-bottom:10px"><span class="e2s-ex-lbl">审题</span>${esc(cleanBrand(pr.think))}</div>` : ''}
+                  ${renderToolkitHtml(wrUp, isBig)}
+                </div>
+                <div class="e2w-split-r">
+                  <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
+                  ${pr.checks && pr.checks.length ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:6px">交卷自查清单</div><ul class="e2w-checks">${pr.checks.map(ck => `<li><label><input type="checkbox" /><span>${esc(cleanBrand(ck))}</span></label></li>`).join('')}</ul>` : ''}
+                  ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
+                </div>
               </div>
-              ${pr.think ? `<div class="e2s-ex-row" style="margin-bottom:10px"><span class="e2s-ex-lbl">审题</span>${esc(cleanBrand(pr.think))}</div>` : ''}
-              ${renderToolkitHtml(wrUp, isBig)}
-              <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
-              ${pr.checks && pr.checks.length ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:6px">交卷自查清单</div><ul class="e2w-checks">${pr.checks.map(ck => `<li><label><input type="checkbox" /><span>${esc(cleanBrand(ck))}</span></label></li>`).join('')}</ul>` : ''}
-              ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
             </article>`;
         }
       }

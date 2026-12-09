@@ -1492,6 +1492,18 @@ function record(subj, q, pick, secs) {
   }
   const dk = dayKey();
   S.days[dk] = (S.days[dk] || 0) + 1;
+  if (window.AV_MAC_REC && typeof window.AV_MAC_REC.recordEvent === 'function') {
+    const usedElim = S.cur && S.cur.elim && S.cur.elim[q.id] ? Object.keys(S.cur.elim[q.id]).length : 0;
+    window.AV_MAC_REC.recordEvent({
+      id: q.id,
+      subj: subj,
+      topic: q.t,
+      ok: ok,
+      sec: Math.max(1, secs || 30),
+      stdSec: stdSec,
+      usedElim: usedElim
+    });
+  }
   return { ok: ok, slow: slow, realWrong: realWrong, n: L.length };
 }
 
@@ -1759,7 +1771,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120902';
+  const v = '?v=26120903';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1839,7 +1851,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120902';
+  t.src = 'data-math-formulas.js?v=26120903';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1847,7 +1859,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120902';
+  t.src = 'logic-notes-index.js?v=26120903';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -3327,11 +3339,48 @@ function findHomologousNext(d, subj, q, excludeSet) {
   return list[0];
 }
 
+function buildTopicPeers(subj) {
+  const peers = {};
+  (TOPIC_EDGES[subj] || []).forEach(([a, b]) => {
+    (peers[a] = peers[a] || []).push(b);
+    (peers[b] = peers[b] || []).push(a);
+  });
+  return peers;
+}
+
+function pickRoamWithMacEngine(d, subj, opts) {
+  opts = opts || {};
+  if (!window.AV_MAC_REC || typeof window.AV_MAC_REC.pickNext !== 'function' || opts.sub) {
+    return Promise.resolve({ q: pickRoamQuestion(d, subj, opts), recTag: '' });
+  }
+  const onlyReal = S.realOnly !== false;
+  let pool = d.qs.filter(q => !q.skip && (!opts.tid || q.t === opts.tid) && (!onlyReal || q.real));
+  if (!pool.length) pool = d.qs.filter(q => !q.skip && (!opts.tid || q.t === opts.tid));
+  if (!pool.length) return Promise.resolve({ q: null, recTag: '' });
+  const tWeights = {};
+  topicsOf(subj).forEach(t => { tWeights[t.id] = t.w || 1; });
+  const recPool = pool.map(q => ({
+    id: q.id,
+    topic: q.t,
+    lv: q.lv || 2,
+    w: tWeights[q.t] || 1
+  }));
+  return window.AV_MAC_REC.pickNext({
+    subj: subj,
+    excludeId: opts.excludeId || '',
+    peers: buildTopicPeers(subj),
+    pool: recPool
+  }).then(res => {
+    const q = res && res.id ? d.byId[res.id] : null;
+    if (q) return { q, recTag: res.reasonTag || '' };
+    return { q: pickRoamQuestion(d, subj, opts), recTag: '' };
+  }).catch(() => ({ q: pickRoamQuestion(d, subj, opts), recTag: '' }));
+}
+
 function startRoam(subj, opts) {
   opts = opts || {};
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => {
-      const q = pickRoamQuestion(d, subj, opts);
+    .then(([d]) => pickRoamWithMacEngine(d, subj, opts).then(({ q, recTag }) => {
       if (!q) { toast('暂无可抽题目'); return; }
       const ids = [];
       pushQ({ ids }, d, q);
@@ -3340,14 +3389,15 @@ function startRoam(subj, opts) {
         subj: subj,
         tid: opts.tid || '',
         ids: ids,
+        recTag: recTag || '',
         roamChain: 0,
         seenInRun: ids.slice(),
         title: opts.tid ? (topicName(subj, opts.tid).split(' · ')[0] + ' · 随机一题') : '随机一题'
       });
-    });
+    }));
 }
 
-function roamSwapTo(nextQ, chainDelta) {
+function roamSwapTo(nextQ, chainDelta, recTag) {
   const cur = S.cur;
   if (!cur || !nextQ) return;
   const d = DATA[cur.subj];
@@ -3358,6 +3408,7 @@ function roamSwapTo(nextQ, chainDelta) {
   cur.ans = {};
   cur.elim = {};
   cur.qt = Date.now();
+  cur.recTag = recTag || '';
   cur.roamChain = chainDelta > 0 ? ((cur.roamChain || 0) + chainDelta) : 0;
   cur.seenInRun = (cur.seenInRun || []).concat(ids).slice(-25);
   save();
@@ -4996,7 +5047,7 @@ function viewSession() {
     let bodyL, bodyR;
     const canSwap = !!cur.dyn && !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${isRoam && cur.recTag ? `<span class="rec-tag">${esc(cur.recTag)}</span>` : ''}${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}
@@ -5303,9 +5354,10 @@ function viewSession() {
     if (nextBtn) nextBtn.onclick = () => { clearAutoNext(); clearDsTimers(); next(); };
     const doRoamNext = (opts) => {
       clearAutoNext(); clearDsTimers();
-      const nq = pickRoamQuestion(d, cur.subj, Object.assign({ tid: cur.tid || '', excludeId: id }, opts || {}));
-      if (!nq) { toast('当前范围暂无更多新题'); return; }
-      roamSwapTo(nq, 0);
+      pickRoamWithMacEngine(d, cur.subj, Object.assign({ tid: cur.tid || '', excludeId: id }, opts || {})).then(({ q: nq, recTag }) => {
+        if (!nq) { toast('当前范围暂无更多新题'); return; }
+        roamSwapTo(nq, 0, recTag);
+      });
     };
     const rSwapTop = $('#roamSwapTop'), rSwapFoot = $('#roamSwapFoot'), rNextBtn = $('#roamNextBtn');
     if (rSwapTop) rSwapTop.onclick = () => doRoamNext();

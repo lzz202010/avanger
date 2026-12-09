@@ -4231,3 +4231,18 @@ html.is-standalone .top {
   .me-pref-row { padding: 8px 12px; font-size: 13.5px; }
   .me-pseg button { padding: 0 9px; font-size: 12px; }
 }
+
+.rec-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--soft);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+@media (min-width: 1024px) {
+  main { max-width: 960px; }
+  body.playing main { max-width: none; }
+}

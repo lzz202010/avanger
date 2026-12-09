@@ -329,15 +329,21 @@
 
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
         <h1>${esc(titleOf(it))}</h1>
-        <div class="wr-sec">
-          <span>真题材料${isLz ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : (lsKws.length ? ' · <em class="wr-hl-legend is-blue">蓝标 = 核心原词</em>' : '')}</span>
-          <div class="wr-sec-acts">
-            ${isLz ? '<button type="button" class="wr-tog-btn" id="wrToggleConn">连词标示</button>' : ''}
-            <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
+        <div class="wr-split">
+          <div class="wr-split-l">
+            <div class="wr-sec">
+              <span>真题材料${isLz ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : (lsKws.length ? ' · <em class="wr-hl-legend is-blue">蓝标 = 核心原词</em>' : '')}</span>
+              <div class="wr-sec-acts">
+                ${isLz ? '<button type="button" class="wr-tog-btn" id="wrToggleConn">连词标示</button>' : ''}
+                <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
+              </div>
+            </div>
+            <div class="wr-mat" id="wrMat"></div>
           </div>
-        </div>
-        <div class="wr-mat" id="wrMat"></div>
-        <div id="wrAns"></div>`;
+          <div class="wr-split-r">
+            <div id="wrAns"></div>
+          </div>
+        </div>`;
 
       const togBtn = body.querySelector('#wrToggleShow');
       const connBtn = body.querySelector('#wrToggleConn');
