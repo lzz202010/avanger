@@ -4073,6 +4073,12 @@ html { -webkit-text-size-adjust: 100%; }
 }
 
 /* ── v26120901 Global Touch Crispness, iOS Standalone PWA Safe Area & Reshaped Me Hub ── */
+.tp-qpill.is-hot {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
+  background: color-mix(in srgb, var(--bad) 8%, var(--card));
+  font-weight: 600;
+}
 a, button, summary, [role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;

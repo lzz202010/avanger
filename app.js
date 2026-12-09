@@ -1759,7 +1759,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26120901';
+  const v = '?v=26120902';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1839,7 +1839,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26120901';
+  t.src = 'data-math-formulas.js?v=26120902';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1847,7 +1847,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26120901';
+  t.src = 'logic-notes-index.js?v=26120902';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2438,60 +2438,99 @@ function viewHomeWR() {
   const idle = window.requestIdleCallback || (fn => setTimeout(fn, 180));
   idle(() => { prefetchWriting().catch(() => {}); });
 }
+function normalizeE2WrongMap() {
+  const raw = load('e2.wrong.v1', {}) || {};
+  const map = {};
+  let changed = false;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    Object.keys(raw).forEach(k => {
+      const m = String(k).match(/^(201\d|202[0-5])[-|](\d{1,2})$/);
+      const n = m ? parseInt(m[2], 10) : 0;
+      if (!m || n < 1 || n > 45) { changed = true; return; }
+      const canon = `${m[1]}-${n}`;
+      if (canon !== k) changed = true;
+      const ts = Number(raw[k]) || Date.now();
+      if (!map[canon] || ts > map[canon]) map[canon] = ts;
+    });
+  } else if (raw) {
+    changed = true;
+  }
+  if (changed) store('e2.wrong.v1', map);
+  const ids = Object.keys(map).sort((a, b) => (map[b] || 0) - (map[a] || 0));
+  return { map, ids };
+}
 function readE2Summary() {
   const now = Date.now();
   const ans = load('e2.myans', {}) || {};
   const years = Object.keys(ans).filter(y => ans[y] && Object.keys(ans[y]).length > 0);
-  let doneQ = 0;
-  years.forEach(y => { doneQ += Object.keys(ans[y]).length; });
+  const doneSet = new Set();
+  years.forEach(y => {
+    const yr = parseInt(y, 10);
+    if (yr < 2010 || yr > 2025) return;
+    Object.keys(ans[y]).forEach(nStr => {
+      const n = parseInt(nStr, 10);
+      if (n >= 1 && n <= 45) doneSet.add(`${yr}-${n}`);
+    });
+  });
+  const sliceSt = load('e2.slice.v1', {}) || {};
+  Object.keys(sliceSt.seen || {}).forEach(k => {
+    const m = String(k).match(/^(201\d|202[0-5])[-|](\d{1,2})$/);
+    if (m) {
+      const n = parseInt(m[2], 10);
+      if (n >= 1 && n <= 45) doneSet.add(`${m[1]}-${n}`);
+    }
+  });
   const vocab = load('e2.vocab.v1', []);
   const vList = Array.isArray(vocab) ? vocab.filter(x => x && x.word) : [];
   const dueV = vList.filter(x => !x.due || x.due <= now).length;
+  const wrong = normalizeE2WrongMap();
+  const transMap = load('e2.trans.v1', {}) || {};
+  const transN = Object.keys(transMap).filter(k => String(transMap[k] || '').trim()).length;
   let lastY = 0;
   try { lastY = +localStorage.getItem('e2.lastYear') || 0; } catch (e) {}
   if (lastY < 2010 || lastY > 2025) lastY = 0;
-  return { touched: years.length, doneQ: doneQ, vocabN: vList.length, dueV: dueV, lastY: lastY };
+  return {
+    touched: years.length,
+    doneQ: doneSet.size,
+    vocabN: vList.length,
+    dueV: dueV,
+    wrongN: wrong.ids.length,
+    wrongIds: wrong.ids,
+    transN: transN,
+    lastY: lastY
+  };
 }
 function viewHomeE2() {
   const e2 = readE2Summary();
   const ansAll = load('e2.myans', {}) || {};
-  const wrongMap = load('e2.wrong.v1', {}) || {};
-  const wrongPending = Object.keys(wrongMap).length;
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
+    <div class="tp-toolbar">
+      <span class="dim sm">客观 60分 · 翻译 15分 · 作文 25分</span>
+      <div class="tp-qlinks">
+        <a class="tp-qpill${e2.wrongN ? ' is-hot' : ''}" href="#/e2/wrong">错题${e2.wrongN ? ' ' + e2.wrongN : ''}</a>
+        <a class="tp-qpill" href="#/e2/vocab">生词${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
+        <a class="tp-qpill" href="#/e2/method">方法</a>
+      </div>
+    </div>
   </section>
-  <div class="e2h-hero">
-    <a class="e2h-hcard is-pri" href="#/e2/roam">
-      <div class="e2h-htop"><b>开始刷题</b><span class="mono">${e2.doneQ}/720</span></div>
-      <p>随机一道真题切片 · 错题同源追击</p>
-    </a>
+  <div class="roam-bar">
+    <div class="roam-info">
+      <div class="roam-t"><b>随机刷题</b><span class="roam-pill mono">已刷 ${e2.doneQ}/720</span></div>
+      <span class="roam-sub">阅读 · 完形 · 新题型切片直刷，答错自动推同源题</span>
+    </div>
+    <a class="roam-go" href="#/e2/roam">开始刷题 →</a>
+  </div>
+  <div class="e2h-hero" style="margin-top:10px">
     <a class="e2h-hcard" href="#/e2/writing">
       <div class="e2h-htop"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
-      <p>核心句库 · 36 句默写 · 模板 · 41 篇范文</p>
+      <p>2010–2025 真题图表练笔 · 模板句库 · 默写</p>
     </a>
-  </div>
-  <div class="tp-mod">
-    <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>客观题 · 60 分</b></span>
-      <span class="tp-mod-r"><a class="tp-pin" href="#/e2/year/2016/35">精析样板 →</a></span>
-    </div>
-    <div class="e2h-tri">
-      <a class="e2h-tile" href="#/e2/roam/reading"><b>阅读理解</b><span>40 分 · 320 题</span></a>
-      <a class="e2h-tile" href="#/e2/roam/cloze"><b>完形填空</b><span>10 分 · 320 题</span></a>
-      <a class="e2h-tile" href="#/e2/roam/partb"><b>新题型</b><span>10 分 · 80 题</span></a>
-    </div>
-  </div>
-  <div class="tp-mod">
-    <div class="tp-mod-h">
-      <span class="tp-mod-l"><b>精翻与复盘</b></span>
-      <span class="tp-mod-r"><a class="tp-pin" href="#/e2/method/reading">方法速查 →</a></span>
-    </div>
-    <div class="e2h-tri">
-      <a class="e2h-tile" href="#/e2/trans"><b>长难句精翻</b><span>15 分 · 175 句</span></a>
-      <a class="e2h-tile" href="#/e2/vocab"><b>生词闪卡</b><span>${e2.vocabN ? e2.vocabN + ' 词' : '点词即收'}</span></a>
-      <a class="e2h-tile${wrongPending ? ' is-warn' : ''}" href="#/e2/wrong"><b>错题本</b><span>${wrongPending ? wrongPending + ' 题待清' : '暂无错题'}</span></a>
-    </div>
+    <a class="e2h-hcard" href="#/e2/trans">
+      <div class="e2h-htop"><b>长难句精翻</b><span class="e2h-pts">15 分</span></div>
+      <p>171 句真题意群断句顺译${e2.transN ? ' · 已练 ' + e2.transN + ' 句' : ''}</p>
+    </a>
   </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
@@ -6207,14 +6246,12 @@ function viewMe() {
   const mathWrongN = wrongIds('math', []).length;
   const logicDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'logic').length;
   const logicWrongN = wrongIds('logic', []).length;
-  const e2SliceSt = load('e2.slice.v1', {}) || {};
-  const e2SeenN = Object.keys(e2SliceSt.seen || {}).length;
-  const e2WrongMap = load('e2.wrong.v1', {}) || {};
-  const e2WrongIds = Object.keys(e2WrongMap);
+  const e2Sum = readE2Summary();
+  const e2SeenN = e2Sum.doneQ;
+  const e2WrongIds = e2Sum.wrongIds;
   const e2Vocab = load('e2.vocab.v1', []);
-  const e2VocabN = Array.isArray(e2Vocab) ? e2Vocab.length : 0;
-  const e2TransMap = load('e2.trans.v1', {}) || {};
-  const e2TransN = Object.keys(e2TransMap).filter(k => String(e2TransMap[k] || '').trim()).length;
+  const e2VocabN = e2Sum.vocabN;
+  const e2TransN = e2Sum.transN;
   const wrData = load('gzb.wr.v1', {}) || {};
   const wrDoneN = Object.keys(wrData.read || {}).length;
 
@@ -6270,7 +6307,7 @@ function viewMe() {
     <div class="grp" id="meQBox">
       ${e2WrongIds.length ? `<div class="wlist">${e2WrongIds.slice(0, 12).map(id => {
         const [y, n] = String(id).split(/[-|]/);
-        return `<div class="wrow"><div class="wt" data-e2-open="${esc(y)}"><span class="dim">${esc(y)} 年真题 · 第 ${esc(n || '?')} 题</span><span>点击进入真题精刷重做</span></div><a href="#/e2/wrong">去追击</a></div>`;
+        return `<div class="wrow"><div class="wt" data-e2-open="${esc(id)}"><span class="dim">${esc(y)} 年真题 · 第 ${esc(n || '?')} 题</span><span>点击直接重做此错题</span></div><a href="#/e2/wrong/drill/${esc(id)}">重做</a></div>`;
       }).join('')}</div>` : `<div class="row-i off"><span>暂无英语二错题，去「英语二」刷切片保持手感</span></div>`}
       ${e2VocabN ? `<a href="#/e2/vocab" class="row-i chev"><span>最近收录生词：${esc(e2Vocab.slice(0, 4).map(v => v.word).join(' · '))}</span><span class="v">${e2VocabN} 词</span></a>` : ''}
     </div>
@@ -6424,7 +6461,7 @@ function viewMe() {
 
   if (isE2) {
     app.querySelectorAll('[data-e2-open]').forEach(el => el.onclick = () => {
-      location.hash = '#/e2/year/' + el.dataset.e2Open;
+      location.hash = '#/e2/wrong/drill/' + encodeURIComponent(el.dataset.e2Open);
     });
     commitScroll(true);
   } else {
@@ -7027,6 +7064,7 @@ function route() {
     const d0 = routeDepth(prevHash), d1 = routeDepth(hFull);
     navAnimDir = d1 > d0 ? 'nav-fwd' : d1 < d0 ? 'nav-back' : 'nav-tab';
   }
+  if (!prevHash.startsWith('#/e2') && hFull.startsWith('#/e2')) window.__e2Origin = (prevHash === '#/me' ? '#/me' : '#/');
   if (hFull === '#/' || hFull === '#/papers' || hFull === '#/search') lastBrowseOrigin = hFull;
   prevHash = hFull;
   curScrollKey = routeScrollKey(hFull);
@@ -7159,8 +7197,11 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
       if (h === '#/s' || h.startsWith('#/s/')) {
         const qBtn = document.getElementById('quit');
         if (qBtn) qBtn.click(); else leaveSession(false);
+      } else if (h.startsWith('#/e2/wrong/drill')) {
+        location.replace('#/e2/wrong');
       } else if (h.startsWith('#/e2')) {
-        goE2Home();
+        if (window.__e2Origin === '#/me') location.replace('#/me');
+        else goE2Home();
       } else if (h.startsWith('#/writing')) {
         window.goWritingHome();
       } else if (h.startsWith('#/paper/')) {

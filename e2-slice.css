@@ -7,7 +7,7 @@ body.in-e2 .top { display: none !important; }
 body.in-e2 main {
   max-width: 720px;
   margin: 0 auto;
-  padding: max(10px, env(safe-area-inset-top, 0px)) 16px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: max(10px, env(safe-area-inset-top, 0px)) 16px calc(32px + env(safe-area-inset-bottom, 0px));
 }
 .e2s-wrap {
   max-width: 720px;
@@ -768,6 +768,20 @@ body.in-e2 main {
   contain-intrinsic-size: 72px;
 }
 .e2s-list-row:last-child { border-bottom: none; }
+.e2s-wrong-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.e2s-row-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 
 /* Vocab Flashcard */
 .e2s-flash { text-align: center; padding: 28px 16px 20px; }
@@ -827,7 +841,7 @@ body.in-e2 main {
 }
 
 @media (max-width: 640px) {
-  body.in-e2 main { padding: max(8px, env(safe-area-inset-top, 0px)) 12px calc(88px + env(safe-area-inset-bottom, 0px)); }
+  body.in-e2 main { padding: max(8px, env(safe-area-inset-top, 0px)) 12px calc(28px + env(safe-area-inset-bottom, 0px)); }
   .e2s-wrap { padding: 0; }
   .e2s-sheet { padding: 16px 15px; border-radius: 14px; }
   .e2s-passage { padding: 13px 14px; font-size: 16px; }
@@ -836,7 +850,7 @@ body.in-e2 main {
   .e2s-pop {
     left: 12px !important;
     right: 12px !important;
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
     top: auto !important;
     width: auto;
   }
