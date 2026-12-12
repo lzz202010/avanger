@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = '/Users/LZZ/Desktop/avanger';
-const PLUS_ROOT = path.join(BASE, '补丁包plus');
+const PLUS_ROOT = path.join(BASE, '_materials/04-补丁源/补丁包plus');
 const OUT_PATH = path.join(BASE, 'patches/math-plus.js');
 
 const modelsRaw = JSON.parse(fs.readFileSync(path.join(PLUS_ROOT, 'math/models-math.json'), 'utf8'));

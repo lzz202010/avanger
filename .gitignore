@@ -1,11 +1,6 @@
 .DS_Store
 
-# 本地学习资料 / 原始素材（约 118MB，不发布）
+# 本地学习资料 / 原始素材（约 460MB，不发布）
 /_materials/
-/写做做/
 /.workbuddy/
 /启动avanger.command
-
-# 补丁包 Plus 源文件 / 课程讲义（本地素材，不发布）
-/补丁包plus/
-/英语二 讲义/

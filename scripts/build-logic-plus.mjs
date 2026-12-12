@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-/* 把 补丁包plus/logic/*.json 编译成 patches/logic-plus.js（window.AV_LOGIC_PLUS）
+/* 把 _materials/04-补丁源/补丁包plus/logic/*.json 编译成 patches/logic-plus.js（window.AV_LOGIC_PLUS）
    结构：{ v, years:{ '2026': {scope, overview:[...] } }, items:{ 'g2026-26': {pattern, sym, point, intuition, trap} } }
    只读 JSON，不改 data-logic.js。 */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = '/Users/LZZ/Desktop/avanger';
-const SRC_DIR = path.join(BASE, '补丁包plus/logic');
+const SRC_DIR = path.join(BASE, '_materials/04-补丁源/补丁包plus/logic');
 const OUT_PATH = path.join(BASE, 'patches/logic-plus.js');
 
 const years = {};

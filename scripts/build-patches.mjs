@@ -5,8 +5,8 @@ import vm from 'node:vm';
 
 const BASE = '/Users/LZZ/Desktop/avanger';
 const DIRS = [
-  path.join(BASE, '_materials/补丁包/已嵌入'),
-  path.join(BASE, '_materials/补丁包/待嵌入')
+  path.join(BASE, '_materials/04-补丁源/补丁包/已嵌入'),
+  path.join(BASE, '_materials/04-补丁源/补丁包/待嵌入')
 ];
 const OUT_DIR = path.join(BASE, 'patches');
 const VER = '26120501';

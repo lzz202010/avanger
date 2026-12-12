@@ -24,7 +24,7 @@
 | `sw.js` `manifest.json` `icon-*` | PWA 资源 | ✅ |
 | `patches/` | 运行时补丁：`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`、`math-plus.js`、`logic-plus.js`（补丁包 Plus 产物） | ✅ |
 | `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`build-plus-patch.mjs`、`build-logic-plus.mjs`、`bump.mjs`） | ✅ |
-| `_materials/` | 课程资料、真题 PDF、补丁包原始文件（约 118MB） | ❌ git 忽略 |
+| `_materials/` | 本地素材（约 460MB，不发布）：`01-真题与笔记/`、`02-课程讲义/`（含 写做做、英语二 讲义）、`03-题库/`、`04-补丁源/`（`补丁包`、`补丁包plus`）、`05-杂项/` | ❌ git 忽略 |
 | `启动avanger.command` | 本地预览脚本（python3 http.server 8336） | ❌ git 忽略 |
 
 ## 数据流
@@ -60,9 +60,9 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 
 - **不要改 `data-*.js` 的字段结构**（`qs[].id/stem/c1/c2/ans/t/kind` 等）——手机端 IndexedDB 存着旧数据，没有迁移逻辑。
 - **不要改 localStorage key**：`e2.manual`、`e2.myans`、`e2.notes.v1`、`e2.vocab.v1`、`e2.wr2.*.v1` 等，改了就是老用户数据丢失。
-- **不要把 `_materials/` 加进部署集**：里面是课程 PDF 与补丁包，118MB 且不应公开。
-- 补丁：用 `node scripts/build-patches.mjs` 将 `_materials/补丁包/` 合并编译为 `patches/math-bundle.js`、`patches/logic-bundle.js`、`patches/writing-bundle.js`，由 `app.js` / `writing.js` 运行时覆盖加载，不改 `data-*.js`。用 `node scripts/bump.mjs <tag>` 同步全部版本号。
-- 补丁包 Plus（`补丁包plus/`）：`node scripts/build-plus-patch.mjs` → `patches/math-plus.js`（`window.AV_MATH_PLUS`）；`node scripts/build-logic-plus.mjs` → `patches/logic-plus.js`（`window.AV_LOGIC_PLUS`，字段 `pattern/sym/point/intuition/trap`）。**逻辑题只要命中 Plus，就直接用「通透解析」替换原来的常规解析**（`formatSol()` 里 `subj === 'logic'` 提前返回），数学仍是 Plus 置顶 + 常规解析折叠。
+- **不要把 `_materials/` 加进部署集**：里面是课程 PDF 与补丁源，约 460MB 且不应公开。
+- 补丁：用 `node scripts/build-patches.mjs` 将 `_materials/04-补丁源/补丁包/` 合并编译为 `patches/math-bundle.js`、`patches/logic-bundle.js`、`patches/writing-bundle.js`，由 `app.js` / `writing.js` 运行时覆盖加载，不改 `data-*.js`。用 `node scripts/bump.mjs <tag>` 同步全部版本号。
+- 补丁包 Plus（`_materials/04-补丁源/补丁包plus/`）：`node scripts/build-plus-patch.mjs` → `patches/math-plus.js`（`window.AV_MATH_PLUS`）；`node scripts/build-logic-plus.mjs` → `patches/logic-plus.js`（`window.AV_LOGIC_PLUS`，字段 `pattern/sym/point/intuition/trap`）。**逻辑题只要命中 Plus，就直接用「通透解析」替换原来的常规解析**（`formatSol()` 里 `subj === 'logic'` 提前返回），数学仍是 Plus 置顶 + 常规解析折叠。
 
 ## 常见任务 → 去哪改
 
@@ -71,7 +71,7 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 | 首页/导航/路由 | `app.js`（路由表）+ `index.html`（`<nav>`） |
 | 增删考点/套卷 | `files.js` 的 `UMETA`，题库内容在对应 `data-*.js` |
 | 答题/判分/计时 | `app.js`（`elasticSec`、判分相关函数） |
-| 逻辑解析正文 | `patches/logic-plus.js`（`补丁包plus/logic/*.json` 编译）+ `app.js` 的 `renderLogicPlusHero()` |
+| 逻辑解析正文 | `patches/logic-plus.js`（`_materials/04-补丁源/补丁包plus/logic/*.json` 编译）+ `app.js` 的 `renderLogicPlusHero()` |
 | 逻辑年度命题骨架 | `app.js` 的 `logicYearMapHtml()`，数据来自补丁包 `meta.macroOverview`（`.lg-map` 样式） |
 | 练习页左右分屏 | `app.js` `viewSession()` 的 `bodyL`/`bodyR`（题目+选项 / 解析）与 `style.css` 的 `.qleft/.qright/--qsplit`（可拖动，双击复位） |
 | 写作模块 | `writing.js` + `writing-data.js` + `writing.css` |

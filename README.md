@@ -7,13 +7,36 @@
 
 ## 结构
 
+根目录只放**要发布的站点代码**：
+
 - `index.html` / `style.css` / `app.js`：主界面与逻辑
 - `data-*.js`、`writing-*.js`、`files.js`、`logic-notes-index.js`：题库与解析数据
 - `figs/`：题目图片
 - `e2/`：子应用（词汇 / 写作 / PDF 资料）
 - `vendor/`：KaTeX、marked、html2canvas 等本地依赖
 - `or/`：阅读题库卡片
+- `patches/`：运行时补丁（含 `math-plus.js`、`logic-plus.js`）
+- `scripts/`：补丁打包与版本号脚本
 - `sw.js` / `manifest.json` / `icon-*`：PWA 资源
+
+本地素材（不发布、已被 git 忽略）统一放 `_materials/`：
+
+| 目录 | 内容 |
+|---|---|
+| `01-真题与笔记/` | 管综逻辑真题笔记 01–08、历年真题加课笔记 |
+| `02-课程讲义/` | 课程讲义 docx 汇总、写作全程班、数学/几何/代数点睛、写做做（52 份 PDF）、英语二讲义 |
+| `03-题库/` | 新东方管综模拟卷及解析 |
+| `04-补丁源/` | `补丁包/`（考场速解源）、`补丁包plus/`（通透解析源 + 审校脚本 + 预览页） |
+| `05-杂项/` | type-lab 等实验页 |
+
+## 素材更新后重建补丁
+
+```bash
+node scripts/build-plus-patch.mjs    # 补丁包plus → patches/math-plus.js
+node scripts/build-logic-plus.mjs    # 补丁包plus → patches/logic-plus.js
+node scripts/build-patches.mjs       # 补丁包 → patches/*-bundle.js
+node scripts/bump.mjs <tag>          # 同步全站版本戳
+```
 
 ## 部署
 
