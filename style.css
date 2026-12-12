@@ -2966,32 +2966,49 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 /* 逻辑通透解析（补丁包 Plus · pattern/sym/point/intuition/trap） */
+.sol-plus-hero,
+.sol-plus-body,
+.sol-plus-row { min-width: 0; }
+.sol-plus-mod {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sol-plus-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
 .sol-plus-lg .sol-plus-mod {
   white-space: normal;
-  max-width: 64%;
-  text-align: right;
+  max-width: 100%;
   line-height: 1.5;
   border-radius: 8px;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 .sol-plus-sub {
-  margin: -4px 0 2px;
+  max-width: 100%;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--soft);
+  overflow-wrap: anywhere;
 }
 .sol-plus-line {
-  position: relative;
-  padding-left: 10px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .sol-plus-line + .sol-plus-line {
   margin-top: 4px;
 }
-.sol-plus-line::before {
-  content: '·';
-  position: absolute;
-  left: 1px;
-  color: var(--mute);
-  font-weight: 700;
+.sol-plus-lg .sol-plus-row > div {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .sol-plus-row.is-trans .sol-plus-k {
   color: var(--soft);
@@ -3419,6 +3436,8 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
 /* 逻辑年度命题骨架（补丁包 Plus · macroOverview） */
 .lg-map {
   margin: 0 0 12px;
+  max-width: 100%;
+  min-width: 0;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--card);
@@ -3429,6 +3448,7 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
   padding: 9px 13px;
   cursor: pointer;
   list-style: none;

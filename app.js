@@ -1799,7 +1799,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121225';
+  const v = '?v=26121230';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1879,7 +1879,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121225';
+  t.src = 'data-math-formulas.js?v=26121230';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1887,7 +1887,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121225';
+  t.src = 'logic-notes-index.js?v=26121230';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -4394,8 +4394,10 @@ function renderLogicPlusHero(p) {
     rows.push(`<div class="sol-plus-row is-trap"><span class="sol-plus-k">陷阱</span><div>${esc(p.trap)}</div></div>`);
   }
   return `<div class="sol-fast-hero sol-plus-hero sol-plus-lg">
-    <div class="sol-fast-h"><span>通透解析</span>${main ? `<span class="sol-plus-mod">${esc(main)}</span>` : ''}</div>
-    ${sub ? `<div class="sol-plus-sub">${esc(sub)}</div>` : ''}
+    <div class="sol-plus-head">
+      ${main ? `<span class="sol-plus-mod">${esc(main)}</span>` : ''}
+      ${sub ? `<span class="sol-plus-sub">${esc(sub)}</span>` : ''}
+    </div>
     <div class="sol-plus-body">${rows.join('')}</div>
   </div>`;
 }
