@@ -162,29 +162,39 @@ function reindexBank(d, subj) {
 }
 /* 解析补丁包体积大（gzip 约 470KB），放到题库就绪之后的空闲时间再拉，不挡首屏 */
 function loadPatchBundle(subj, d) {
-  if (d.__bundle) return;
+  if (d.__bundle || d.__bundleLoading) return;
   const bv = window.UFILES.b || '26120521';
   const url = subj === 'math' ? 'patches/math-bundle.js?v=' + bv
     : subj === 'logic' ? 'patches/logic-bundle.js?v=' + bv : null;
   if (!url) return;
-  const have = subj === 'math' ? window.AV_PATCH_MATH : window.AV_PATCH_LOGIC;
+  const haveMain = subj === 'math' ? !!window.AV_PATCH_MATH : !!window.AV_PATCH_LOGIC;
+  const haveAll = subj === 'math'
+    ? (haveMain && !!window.AV_MATH_FAST_UPGRADE && !!window.AV_MATH_PLUS)
+    : haveMain;
   const apply = function () {
+    d.__bundleLoading = 0;
     if (mergePatchBundle(d, subj)) {
       d.__bundle = 1;
       reindexBank(d, subj);
       document.dispatchEvent(new CustomEvent('av:bundle', { detail: { subj: subj } }));
     }
   };
-  if (have) { apply(); return; }
+  if (haveAll) { apply(); return; }
+  d.__bundleLoading = 1;
   const pre = (window.__QS && window.__QS.subj === subj && window.__QS.bundle) ? window.__QS.bundle : null;
-  const mainP = pre ? pre.catch(function () { return scriptInject(url); }) : scriptInject(url);
+  const mainP = haveMain ? Promise.resolve()
+    : (pre ? pre.catch(function () { return scriptInject(url); }) : scriptInject(url));
   const extraP = (subj === 'math' && !window.AV_MATH_FAST_UPGRADE)
-    ? scriptInject('patches/math-fast-upgrade.js?v=' + bv).catch(function () {})
+    ? ((window.__QS && window.__QS.subj === 'math' && window.__QS.fastUp)
+      ? window.__QS.fastUp.catch(function () { return scriptInject('patches/math-fast-upgrade.js?v=' + bv); })
+      : scriptInject('patches/math-fast-upgrade.js?v=' + bv)).catch(function () {})
     : Promise.resolve();
   const plusP = (subj === 'math' && !window.AV_MATH_PLUS)
-    ? scriptInject('patches/math-plus.js?v=' + bv).catch(function () {})
+    ? ((window.__QS && window.__QS.subj === 'math' && window.__QS.plus)
+      ? window.__QS.plus.catch(function () { return scriptInject('patches/math-plus.js?v=' + bv); })
+      : scriptInject('patches/math-plus.js?v=' + bv)).catch(function () {})
     : Promise.resolve();
-  Promise.all([mainP, extraP, plusP]).then(apply).catch(function () {});
+  Promise.all([mainP, extraP, plusP]).then(apply).catch(function () { d.__bundleLoading = 0; });
 }
 function loadData(subj) {
   if (DATA[subj] && DATA[subj].byId) return Promise.resolve(DATA[subj]);
@@ -1780,7 +1790,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121201';
+  const v = '?v=26121202';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1860,7 +1870,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121201';
+  t.src = 'data-math-formulas.js?v=26121202';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1868,7 +1878,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121201';
+  t.src = 'logic-notes-index.js?v=26121202';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -7256,7 +7266,7 @@ setTimeout(autoSnap, 1500);
 document.addEventListener('av:bundle', function () {
   try {
     const pred = document.getElementById('tpPredict');
-    if (document.querySelector('.q') || (pred && !pred.innerHTML.trim())) route();
+    if (document.querySelector('.q, #pkList') || (pred && !pred.innerHTML.trim())) route();
   } catch (e) {}
 });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
