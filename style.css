@@ -2965,6 +2965,45 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   color: var(--ok);
   background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
+/* 逻辑通透解析（补丁包 Plus · pattern/sym/point/intuition/trap） */
+.sol-plus-lg .sol-plus-mod {
+  white-space: normal;
+  max-width: 64%;
+  text-align: right;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+.sol-plus-sub {
+  margin: -4px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.sol-plus-line {
+  position: relative;
+  padding-left: 10px;
+}
+.sol-plus-line + .sol-plus-line {
+  margin-top: 4px;
+}
+.sol-plus-line::before {
+  content: '·';
+  position: absolute;
+  left: 1px;
+  color: var(--mute);
+  font-weight: 700;
+}
+.sol-plus-row.is-trans .sol-plus-k {
+  color: var(--soft);
+  background: color-mix(in srgb, var(--soft) 14%, transparent);
+}
+.sol-plus-row.is-trap .sol-plus-k {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 11%, transparent);
+}
+.sol-plus-row.is-trap > div {
+  color: var(--soft);
+}
 .sol-reg-hero {
   background: var(--card);
   border-color: var(--line);
@@ -3377,6 +3416,41 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   color: var(--acc);
   font-weight: 600;
 }
+/* 逻辑年度命题骨架（补丁包 Plus · macroOverview） */
+.lg-map {
+  margin: 0 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  overflow: hidden;
+}
+.lg-map > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+}
+.lg-map > summary::-webkit-details-marker { display: none; }
+.lg-map > summary b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.lg-map > summary span { font-size: 12px; color: var(--mute); }
+.lg-map[open] > summary { border-bottom: 1px solid var(--line); }
+.lg-map-body { padding: 10px 13px 12px; }
+.lg-map-scope { font-size: 12px; color: var(--mute); margin-bottom: 6px; }
+.lg-map-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--soft);
+}
+.lg-map-list li::marker { color: var(--acc); font-weight: 600; }
 .pk-sheet {
   border-radius: 14px;
   border: 1px solid var(--line);

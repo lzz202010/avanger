@@ -136,6 +136,12 @@ function mergePatchBundle(d, subj) {
       if (plusItems[q.id]) q.plus = plusItems[q.id];
     });
   }
+  if (subj === 'logic' && window.AV_LOGIC_PLUS && window.AV_LOGIC_PLUS.items) {
+    const plusItems = window.AV_LOGIC_PLUS.items;
+    d.qs.forEach(function (q) {
+      if (plusItems[q.id]) q.plus = plusItems[q.id];
+    });
+  }
   if (Array.isArray(bundle.mocks)) {
     const existQ = new Set(d.qs.map(function (q) { return q.id; }));
     d.papers = d.papers || [];
@@ -170,7 +176,7 @@ function loadPatchBundle(subj, d) {
   const haveMain = subj === 'math' ? !!window.AV_PATCH_MATH : !!window.AV_PATCH_LOGIC;
   const haveAll = subj === 'math'
     ? (haveMain && !!window.AV_MATH_FAST_UPGRADE && !!window.AV_MATH_PLUS)
-    : haveMain;
+    : (haveMain && !!window.AV_LOGIC_PLUS);
   const apply = function () {
     d.__bundleLoading = 0;
     if (mergePatchBundle(d, subj)) {
@@ -189,10 +195,13 @@ function loadPatchBundle(subj, d) {
       ? window.__QS.fastUp.catch(function () { return scriptInject('patches/math-fast-upgrade.js?v=' + bv); })
       : scriptInject('patches/math-fast-upgrade.js?v=' + bv)).catch(function () {})
     : Promise.resolve();
-  const plusP = (subj === 'math' && !window.AV_MATH_PLUS)
-    ? ((window.__QS && window.__QS.subj === 'math' && window.__QS.plus)
-      ? window.__QS.plus.catch(function () { return scriptInject('patches/math-plus.js?v=' + bv); })
-      : scriptInject('patches/math-plus.js?v=' + bv)).catch(function () {})
+  const plusSrc = subj === 'math' ? 'patches/math-plus.js?v=' + bv
+    : subj === 'logic' ? 'patches/logic-plus.js?v=' + bv : null;
+  const plusDone = subj === 'math' ? !!window.AV_MATH_PLUS : !!window.AV_LOGIC_PLUS;
+  const plusP = (plusSrc && !plusDone)
+    ? ((window.__QS && window.__QS.subj === subj && window.__QS.plus)
+      ? window.__QS.plus.catch(function () { return scriptInject(plusSrc); })
+      : scriptInject(plusSrc)).catch(function () {})
     : Promise.resolve();
   Promise.all([mainP, extraP, plusP]).then(apply).catch(function () { d.__bundleLoading = 0; });
 }
@@ -1790,7 +1799,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121202';
+  const v = '?v=26121225';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1870,7 +1879,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121202';
+  t.src = 'data-math-formulas.js?v=26121225';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1878,7 +1887,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121202';
+  t.src = 'logic-notes-index.js?v=26121225';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -4351,6 +4360,7 @@ function formatFastTrack(rawHtml) {
 function renderPlusHero(q) {
   const p = q && q.plus;
   if (!p) return '';
+  if (p.pattern || (p.sym && p.sym.length)) return renderLogicPlusHero(p);
   const models = (window.AV_MATH_PLUS && window.AV_MATH_PLUS.models) || {};
   const m = p.modelId && models[p.modelId];
   const badgeTxt = m ? m.name : (p.tag || '');
@@ -4361,6 +4371,32 @@ function renderPlusHero(q) {
       <div class="sol-plus-row is-break"><span class="sol-plus-k">破雾</span><div>${protectMathLT(p.breakthrough)}</div></div>
       <div class="sol-plus-row is-model"><span class="sol-plus-k">规律</span><div>${protectMathLT(p.model)}</div></div>
     </div>
+  </div>`;
+}
+/* 逻辑补丁包 Plus：pattern / sym(条件翻译) / point(破局) / intuition(直觉) / trap(陷阱) */
+function renderLogicPlusHero(p) {
+  const pat = String(p.pattern || '').trim();
+  const cut = pat.indexOf(' · ');
+  const main = cut > 0 ? pat.slice(0, cut) : pat;
+  const sub = cut > 0 ? pat.slice(cut + 3) : '';
+  const lines = (arr) => (arr || []).filter(Boolean).map(x => `<div class="sol-plus-line">${esc(x)}</div>`).join('');
+  const rows = [];
+  if (p.sym && p.sym.length) {
+    rows.push(`<div class="sol-plus-row is-trans"><span class="sol-plus-k">翻译</span><div>${lines(p.sym)}</div></div>`);
+  }
+  if (p.point && p.point.length) {
+    rows.push(`<div class="sol-plus-row is-break"><span class="sol-plus-k">破局</span><div>${lines(p.point)}</div></div>`);
+  }
+  if (p.intuition) {
+    rows.push(`<div class="sol-plus-row is-model"><span class="sol-plus-k">直觉</span><div>${esc(p.intuition)}</div></div>`);
+  }
+  if (p.trap) {
+    rows.push(`<div class="sol-plus-row is-trap"><span class="sol-plus-k">陷阱</span><div>${esc(p.trap)}</div></div>`);
+  }
+  return `<div class="sol-fast-hero sol-plus-hero sol-plus-lg">
+    <div class="sol-fast-h"><span>通透解析</span>${main ? `<span class="sol-plus-mod">${esc(main)}</span>` : ''}</div>
+    ${sub ? `<div class="sol-plus-sub">${esc(sub)}</div>` : ''}
+    <div class="sol-plus-body">${rows.join('')}</div>
   </div>`;
 }
 function renderDeepTop(q) {
@@ -4444,7 +4480,7 @@ function formatSol(subj, q, ax) {
     const promotedFastFold = (hasPlus && hasFast)
       ? `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${vizHtml}<div class="sol-fast-body">${formatFastTrack(q.tracks.fast)}</div>${q.tracks.stopLoss ? `<div class="sol-stop-row"><span class="sol-stop-tag">止损</span><div>${q.tracks.stopLoss}</div></div>` : ''}</div></details>`
       : '';
-    if (hasPlus && hasFast) {
+    if (hasPlus && hasFast && subj !== 'logic') {
       return deepTop + promotedFastFold + deepHtml;
     }
     if (!hasPlus && hasFast) {
@@ -4557,6 +4593,8 @@ function formatSol(subj, q, ax) {
       return deepTop + ahaHtml + vizHtml + bodyHtml + endHtml + guessRev + takeaway + deepHtml;
     }
     if (subj === 'logic') {
+      /* 逻辑补丁包 Plus 已覆盖的题：直接用通透解析替换原常规解析（不再跑旧解析管线） */
+      if (q.plus) return renderDeepTop(q) + renderDeepExtras(q, ax, true);
       const CIRC = '⓪①②③④⑤⑥⑦⑧⑨';
       // 1. 清洗题库遗留丑陋内联 HTML 样式（箭头 span、圆圈 span、div 外壳）
       const cleanRaw = raw
@@ -4860,9 +4898,6 @@ function formatSol(subj, q, ax) {
       const logicTip = (!q.ironRule && (needBoost || (ax && ax.peek))) ? subTip('logic', q.t, q.sub) : '';
       const logicTakeaway = logicTip ? `<div class="sol-takeaway"><b>思路点拨</b>${esc(logicTip)}</div>` : '';
 
-      if (hasPlus) {
-        return deepTop + `<details class="sol-fold sol-reg-fold"><summary>常规解析</summary><div class="sol-fold-in">${ahaHtml}${legendHtml}${vizHtml}${blocks.join('')}${logicTakeaway}</div></details>` + deepHtml;
-      }
       return deepTop + ahaHtml + legendHtml + vizHtml + blocks.join('') + guessRev + logicTakeaway + deepHtml;
     }
     if (subj === 'gk') {
@@ -5061,7 +5096,7 @@ function viewSession() {
       const ks = (!ax.ok && !ax.skip && cardX && cardX.w > 0 && !cardX.rm) ? kindState(cur.subj, x) : null;
       const stdSec = secOf(cur.subj, qx.t);
       const solHtml = formatSol(cur.subj, qx, ax);
-      const wrongNote = (!ax.ok && !ax.skip && ax.p && (cur.subj === 'logic' || cur.subj === 'gk') && !/sol-opt-row[^"]*is-pick/.test(solHtml))
+      const wrongNote = (!ax.ok && !ax.skip && ax.p && !qx.plus && (cur.subj === 'logic' || cur.subj === 'gk') && !/sol-opt-row[^"]*is-pick/.test(solHtml))
         ? extractWrongOptNote(qx.sol, ax.p)
         : '';
       const fastBadge = (ax.ok && ax.prevSlow && ax.t <= stdSec)
@@ -5869,6 +5904,21 @@ function viewPapers() {
 }
 
 /* ───────────── 真题/套卷浏览页 (#/paper/:subj/:pid · 统一纸面列表 + 整条遮罩揭晓) ───────────── */
+/* 逻辑年度命题骨架（来自补丁包 Plus 的 meta.macroOverview，仅在套卷页展示） */
+function logicYearMapHtml(subj, p) {
+  const plus = window.AV_LOGIC_PLUS;
+  if (subj !== 'logic' || !plus || !plus.years || !p) return '';
+  const y = Number(p.y) || 0;
+  const box = y && plus.years[y];
+  if (!box || !Array.isArray(box.overview) || !box.overview.length) return '';
+  return `<details class="lg-map">
+    <summary><b>${esc(String(y))} 命题骨架</b><span>${box.overview.length} 条主线 · 先看地图再动笔</span></summary>
+    <div class="lg-map-body">
+      ${box.scope ? `<div class="lg-map-scope">${esc(box.scope)}</div>` : ''}
+      <ol class="lg-map-list">${box.overview.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    </div>
+  </details>`;
+}
 function viewPaperLookup(subj, pid) {
   if (!SUBJ[subj] || OFFLINE_MODS[subj]) { location.replace('#/'); return; }
   html(`<div class="pk-top"><a class="back" href="#/" id="pkBack">← 考点</a></div>
@@ -5940,6 +5990,7 @@ function viewPaperLookup(subj, pid) {
         <button type="button" class="pk-pill" id="pkTogAns">显示答案</button>
       </div>
     </div>
+    ${logicYearMapHtml(subj, p)}
     <section class="pk-sheet" id="pkList">
       ${qs.map((q, idx) => {
         const no = qNoOf(q, idx + 1);
@@ -7074,7 +7125,11 @@ function ensureSearchIdx(d, subj) {
     const src = `${q.src || ''} ${y ? `${y} ${String(y).slice(-2)}年 ${y}-${no} ${y}年${no}题` : ''} ${no ? `第${no}题` : ''} ${q.id || ''}`.toLowerCase();
     const meta = `${topicName(subj, q.t)} ${q.sub || ''} ${q.tag || ''} ${kindLbl} ${typeLbl}`.toLowerCase();
     const stemRaw = `${cleanPreview(q)} ${plainText(q.stem)} ${plainText(q.c1)} ${plainText(q.c2)} ${plainText((q.opts || []).join(' '))}`.toLowerCase();
-    const plusTxt = q.plus ? `${q.plus.tag || ''} ${plainText(q.plus.blindspot)} ${plainText(q.plus.breakthrough)} ${plainText(q.plus.model)}` : '';
+    const plusTxt = q.plus
+      ? (q.plus.pattern
+        ? `${q.plus.pattern} ${plainText((q.plus.sym || []).join(' '))} ${plainText((q.plus.point || []).join(' '))} ${plainText(q.plus.intuition)} ${plainText(q.plus.trap)}`
+        : `${q.plus.tag || ''} ${plainText(q.plus.blindspot)} ${plainText(q.plus.breakthrough)} ${plainText(q.plus.model)}`)
+      : '';
     const fast = `${plusTxt} ${plainText(q.tracks && q.tracks.fast)} ${plainText(q.ironRule)}`.toLowerCase();
     const blasts = q.blasts ? Object.values(q.blasts).map(plainText).join(' ') : '';
     const sol = `${plainText(q.sol)} ${blasts}`.toLowerCase();

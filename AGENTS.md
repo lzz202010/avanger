@@ -22,8 +22,8 @@
 | `figs/` | 题目图片（约 2680 个） | ✅ |
 | `vendor/` | KaTeX、marked、html2canvas 本地依赖 | ✅ |
 | `sw.js` `manifest.json` `icon-*` | PWA 资源 | ✅ |
-| `patches/` | 运行时编译补丁包（`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`） | ✅ |
-| `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`bump.mjs`） | ✅ |
+| `patches/` | 运行时补丁：`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`、`math-plus.js`、`logic-plus.js`（补丁包 Plus 产物） | ✅ |
+| `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`build-plus-patch.mjs`、`build-logic-plus.mjs`、`bump.mjs`） | ✅ |
 | `_materials/` | 课程资料、真题 PDF、补丁包原始文件（约 118MB） | ❌ git 忽略 |
 | `启动avanger.command` | 本地预览脚本（python3 http.server 8336） | ❌ git 忽略 |
 
@@ -39,15 +39,15 @@ index.html → files.js (U.FILES/UMETA) → app.js
 
 ## 版本戳分布（改动前必查）
 
-| 位置 | 现状 |
+| 位置 | 现状（`node scripts/bump.mjs <tag>` 一键同步） |
 |---|---|
-| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26120424` ×1（app.js）、`?v=26120313` ×3（writing.css、e2-native.css、files.js）、`?v=26120403` ×1（style.css） |
+| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26121224` ×8（app.js、style.css、files.js、writing.css、e2-native.css 等） |
 | `manifest.json` | 3 个图标 `?v=26120414` |
-| `app.js` | 内部 5 处（`26120313` ×3、`26120403` ×2） |
-| `sw.js` | `CACHE = 'avanger-26120403'` |
+| `app.js` | 字面量 3 处 + `const v='?v=26121224'`（其余靠 `UFILES.b` 拼） |
+| `sw.js` | `CACHE = 'avanger-26121224'` |
 | `e2/sw.js` | `CACHE = 'e2-v24'` |
 
-没有单一真相源，改版本要同时改这 5 处（约 20 个字符串）。下一步计划加 `scripts/bump.mjs` 一键重写。
+补丁 URL 一律用 `window.UFILES.b` 动态拼接（`files.js` 里 `"b"` 字段），改版本必须跑 `bump.mjs`，否则手机上会命中旧补丁缓存。
 
 ## 常用命令
 
@@ -62,6 +62,7 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 - **不要改 localStorage key**：`e2.manual`、`e2.myans`、`e2.notes.v1`、`e2.vocab.v1`、`e2.wr2.*.v1` 等，改了就是老用户数据丢失。
 - **不要把 `_materials/` 加进部署集**：里面是课程 PDF 与补丁包，118MB 且不应公开。
 - 补丁：用 `node scripts/build-patches.mjs` 将 `_materials/补丁包/` 合并编译为 `patches/math-bundle.js`、`patches/logic-bundle.js`、`patches/writing-bundle.js`，由 `app.js` / `writing.js` 运行时覆盖加载，不改 `data-*.js`。用 `node scripts/bump.mjs <tag>` 同步全部版本号。
+- 补丁包 Plus（`补丁包plus/`）：`node scripts/build-plus-patch.mjs` → `patches/math-plus.js`（`window.AV_MATH_PLUS`）；`node scripts/build-logic-plus.mjs` → `patches/logic-plus.js`（`window.AV_LOGIC_PLUS`，字段 `pattern/sym/point/intuition/trap`）。**逻辑题只要命中 Plus，就直接用「通透解析」替换原来的常规解析**（`formatSol()` 里 `subj === 'logic'` 提前返回），数学仍是 Plus 置顶 + 常规解析折叠。
 
 ## 常见任务 → 去哪改
 
@@ -70,6 +71,8 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 | 首页/导航/路由 | `app.js`（路由表）+ `index.html`（`<nav>`） |
 | 增删考点/套卷 | `files.js` 的 `UMETA`，题库内容在对应 `data-*.js` |
 | 答题/判分/计时 | `app.js`（`elasticSec`、判分相关函数） |
+| 逻辑解析正文 | `patches/logic-plus.js`（`补丁包plus/logic/*.json` 编译）+ `app.js` 的 `renderLogicPlusHero()` |
+| 逻辑年度命题骨架 | `app.js` 的 `logicYearMapHtml()`，数据来自补丁包 `meta.macroOverview`（`.lg-map` 样式） |
 | 练习页左右分屏 | `app.js` `viewSession()` 的 `bodyL`/`bodyR`（题目+选项 / 解析）与 `style.css` 的 `.qleft/.qright/--qsplit`（可拖动，双击复位） |
 | 写作模块 | `writing.js` + `writing-data.js` + `writing.css` |
 | 词汇/子应用 | `e2/`（独立入口，自带样式与 SW） |
