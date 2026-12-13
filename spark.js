@@ -5,6 +5,63 @@
   const SPARK_VER = '火种计划 v1.0';
   const STORE_KEY = 'av.spark.v1';
 
+  /* ───────────── 外观：黑曜石（默认）/ 亮色 ─────────────
+     只在火种路由内生效：离开 #/spark* 自动摘掉 spark-light，不影响全站主题。
+     偏好独立存在 localStorage['av.spark.theme']，不动既有状态结构。 */
+  const THEME_KEY = 'av.spark.theme';
+  const LIGHT_THEME_COLOR = '#f5f6f8';
+  function getSparkTheme() {
+    try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; }
+  }
+  function inSpark() { return document.documentElement.classList.contains('in-spark'); }
+  const DARK_THEME_COLOR = '#0b0d13';   // 与 app.js / index.html 里火种的黑曜石主题色保持一致
+  function syncSparkThemeColor() {
+    if (!inSpark()) return;
+    const want = getSparkTheme() === 'light' ? LIGHT_THEME_COLOR : DARK_THEME_COLOR;
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      if (m.hasAttribute('media')) m.removeAttribute('media');
+      if (m.content !== want) m.content = want;
+    });
+  }
+  function applySparkTheme() {
+    const root = document.documentElement;
+    const light = inSpark() && getSparkTheme() === 'light';
+    if (root.classList.contains('spark-light') !== light) root.classList.toggle('spark-light', light);
+    syncSparkThemeColor();
+    document.querySelectorAll('[data-sp-theme]').forEach(b => {
+      const tip = light ? '切换到黑曜石' : '切换到亮色';
+      b.innerHTML = light ? SVG_MOON : SVG_SUN;
+      b.title = tip;
+      b.setAttribute('aria-label', tip);
+      b.setAttribute('aria-pressed', light ? 'true' : 'false');
+    });
+  }
+  /* 圆形图标按钮：沿用 spark.css 里已有的 .sp-theme-btn / .sp-hub-r 样式 */
+  const SVG_SUN = '<svg class="sp-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>';
+  const SVG_MOON = '<svg class="sp-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/></svg>';
+  function themeBtnHtml() {
+    const light = getSparkTheme() === 'light';
+    const tip = light ? '切换到黑曜石' : '切换到亮色';
+    return `<button type="button" class="sp-theme-btn" data-sp-theme title="${tip}" aria-label="${tip}" aria-pressed="${light ? 'true' : 'false'}">${light ? SVG_MOON : SVG_SUN}</button>`;
+  }
+  function bindThemeBtn(app) {
+    const b = app && app.querySelector('[data-sp-theme]');
+    if (b) b.onclick = () => {
+      try { localStorage.setItem(THEME_KEY, getSparkTheme() === 'light' ? 'dark' : 'light'); } catch (e) {}
+      applySparkTheme();
+    };
+  }
+  /* 路由切换（app.js 会改 html 的 in-spark 与主题色 meta）时自动跟随，不改 app.js */
+  (function watchSparkRoute() {
+    try {
+      const root = document.documentElement;
+      new MutationObserver(applySparkTheme).observe(root, { attributes: true, attributeFilter: ['class'] });
+      document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+        new MutationObserver(syncSparkThemeColor).observe(m, { attributes: true, attributeFilter: ['content', 'media'] });
+      });
+    } catch (e) {}
+  })();
+
   /* 统一 1.5px 描边几何 SVG 图标系统（零 emoji） */
   const SVG = {
     lock: '<svg class="sp-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
@@ -444,7 +501,7 @@
       document.head.appendChild(s);
     });
   }
-  function getVer() { return (window.UFILES && window.UFILES.b) || '26121424'; }
+  function getVer() { return (window.UFILES && window.UFILES.b) || '26122030'; }
 
   function ensureSubjectData(subj) {
     const H = window.AV_HOST || {};
@@ -806,13 +863,14 @@
       <div class="sp-hub-in">
         <div class="sp-hub-head">
           <h1 class="sp-hub-title">火种计划</h1>
-          <span class="sp-ver">${SPARK_VER}</span>
+          <span class="sp-hub-r"><span class="sp-ver">${SPARK_VER}</span>${themeBtnHtml()}</span>
         </div>
         <div class="sp-grid">${tilesHtml}</div>
         <div class="sp-spectrum" aria-label="六阶颜色：白绿蓝紫金五彩">${specHtml}</div>
       </div>
     </section>`;
     document.title = '火种计划 · avanger';
+    bindThemeBtn(app);
     app.querySelectorAll('[data-sp-subj]').forEach(a => {
       const warm = () => { try { ensureSubjectData(a.dataset.spSubj).catch(() => {}); } catch (e) {} };
       a.addEventListener('pointerdown', warm, { passive: true });
@@ -831,9 +889,11 @@
           <a class="sp-back" href="#/spark">${SVG.chevL}<span>火种</span></a>
           <span class="sp-bar-subj">${esc(meta.name)}</span>
         </div>
+        <div class="sp-bar-r">${themeBtnHtml()}</div>
       </div>
       <div class="sp-card" style="margin-top:16px;color:#8490a8">正在装载 ${esc(meta.name)} 冲刺题库…</div>
     </section>`;
+    bindThemeBtn(app);
 
     ensureSubjectData(subj).then(() => {
       const pool = buildPool(subj);
@@ -1073,6 +1133,7 @@
               <span class="sp-bar-subj">${esc(meta.name)}</span>
             </div>
             <div class="sp-bar-r">
+              ${themeBtnHtml()}
               <span class="sp-mode-pill${curPick.isLock ? ' is-lock' : ''}">${esc(curPick.reason || '路线推进')}</span>
               ${locks.length ? `<button type="button" class="sp-lock-btn" id="spToggleLocks" title="查看错题封印">${SVG.lock}<span>${locks.length}</span></button>` : ''}
               <span class="sp-score-chip sp-t-${tier.key}"><i class="sp-gem" aria-hidden="true"></i>${sc}</span>
@@ -1132,6 +1193,8 @@
           window.scrollTo(0, 0);
           draw();
         };
+
+        bindThemeBtn(app);
 
         if (item.kind === 'wr_write') {
           const draftKey = 'av.spark.wrdraft.' + item.id;
@@ -1194,6 +1257,7 @@
     const app = getApp();
     if (!app) return;
     SP = loadSparkState();
+    applySparkTheme();
     const parts = Array.isArray(h) ? h : String(location.hash || '#/spark').replace(/^#\/?/, '').split('/');
     const subj = parts[1] || '';
     const act = parts[2] || '';
