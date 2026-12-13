@@ -1799,7 +1799,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121230';
+  const v = '?v=26121310';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1879,7 +1879,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121230';
+  t.src = 'data-math-formulas.js?v=26121310';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1887,7 +1887,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121230';
+  t.src = 'logic-notes-index.js?v=26121310';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -6171,12 +6171,11 @@ function viewSearch() {
           ${ts.map(t => `<option value="${esc(t.id)}"${curB.topic === t.id ? ' selected' : ''}>${esc(t.name.split(' · ')[0])}</option>`).join('')}
         </select>
       </div>
-      <div class="bk-hot-wrap" id="bkHotWrap"></div>
       <div class="bk-sbar" id="bkSbar"></div>
       <div class="bk-cards" id="bkRes"></div>
       <div class="bk-more-wrap" id="bkMoreWrap"></div>`;
 
-    const inp = $('#bkQ'), clrBtn = $('#bkClr'), hotWrap = $('#bkHotWrap');
+    const inp = $('#bkQ'), clrBtn = $('#bkClr');
     const barBox = $('#bkSbar'), resBox = $('#bkRes'), moreWrap = $('#bkMoreWrap');
     const yrSel = $('#bkYear'), tpSel = $('#bkTopic');
 
@@ -6236,18 +6235,6 @@ function viewSearch() {
         scoredHits = hits.map(q => ({ q, hitIn: '' }));
       }
       const undoneHits = hits.filter(q => !S.cards[q.id]);
-
-      // 空查询态展示热搜快选芯片
-      if (!kwTrim && !wantY && !wantT && !curB.flag) {
-        const hots = SEARCH_HOT_CHIPS[subj] || SEARCH_HOT_CHIPS.math;
-        hotWrap.innerHTML = `<div class="bk-hots"><span class="bk-hot-l">快搜</span>${hots.map(w => `<button type="button" class="bk-hot-chip" data-hot="${esc(w)}">${esc(w)}</button>`).join('')}</div>`;
-        hotWrap.querySelectorAll('[data-hot]').forEach(b => b.onclick = () => {
-          inp.value = b.dataset.hot;
-          drawSearch(true);
-        });
-      } else {
-        hotWrap.innerHTML = '';
-      }
 
       const isStrictReal = curB.src === 'real';
       const batchPool = undoneHits.length ? undoneHits : hits;
