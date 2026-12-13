@@ -41,11 +41,11 @@ index.html → files.js (U.FILES/UMETA) → app.js
 
 | 位置 | 现状（`node scripts/bump.mjs <tag>` 一键同步） |
 |---|---|
-| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26121224` ×8（app.js、style.css、files.js、writing.css、e2-native.css 等） |
+| `index.html` | `?v=26120414` ×5（图标 / manifest / 页头 logo）、`?v=26121410` ×8（app.js、style.css、files.js、writing.css、e2-native.css 等） |
 | `manifest.json` | 3 个图标 `?v=26120414` |
-| `app.js` | 字面量 3 处 + `const v='?v=26121224'`（其余靠 `UFILES.b` 拼） |
-| `sw.js` | `CACHE = 'avanger-26121224'` |
-| `e2/sw.js` | `CACHE = 'e2-v24'` |
+| `app.js` | 字面量 3 处 + `const v='?v=26121410'`（其余靠 `UFILES.b` 拼） |
+| `sw.js` | `CACHE = 'avanger-26121410'` |
+| `e2/sw.js` | `CACHE = 'e2-v26'`（e2 页面 `?v=26`，改 e2 文件必须两者同升） |
 
 补丁 URL 一律用 `window.UFILES.b` 动态拼接（`files.js` 里 `"b"` 字段），改版本必须跑 `bump.mjs`，否则手机上会命中旧补丁缓存。
 
