@@ -271,6 +271,71 @@
     </div>`;
   }
 
+
+  /* ───────────── 2.4 补丁包 Plus（选题板 / 双链机制） ─────────────
+     数据 window.AV_WR_PLUS（patches/writing-plus.js）。
+     论证：哪几段必写、哪几段弃用、每段怎么切怎么展开；
+     论说：两条论证链 + 阻力→解法机制 + 2027 迁移。
+     补丁缺失时整块不渲染，页面回到原来的样子。 */
+  function wrPlusOf(it) {
+    const P = window.AV_WR_PLUS && window.AV_WR_PLUS.years;
+    if (!P || !it) return null;
+    if (it.kind !== '管综') return null;   // 补丁只覆盖管综；经综沿用原解析
+    const y = P[it.y];
+    if (!y) return null;
+    return it.part === 'lz' ? (y.lz || null) : (y.ls || null);
+  }
+  function renderLzPickBoard(it) {
+    const p = wrPlusOf(it);
+    if (!p || !Array.isArray(p.chains) || !p.chains.length) return '';
+    const must = p.chains.filter(c => c.pick === '必写').length;
+    const rows = p.chains.map(c => {
+      const isMust = c.pick === '必写';
+      const extra = isMust
+        ? `<details class="wp-fold"><summary>切 · 展开</summary><div class="wp-fold-in">
+             ${c.cut ? `<p><b>切</b>${emphInline(c.cut)}</p>` : ''}
+             ${c.expand ? `<p><b>展开</b>${emphInline(c.expand)}</p>` : ''}
+           </div></details>`
+        : (c.dropReason ? `<p class="wp-drop">${emphInline(c.dropReason)}</p>` : '');
+      return `<div class="wp-row${isMust ? ' is-must' : ' is-drop'}">
+        <span class="wp-no">¶${c.para || ''}</span>
+        <div class="wp-main">
+          <div class="wp-h"><b>${esc(c.anchor || '')}</b><span class="wp-pick">${isMust ? '必写' : '弃用'}</span>${c.cue ? `<i class="wp-cue">${esc(c.cue)}</i>` : ''}</div>
+          ${c.chain ? `<p class="wp-chain">${esc(c.chain)}</p>` : ''}
+          ${extra}
+        </div>
+      </div>`;
+    }).join('');
+    return `<section class="wp-board">
+      <div class="wp-head"><b>补丁 Plus · 选题板</b><span>${must} 必写 / ${p.chains.length - must} 弃用</span></div>
+      <div class="wp-rows">${rows}</div>
+      ${p.speedNote ? `<p class="wp-speed"><b>速记</b>${emphInline(p.speedNote)}</p>` : ''}
+    </section>`;
+  }
+  function renderLsPlus(it) {
+    const p = wrPlusOf(it);
+    if (!p || !p.argChains) return '';
+    const chains = (p.argChains || []).map(a => `<div class="wp-chain-card">
+      <div class="wp-chain-h"><b>${esc(a.angle || '')}</b>${a.metaId ? `<span class="wp-meta">${esc(a.metaId)}</span>` : ''}</div>
+      <p>${emphInline(a.chain || '')}</p>
+    </div>`).join('');
+    const mech = p.mechanism && (p.mechanism.resistance || p.mechanism.solution)
+      ? `<div class="wp-mech">
+           ${p.mechanism.resistance ? `<div class="wp-mech-row"><span>阻力</span><p>${emphInline(p.mechanism.resistance)}</p></div>` : ''}
+           ${p.mechanism.solution ? `<div class="wp-mech-row is-sol"><span>解法</span><p>${emphInline(p.mechanism.solution)}</p></div>` : ''}
+         </div>` : '';
+    const cases = (p.cases || []).map(c => `<div class="wp-case ${c.side === '正' ? 'is-pos' : 'is-neg'}"><span>${esc(c.side || '')}例</span><p>${emphInline(c.text || '')}</p></div>`).join('');
+    if (!chains && !mech && !cases && !p.migration2027) return '';
+    return `<section class="wp-ls">
+      <div class="wp-head"><b>补丁 Plus · 双链打法</b><span>${(p.argChains || []).length} 条论证链${p.mechanism ? ' · 阻力→解法' : ''}</span></div>
+      ${p.boundary ? `<p class="wp-bound"><b>边界</b>${emphInline(p.boundary)}</p>` : ''}
+      ${chains ? `<div class="wp-chains">${chains}</div>` : ''}
+      ${mech}
+      ${cases ? `<div class="wp-cases">${cases}</div>` : ''}
+      ${p.migration2027 ? `<p class="wp-mig"><b>2027 迁移</b>${emphInline(p.migration2027)}</p>` : ''}
+    </section>`;
+  }
+
   function renderRead(it) {
     const tr = track(it), idx = tr.indexOf(it);
     wr.last = it.id; save();
@@ -439,7 +504,7 @@
             idx: i + 1, type: pt[0], paraIdx: 0, jump: pt[0], why: pt[1], samplePara: '', skeleton: ''
           }));
 
-          ansBox.innerHTML = `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
+          ansBox.innerHTML = `${renderLzPickBoard(it)}<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
           <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>
           ${extraFlaws.length ? `<details class="wr-fold">
             <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余仅供拓展</span></summary>
@@ -465,6 +530,7 @@
           const redlines = (st && st.redlines) || [];
           const outline = (st && st.outline) || [];
           const cases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
+          const plusCases = (wrPlusOf(it) && (wrPlusOf(it).cases || []).length) || 0;
 
           ansBox.innerHTML = `<section class="wr-thesis-card">
             <div class="wr-bch">
@@ -497,7 +563,21 @@
             </div>`).join('')}
           </div>
 
-          ${cases.length ? `<div class="wr-sec"><span>③ 本题精选案例（1 正 1 反）</span><small>点开看 80 字考场论证段</small></div>
+          ${renderLsPlus(it)}
+
+          ${cases.length ? (plusCases
+            ? `<details class="wr-fold"><summary><b>母题库备选案例（${cases.length} 条）</b><span>补丁已给正反例，这里按需加料</span></summary>
+              <div class="wr-comp-in"><div class="wr-case-minis">
+                ${cases.map(c => `<details class="wr-case-mini ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">
+                  <summary>
+                    <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
+                    <b>${esc(c.name)}</b>
+                    <span class="wr-cm-fact">${esc(c.fact || '')}</span>
+                  </summary>
+                  <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
+                </details>`).join('')}
+              </div></div></details>`
+            : `<div class="wr-sec"><span>③ 本题精选案例（1 正 1 反）</span><small>点开看 80 字考场论证段</small></div>
           <div class="wr-case-minis">
             ${cases.map(c => `<details class="wr-case-mini ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">
               <summary>
@@ -507,7 +587,7 @@
               </summary>
               <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
             </details>`).join('')}
-          </div>` : ''}
+          </div>`) : ''}
 
           ${renderEssayFold(it.essay, false)}
           ${renderEndActions()}`;

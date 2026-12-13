@@ -4,6 +4,9 @@
   'use strict';
   /* 题库按年份拆开:首屏只下 index(几 KB),打开哪一年再取那一年(约 30 KB)。 */
   const D = window.E2 || { years: [], index: {} };
+  /* 补丁包 Plus：阅读「最小依据/去噪/决断」、完形「类型/锚点/秒杀」，以及十年命题 DNA。
+     纯屏幕增强层，缺失时全站行为与原来一致；打印走 #printroot，不会带上。 */
+  const E2P = window.AV_E2_PLUS || null;
   const PAPERS = {};                       // 已加载的年份数据
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -128,9 +131,35 @@
       <div><b>${acc}</b><span>作答正确率</span></div>
       <div><b>${vocabN}</b><span>生词本词数</span></div>
     </div>
-    <button type="button" class="e2-cta" id="e2StartBtn">${hasLast ? `继续 ${targetY} 真题` : `开始 ${targetY} 最新真题`}</button>`;
+    <button type="button" class="e2-cta" id="e2StartBtn">${hasLast ? `继续 ${targetY} 真题` : `开始 ${targetY} 最新真题`}</button>
+    ${dnaHtml()}`;
     const btn = $('#e2StartBtn');
     if (btn) btn.onclick = () => openPV(targetY);
+  }
+
+  /* 十年命题 DNA（来自补丁 Plus 总控索引）：阅读 4 类陷阱、完形标签占比、选项均值。
+     放在首页看板下方，默认收起，避免把首页撑长。 */
+  function dnaHtml() {
+    if (!E2P || !E2P.dna) return '';
+    const d = E2P.dna;
+    const traps = (d.readingTrapDNA || []).map(t =>
+      `<li><b>${esc(t.pattern)}</b><span>${(t.samples || []).map(x => esc(x)).join(' · ')}</span></li>`).join('');
+    const tags = (d.clozeTags || []).map(t =>
+      `<span class="dn-tag"><b>${esc(t.tag)}</b>${esc(t.ratio || '')}</span>`).join('');
+    const bal = d.optionBalance ? Object.keys(d.optionBalance).map(k => `<i>${k} ${d.optionBalance[k]}</i>`).join('') : '';
+    const freq = (d.highFreqTraps || []).map(x => `<li>${esc(x)}</li>`).join('');
+    const noise = (d.noiseWhitelist || []).map(x => `<li>${esc(x)}</li>`).join('');
+    if (!traps && !tags && !bal) return '';
+    return `<details class="dn">
+      <summary><b>补丁 Plus · 十年命题 DNA</b><span>阅读 4 类陷阱 · 完形标签占比 · 选项均值</span></summary>
+      <div class="dn-body">
+        ${traps ? `<div class="dn-blk"><h4>阅读四大陷阱</h4><ul class="dn-traps">${traps}</ul></div>` : ''}
+        ${noise ? `<div class="dn-blk"><h4>可以整段跳过的噪声</h4><ul>${noise}</ul></div>` : ''}
+        ${tags ? `<div class="dn-blk"><h4>完形标签占比</h4><div class="dn-tags">${tags}</div></div>` : ''}
+        ${bal ? `<div class="dn-blk"><h4>选项均值</h4><div class="dn-bal">${bal}</div>${d.optionRule ? `<p class="dn-rule">${esc(d.optionRule)}</p>` : ''}</div>` : ''}
+        ${freq ? `<div class="dn-blk"><h4>高频锚点</h4><ul>${freq}</ul></div>` : ''}
+      </div>
+    </details>`;
   }
   function drawYears(nextFilter) {
     if (nextFilter) e2Filter = nextFilter;
@@ -694,6 +723,45 @@
   /* ───── 阅读模式:手机上别把 A4 缩到 52%,改成单栏重排 ─────
      纸面预览是给打印用的;手机上要看题、要校对,就得一行行读得下去。 */
   const RV = { on: false, idx: 0, userSet: false };
+
+  /* ───── 补丁包 Plus 判读层 ─────
+     阅读：原文最小依据（含英文原句）+ 该跳过的噪声 + 选项决断；
+     完形：题型标签 + 考场锚点 + 秒杀/近义排雷。
+     默认收起，点开看逐题；不看时页面仍是原来的样子。 */
+  function plusOf(u, q) {
+    if (!E2P || !PAP) return null;
+    const k = PAP.y + '-' + q.n;
+    if (u.sec === 'cloze') return (E2P.cloze[PAP.y] || {})[k] || null;
+    if (u.sec === 'reading') return (E2P.reading[PAP.y] || {})[k] || null;
+    return null;
+  }
+  function plusPanelHtml(u) {
+    if (!E2P || (u.sec !== 'reading' && u.sec !== 'cloze')) return '';
+    const isCloze = u.sec === 'cloze';
+    let n = 0;
+    const items = u.qs.map(q => {
+      const p = plusOf(u, q);
+      if (!p) return '';
+      n++;
+      const rows = isCloze
+        ? `<div class="ap-row"><span class="ap-k">锚点</span><div>${esc(p.cue)}</div></div>
+           <div class="ap-row"><span class="ap-k">秒杀</span><div>${esc(p.tip)}</div></div>`
+        : `<div class="ap-row"><span class="ap-k">依据</span><div class="ap-en">${p.minBasis.map(x => esc(x)).join('<br>')}</div></div>
+           ${p.ignoreNoise ? `<div class="ap-row is-noise"><span class="ap-k">去噪</span><div>${esc(p.ignoreNoise)}</div></div>` : ''}
+           <div class="ap-row is-dec"><span class="ap-k">决断</span><div>${esc(p.decision)}</div></div>`;
+      const ans = ansOf(q);
+      const type = isCloze && p.type ? `<span class="ap-type">${esc(p.type)}</span>` : '';
+      return `<div class="ap-q">
+        <div class="ap-h"><b>${q.n}</b>${ans ? `<i class="ap-ans">${esc(ans)}</i>` : ''}${type}<span class="ap-loc">${esc(p.loc || '')}</span></div>
+        ${rows}
+      </div>`;
+    }).join('');
+    if (!n) return '';
+    return `<details class="ap">
+      <summary><b>补丁 Plus · 逐题判读</b><span>${n} 题 · ${isCloze ? '锚点 → 秒杀' : '依据 → 去噪 → 决断'}</span></summary>
+      <div class="ap-body">${items}</div>
+    </details>`;
+  }
   function rvUnit(u, i, total) {
     const d = unitDiff(u);
     const st = d.done
@@ -727,6 +795,7 @@
         (u.passage || []).map((p, pi) => `<p>${sentHTML(u, pi, p)}</p>`).join('') + '</div>';
       body += `<div class="sect q">题目 <span>QUESTIONS</span></div><div class="qs">` +
         u.qs.map(q => rvQ(q, u)).join('') + '</div>';
+      body += plusPanelHtml(u);
     }
     return `<div class="rv-head">${prev}<div class="rv-t"><b>${esc(u.label)}</b>${st}</div>${next}</div>
       <div class="rv-body" data-unit="${esc(u.id)}">${body}</div>`;

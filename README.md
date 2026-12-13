@@ -32,10 +32,12 @@
 ## 素材更新后重建补丁
 
 ```bash
-node scripts/build-plus-patch.mjs    # 补丁包plus → patches/math-plus.js
-node scripts/build-logic-plus.mjs    # 补丁包plus → patches/logic-plus.js
+node scripts/build-plus-patch.mjs    # 补丁包plus/math → patches/math-plus.js
+node scripts/build-logic-plus.mjs    # 补丁包plus/logic → patches/logic-plus.js
+node scripts/build-writing-plus.mjs  # 补丁包plus/writing → patches/writing-plus.js
+node scripts/build-e2-plus.mjs       # 补丁包plus/e2 → patches/e2-plus.js
 node scripts/build-patches.mjs       # 补丁包 → patches/*-bundle.js
-node scripts/bump.mjs <tag>          # 同步全站版本戳
+node scripts/bump.mjs <tag>          # 同步主站版本戳（e2 子应用另改 e2/sw.js 的 CACHE 与 e2/*.html 的 ?v=）
 ```
 
 ## 部署

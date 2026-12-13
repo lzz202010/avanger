@@ -1799,7 +1799,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121310';
+  const v = '?v=26121410';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1813,7 +1813,8 @@ function prefetchWriting() {
         loadJs('writing-data.js', false),
         loadJs('writing-method-data.js', false),
         loadJs('patches/writing-bundle.js', true),
-        loadJs('patches/writing-structured.js', true)
+        loadJs('patches/writing-structured.js', true),
+        loadJs('patches/writing-plus.js', true)
       ]);
   _wrLoadP = dataP.then(() => loadJs('writing.js', false)).catch(e => { _wrLoadP = null; throw e; });
   return _wrLoadP;
@@ -1879,7 +1880,7 @@ function loadE2Slice(cb) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121310';
+  t.src = 'data-math-formulas.js?v=26121410';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1887,7 +1888,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121310';
+  t.src = 'logic-notes-index.js?v=26121410';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);

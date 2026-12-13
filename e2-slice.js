@@ -199,6 +199,41 @@
   function ensureDeep(cb) { loadScriptOnce('deep', 'patches/e2-deep-upgrade.js?v=' + getVer(), () => !!window.E2_DEEP_UPGRADE, cb); }
   function ensureMethods(cb) { loadScriptOnce('methods', 'patches/e2-method-guide.js?v=' + getVer(), () => !!window.E2_METHODS, cb); }
   function ensureWR2(cb) { loadScriptOnce('wr2', 'e2/writing-data.js?v=' + getVer(), () => !!window.WR2, cb); }
+  /* 补丁包 Plus：阅读「原文依据 / 去噪 / 决断」、完形「锚点 / 秒杀」。
+     答题后展示；首次作答时若还没加载完，加载完自动重绘一次。 */
+  function ensurePlus(cb) {
+    if (window.AV_E2_PLUS) { cb(); return; }
+    loadScriptOnce('e2plus', 'patches/e2-plus.js?v=' + getVer(), () => !!window.AV_E2_PLUS, () => cb());
+  }
+  function plusOf(item) {
+    const P = window.AV_E2_PLUS;
+    if (!P || !item || !item.y || !item.n) return null;
+    if (item.sec === 'cloze') return (P.cloze[item.y] || {})[item.y + '-' + item.n] || null;
+    if (item.sec === 'reading') return (P.reading[item.y] || {})[item.y + '-' + item.n] || null;
+    return null;
+  }
+  function plusHtml(item) {
+    const p = plusOf(item);
+    if (!p) return '';
+    if (item.sec === 'cloze') {
+      return `<details class="e2s-plus is-cloze" open>
+        <summary><b>补丁 Plus · 完形判读</b><span>锚点 → 秒杀</span></summary>
+        <div class="e2s-plus-body">
+          ${p.type ? `<div class="e2s-plus-row"><span class="e2s-plus-k">类型</span><div><i class="e2s-plus-tag">${esc(p.type)}</i></div></div>` : ''}
+          <div class="e2s-plus-row"><span class="e2s-plus-k">锚点</span><div>${esc(p.cue)}</div></div>
+          <div class="e2s-plus-row is-dec"><span class="e2s-plus-k">秒杀</span><div>${esc(p.tip)}</div></div>
+        </div>
+      </details>`;
+    }
+    return `<details class="e2s-plus" open>
+      <summary><b>补丁 Plus · 原文最小依据</b><span>${esc(p.loc || '')} · 去噪 → 决断</span></summary>
+      <div class="e2s-plus-body">
+        <div class="e2s-plus-row"><span class="e2s-plus-k">依据</span><div class="e2s-plus-en">${(p.minBasis || []).map(x => esc(x)).join('<br>')}</div></div>
+        ${p.ignoreNoise ? `<div class="e2s-plus-row is-noise"><span class="e2s-plus-k">去噪</span><div>${esc(p.ignoreNoise)}</div></div>` : ''}
+        <div class="e2s-plus-row is-dec"><span class="e2s-plus-k">决断</span><div>${esc(p.decision)}</div></div>
+      </div>
+    </details>`;
+  }
   function ensureYearData(y, cb) {
     loadScriptOnce('y' + y, `e2/d/${y}.js?v=${getVer()}`, () => !!(window.E2DATA && window.E2DATA[y]), () => cb((window.E2DATA && window.E2DATA[y]) || null));
   }
@@ -576,6 +611,7 @@
               ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
             `}
           </div>
+          ${plusHtml(item)}
           ${deepExplainHtml}
           ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
           ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
@@ -707,6 +743,7 @@
       ctx.forceFresh = false;
       if (ctx.onAnswered) ctx.onAnswered(k === item.ans);
       renderSliceCard(app, item, ctx);
+      if (!window.AV_E2_PLUS) ensurePlus(() => { if (document.contains(app)) renderSliceCard(app, item, ctx); });
     };
 
     app.querySelectorAll('[data-opt]').forEach(btn => { btn.onclick = () => pickOption(btn.getAttribute('data-opt')); });

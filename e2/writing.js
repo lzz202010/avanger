@@ -6,6 +6,8 @@
 (function () {
   'use strict';
   const W = window.WR2;
+  /* 补丁包 Plus：18 个内容词块 + 2010–2025 真题反查（缺失时本页不出现，其余功能不变） */
+  const CH = (window.AV_E2_PLUS && window.AV_E2_PLUS.writing) || null;
   const $ = (s, r) => (r || document).querySelector(s);
   const MAIN = $('#wrMain');
 
@@ -263,6 +265,11 @@
         return `<section class="wsec"><h2>真题范文<span class="cnt">${ys.length} 年 · ${all.length - siteN} 篇原文 / ${siteN} 篇仿写</span></h2>` +
           `<div class="wyears">` + ys.map(y => `<a href="#/year/${y}">${y}</a>`).join('') + `</div></section>`;
       })() +
+      (CH ? `<section class="wsec"><h2>考场选块<span class="cnt">18 个内容块 · 32 场真题反查</span></h2><div class="wcards">` +
+        `<a class="wcard green" href="#/chunks"><span class="no">选块</span>` +
+        `<span class="tt"><b>考场选块 · 内容词块 → 真题</b><i>先判题型选 3–4 块，再拼成自己的句子；每块都标了命中年份</i></span>` +
+        `<span class="tg">${CH.chunks.length} 块 · ${Object.keys(CH.byYear || {}).length} 年</span><span class="ar">›</span></a>` +
+        `</div></section>` : '') +
       `<section class="wsec"><h2>练与测<span class="cnt">句库 / 练习 / 批改 / 打印</span></h2><div class="wcards">` +
       `<a class="wcard red" href="#/core"><span class="no">句库</span>` +
       `<span class="tt"><b>核心句库</b><i>八哥背诵句 12 组 · 全部题型共用一套句</i>` +
@@ -658,8 +665,92 @@
 
   /* ───── 路由 ───── */
   /* 顶部五个入口跟随当前页高亮:用户随时知道自己在哪、能去哪 */
+  /* ───── 考场选块（补丁包 Plus 写作） ─────
+     18 个内容块 + 2010–2025 真题反查。先按题型选 3–4 块，再拼句子；
+     每块标注命中年份与适用场景，避免考场现想内容。 */
+  function chEsc(x) { return escHtml(x); }
+  function chBold(str) {
+    return chEsc(str).replace(/\*\*(.+?)\*\*/g, '<b class="chk-em">$1</b>');
+  }
+  function renderChunks() {
+    if (!CH) {
+      MAIN.innerHTML = `<a class="wback" href="#/">‹ 返回目录</a><p class="wempty">补丁未加载，选块表暂不可用。</p>`;
+      return;
+    }
+    const router = (CH.meta && CH.meta.router) || {};
+    const routerRows = [
+      ['小作文 · 书信', router.partA_letter],
+      ['大作文 · 正向图表', router.partB_positiveChart],
+      ['大作文 · 负面警示', router.partB_negativeWarningChart]
+    ].filter(r => r[1]);
+
+    const groups = [];
+    const gmap = {};
+    CH.chunks.forEach(c => {
+      const k = c.group || '其他';
+      if (!gmap[k]) { gmap[k] = []; groups.push(k); }
+      gmap[k].push(c);
+    });
+    const chunkCard = c => `<article class="chk" id="chk-${chEsc(c.id)}">
+      <div class="chk-h"><b>${chEsc(c.id)}</b><span class="chk-g">${chEsc((c.group || '').replace(/^[A-Z]·/, ''))}</span>
+        <i class="chk-freq">${c.freq ? '命中 ' + c.freq + ' 次' : '模拟开关'}</i></div>
+      <p class="chk-en">${chEsc(c.en)}</p>
+      <p class="chk-zh">${chEsc(c.zh)}</p>
+      ${c.when ? `<p class="chk-when">用在：${chEsc(c.when)}</p>` : ''}
+      ${(c.hits || []).length ? `<p class="chk-hits">${c.hits.map(x => chEsc(x)).join(' · ')}</p>` : ''}
+    </article>`;
+
+    const years = Object.keys(CH.byYear || {}).map(Number).sort((a, b) => b - a);
+    const yearRow = y => {
+      const box = CH.byYear[y] || {};
+      const row = (n, label) => {
+        const it = box[n];
+        if (!it) return '';
+        return `<div class="chy-q">
+          <div class="chy-qh"><b>${label}</b><span>${chEsc(it.topic || '')}</span></div>
+          <div class="chy-pick">${(it.pick || []).map(k => `<button type="button" class="chk-pill" data-chk="${chEsc(k)}">${chEsc(k)}</button>`).join('')}</div>
+          ${it.demo ? `<p class="chy-demo">${chBold(it.demo)}</p>` : ''}
+        </div>`;
+      };
+      const parts = row('47', 'Part A · 47') + row('48', 'Part B · 48');
+      if (!parts) return '';
+      const brief = [box['47'] && box['47'].topic, box['48'] && box['48'].topic].filter(Boolean).join(' ／ ');
+      return `<details class="chy"><summary><b>${y}</b><span>${chEsc(brief)}</span></summary>
+        <div class="chy-body">${parts}</div></details>`;
+    };
+
+    const negs = Object.keys(CH.negativeMockDemos || {}).map(k => CH.negativeMockDemos[k]).map(d => `<div class="chy-q">
+      <div class="chy-qh"><b>模拟</b><span>${chEsc(d.topic || '')}</span></div>
+      <div class="chy-pick">${(d.pick || []).map(k => `<button type="button" class="chk-pill" data-chk="${chEsc(k)}">${chEsc(k)}</button>`).join('')}</div>
+      ${d.demo ? `<p class="chy-demo">${chBold(d.demo)}</p>` : ''}
+    </div>`).join('');
+
+    MAIN.innerHTML =
+      `<a class="wback" href="#/">‹ 返回目录</a>` +
+      `<div class="whero-sm"><h1>考场选块</h1><p>18 个高频内容块 · 十年 32 场真题反向绑定。考场流程：先判题型 → 选 3–4 块 → 拼成自己的句子，不再临场想内容。</p></div>` +
+      (routerRows.length ? `<section class="wsec"><h2>一、按题型选块<span class="cnt">三步路由</span></h2><div class="chk-router">` +
+        routerRows.map(([k, v], i) => `<div class="chk-r"><span class="chk-rn">${i + 1}</span><div><b>${chEsc(k)}</b><p>${chEsc(v)}</p></div></div>`).join('') +
+        `</div></section>` : '') +
+      `<section class="wsec"><h2>二、内容块总表<span class="cnt">${CH.chunks.length} 块 · A 动作 / B 个人好处 / C 社会好处 / S 特种开关 / D 负面开关</span></h2>` +
+        groups.map(g => `<div class="chk-grp"><h3>${chEsc(g)}</h3><div class="chk-grid">${gmap[g].map(chunkCard).join('')}</div></div>`).join('') +
+      `</section>` +
+      (negs ? `<section class="wsec"><h2>三、负面/警示模拟题<span class="cnt">D 组开关的实战拼法</span></h2><div class="chy-body is-plain">${negs}</div></section>` : '') +
+      (years.length ? `<section class="wsec"><h2>四、真题反查<span class="cnt">${years.length} 年 · 点开看当年用了哪几块</span></h2>` +
+        years.map(yearRow).join('') + `</section>` : '');
+    MAIN.querySelectorAll('[data-chk]').forEach(b => {
+      b.onclick = () => {
+        const el = document.getElementById('chk-' + b.dataset.chk);
+        if (!el) return;
+        el.scrollIntoView({ block: 'center' });
+        el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash');
+      };
+    });
+    $('#wtT').textContent = '考场选块';
+    document.title = '考场选块 · 作文模版 · e2';
+  }
+
   const NAV_MAP = { '': '#/', core: '#/core', drill: '#/core', t: '#/', s: '#/core',
-    practice: '#/practice', grade: '#/grade', g: '#/grade', cram: '#/cram', year: '#/' };
+    practice: '#/practice', grade: '#/grade', g: '#/grade', cram: '#/cram', year: '#/', chunks: '#/chunks' };
   function markNav(key) {
     const nav = document.getElementById('wnav');
     if (!nav) return;
@@ -681,6 +772,7 @@
     if (parts[0] === 'practice') return renderPractice(+parts[1] || 0);
     if (parts[0] === 'grade') return renderGrade();
     if (parts[0] === 'cram') return renderCram();
+    if (parts[0] === 'chunks') return renderChunks();
     if (parts[0] === 'g' && PRED[parts[1]]) return renderPred(PRED[parts[1]]);
     return renderHome();
   }

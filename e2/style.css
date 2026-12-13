@@ -585,3 +585,52 @@ html[data-theme="dark"] .vbd-g.g3 b{color:#4ade80}
 .vbd-done{text-align:center;padding:8px 0}
 .vbd-done b{display:block;font-size:15px;color:var(--ink)}
 .vbd-done p{margin:6px 0 12px;font-size:12.5px;color:var(--mute)}
+
+/* ───── 补丁包 Plus：逐题判读（仅屏幕，不进打印） ───── */
+.ap{max-width:680px;margin:18px auto 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.ap>summary{list-style:none;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:11px 14px;cursor:pointer;font-size:13px}
+.ap>summary::-webkit-details-marker{display:none}
+.ap>summary b{font-weight:600}
+.ap>summary span{font-size:11.5px;color:var(--mute)}
+.ap>summary::after{content:'▾';margin-left:auto;color:var(--mute);font-size:11px;transition:transform .15s}
+.ap[open]>summary::after{transform:rotate(180deg)}
+.ap[open]>summary{border-bottom:1px solid var(--line)}
+.ap-body{padding:4px 14px 12px}
+.ap-q{padding:10px 0;border-top:1px dashed var(--line)}
+.ap-q:first-child{border-top:0}
+.ap-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.ap-h b{font:600 13px/1 Georgia,serif}
+.ap-ans{font-style:normal;font-weight:700;color:#fff;background:var(--red);border-radius:5px;padding:1px 6px;font-size:11px}
+.ap-type{border:1px solid var(--line);border-radius:20px;padding:1px 8px;font-size:11px;color:var(--mute)}
+.ap-loc{font-size:11px;color:var(--mute);margin-left:auto;font-variant-numeric:tabular-nums}
+.ap-row{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.65;margin-top:4px}
+.ap-k{flex:none;width:34px;padding-top:1px;font-size:11px;color:var(--mute);font-weight:600;letter-spacing:.04em}
+.ap-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ap-en{font-family:Georgia,"Times New Roman",serif;color:var(--ink)}
+.ap-row.is-noise>div{color:var(--mute)}
+.ap-row.is-dec .ap-k{color:var(--red)}
+
+/* ───── 十年命题 DNA 卡片（首页看板） ───── */
+.dn{flex:1 1 100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.dn>summary{list-style:none;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:10px 14px;cursor:pointer;font-size:13px}
+.dn>summary::-webkit-details-marker{display:none}
+.dn>summary b{font-weight:600}
+.dn>summary span{font-size:11.5px;color:var(--mute)}
+.dn>summary::after{content:'▾';margin-left:auto;color:var(--mute);font-size:11px;transition:transform .15s}
+.dn[open]>summary::after{transform:rotate(180deg)}
+.dn[open]>summary{border-bottom:1px solid var(--line)}
+.dn-body{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;padding:12px 16px 14px}
+@media (max-width:640px){.dn-body{grid-template-columns:1fr}}
+.dn-blk{min-width:0}
+.dn-blk h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--mute);letter-spacing:.04em}
+.dn-blk ul{margin:0;padding-left:16px;font-size:12.5px;line-height:1.7;overflow-wrap:anywhere}
+.dn-traps li{margin-bottom:6px}
+.dn-traps li b{display:block;font-weight:600}
+.dn-traps li span{color:var(--mute);font-size:11.5px}
+.dn-tags{display:flex;flex-wrap:wrap;gap:6px}
+.dn-tag{border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:11.5px}
+.dn-tag b{font-weight:600;margin-right:3px}
+.dn-bal{display:flex;gap:12px;font-size:12.5px}
+.dn-bal i{font-style:normal;font-variant-numeric:tabular-nums}
+.dn-rule{margin:6px 0 0;font-size:11.5px;line-height:1.6;color:var(--mute)}
+@media print{.ap,.dn{display:none!important}}

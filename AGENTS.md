@@ -22,8 +22,8 @@
 | `figs/` | 题目图片（约 2680 个） | ✅ |
 | `vendor/` | KaTeX、marked、html2canvas 本地依赖 | ✅ |
 | `sw.js` `manifest.json` `icon-*` | PWA 资源 | ✅ |
-| `patches/` | 运行时补丁：`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`、`math-plus.js`、`logic-plus.js`（补丁包 Plus 产物） | ✅ |
-| `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`build-plus-patch.mjs`、`build-logic-plus.mjs`、`bump.mjs`） | ✅ |
+| `patches/` | 运行时补丁：`math-bundle.js`、`logic-bundle.js`、`writing-bundle.js`、`math-plus.js`、`logic-plus.js`、`writing-plus.js`、`e2-plus.js`（后三个为补丁包 Plus 产物） | ✅ |
+| `scripts/` | 补丁打包与版本号脚本（`build-patches.mjs`、`build-plus-patch.mjs`、`build-logic-plus.mjs`、`build-writing-plus.mjs`、`build-e2-plus.mjs`、`bump.mjs`） | ✅ |
 | `_materials/` | 本地素材（约 460MB，不发布）：`01-真题与笔记/`、`02-课程讲义/`（含 写做做、英语二 讲义）、`03-题库/`、`04-补丁源/`（`补丁包`、`补丁包plus`）、`05-杂项/` | ❌ git 忽略 |
 | `启动avanger.command` | 本地预览脚本（python3 http.server 8336） | ❌ git 忽略 |
 
@@ -62,7 +62,12 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 - **不要改 localStorage key**：`e2.manual`、`e2.myans`、`e2.notes.v1`、`e2.vocab.v1`、`e2.wr2.*.v1` 等，改了就是老用户数据丢失。
 - **不要把 `_materials/` 加进部署集**：里面是课程 PDF 与补丁源，约 460MB 且不应公开。
 - 补丁：用 `node scripts/build-patches.mjs` 将 `_materials/04-补丁源/补丁包/` 合并编译为 `patches/math-bundle.js`、`patches/logic-bundle.js`、`patches/writing-bundle.js`，由 `app.js` / `writing.js` 运行时覆盖加载，不改 `data-*.js`。用 `node scripts/bump.mjs <tag>` 同步全部版本号。
-- 补丁包 Plus（`_materials/04-补丁源/补丁包plus/`）：`node scripts/build-plus-patch.mjs` → `patches/math-plus.js`（`window.AV_MATH_PLUS`）；`node scripts/build-logic-plus.mjs` → `patches/logic-plus.js`（`window.AV_LOGIC_PLUS`，字段 `pattern/sym/point/intuition/trap`）。**逻辑题只要命中 Plus，就直接用「通透解析」替换原来的常规解析**（`formatSol()` 里 `subj === 'logic'` 提前返回），数学仍是 Plus 置顶 + 常规解析折叠。
+- 补丁包 Plus（`_materials/04-补丁源/补丁包plus/`）：
+  - 数学 `node scripts/build-plus-patch.mjs` → `patches/math-plus.js`（`window.AV_MATH_PLUS`）
+  - 逻辑 `node scripts/build-logic-plus.mjs` → `patches/logic-plus.js`（`window.AV_LOGIC_PLUS`）。**逻辑命中 Plus 就直接用「通透解析」替换常规解析**（`formatSol()` 里 `subj === 'logic'` 提前返回）
+  - 管综写作 `node scripts/build-writing-plus.mjs` → `patches/writing-plus.js`（`window.AV_WR_PLUS`，2021–2026 有效；论证选题板 + 论说双链）
+  - 英语二 `node scripts/build-e2-plus.mjs` → `patches/e2-plus.js`（`window.AV_E2_PLUS`：阅读最小依据 200、完形锚点 200、写作词块 18 + 16 年反查）
+- **e2 子应用自带 Service Worker**：改 `e2/` 下任何文件后必须同时改 `e2/sw.js` 的 `CACHE = 'e2-vNN'` 与 `e2/*.html` 里的 `?v=`（SW 的 `asset()` 忽略 `?v`，只认 CACHE 版本）。
 
 ## 常见任务 → 去哪改
 
@@ -73,6 +78,9 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 | 答题/判分/计时 | `app.js`（`elasticSec`、判分相关函数） |
 | 逻辑解析正文 | `patches/logic-plus.js`（`_materials/04-补丁源/补丁包plus/logic/*.json` 编译）+ `app.js` 的 `renderLogicPlusHero()` |
 | 逻辑年度命题骨架 | `app.js` 的 `logicYearMapHtml()`，数据来自补丁包 `meta.macroOverview`（`.lg-map` 样式） |
+| 英语阅读/完形判读 | 主站：`e2-slice.js` 的 `plusHtml()`（`.e2s-plus` 在 `e2-slice.css`）；打印版子应用：`e2/app.js` 的 `plusPanelHtml()`（`.ap` 在 `e2/style.css`）；数据均来自 `patches/e2-plus.js` |
+| 英语写作选块 | `e2/writing.js` 的 `renderChunks()`（路由 `#/chunks`）+ `.chk/.chy` 样式在 `e2/writing.html` |
+| 管综写作选题板/双链 | `writing.js` 的 `renderLzPickBoard()` / `renderLsPlus()` + `.wp-*` 样式在 `style.css` |
 | 练习页左右分屏 | `app.js` `viewSession()` 的 `bodyL`/`bodyR`（题目+选项 / 解析）与 `style.css` 的 `.qleft/.qright/--qsplit`（可拖动，双击复位） |
 | 写作模块 | `writing.js` + `writing-data.js` + `writing.css` |
 | 词汇/子应用 | `e2/`（独立入口，自带样式与 SW） |

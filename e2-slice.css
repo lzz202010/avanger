@@ -901,3 +901,56 @@ body.in-e2 main {
 @media (prefers-reduced-motion: reduce) {
   .e2s-pop, .e2s-opt, .e2s-btn-pri, .e2s-pill { transition-duration: 0.05s !important; }
 }
+
+/* ───── 补丁包 Plus：原文最小依据 / 去噪 / 决断（主站英语解析区） ───── */
+.e2s-plus {
+  margin-top: 14px;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--acc) 26%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--acc) 4.5%, var(--card));
+  overflow: hidden;
+}
+.e2s-plus > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12.5px;
+}
+.e2s-plus > summary::-webkit-details-marker { display: none; }
+.e2s-plus > summary b { font-weight: 700; color: var(--acc); }
+.e2s-plus > summary span { font-size: 11.5px; color: var(--mute); }
+.e2s-plus > summary::after { content: '▾'; margin-left: auto; color: var(--mute); font-size: 11px; transition: transform .15s; }
+.e2s-plus[open] > summary::after { transform: rotate(180deg); }
+.e2s-plus[open] > summary { border-bottom: 1px solid color-mix(in srgb, var(--acc) 18%, var(--line)); }
+.e2s-plus-body { padding: 4px 14px 12px; }
+.e2s-plus-row { display: flex; gap: 9px; align-items: flex-start; margin-top: 6px; font-size: 13px; line-height: 1.7; }
+.e2s-plus-k {
+  flex: none;
+  width: 34px;
+  margin-top: 2px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--soft);
+  background: var(--bg2);
+  border-radius: 6px;
+  padding: 1px 0;
+  text-align: center;
+}
+.e2s-plus-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.e2s-plus-en { font-family: Georgia, "New York", serif; color: var(--ink); }
+.e2s-plus-row.is-noise > div { color: var(--mute); }
+.e2s-plus-row.is-dec .e2s-plus-k { color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent); }
+.e2s-plus-tag {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--acc);
+  border: 1px solid color-mix(in srgb, var(--acc) 32%, var(--line));
+  border-radius: 20px;
+  padding: 1px 8px;
+}

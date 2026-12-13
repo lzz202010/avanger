@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f7f6f3">
 <title>作文模版 · e2</title>
 <meta name="description" content="e2 作文模块:大/小作文模版、核心句库、课后练习与批改预测题。">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=24">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=26">
 <script>try{var q=new URLSearchParams(location.search),r=document.documentElement.dataset;if(q.get('embed')==='1'||window.self!==window.top)r.embed='1';var t=q.get('theme');if(t==='dark'||t==='light')r.theme=t;else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)r.theme='dark';r.style=q.get('style')||localStorage.getItem('next.style')||'swiss';}catch(e){}</script>
 <style>
 /* 自包含:作文模块只用自己的样式,不碰 style.css(色板与主站一致) */
@@ -438,6 +438,52 @@ html[data-theme="dark"] .wsess .bd .en,
 html[data-theme="dark"] .drill-done p,
 html[data-theme="dark"] .cram-b p,
 html[data-theme="dark"] .wsample .ws-zh{color:color-mix(in srgb, var(--ink) 78%, var(--mute))}
+
+/* ───── 考场选块（补丁包 Plus） ───── */
+.wempty{color:var(--mute);font-size:13px;margin-top:16px}
+.chk-router{display:flex;flex-direction:column;gap:8px}
+.chk-r{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:11px 13px}
+.chk-rn{flex:none;width:22px;height:22px;border-radius:50%;background:var(--blue-bg);color:var(--blue);
+  font:700 11px/22px -apple-system,sans-serif;text-align:center}
+.chk-r b{font-size:13px}
+.chk-r p{margin:3px 0 0;font-size:12px;line-height:1.6;color:var(--mute);overflow-wrap:anywhere}
+.chk-grp{margin-bottom:16px}
+.chk-grp h3{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--mute);letter-spacing:.03em}
+.chk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:640px){.chk-grid{grid-template-columns:1fr}}
+.chk{scroll-margin-top:64px;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:11px 12px}
+.chk-h{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.chk-h b{font:700 13px/1 Georgia,serif;color:var(--red)}
+.chk-g{font-size:11px;color:var(--mute)}
+.chk-freq{margin-left:auto;font-style:normal;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.chk-en{margin:7px 0 0;font:600 13.5px/1.5 Georgia,"Times New Roman",serif;color:var(--ink);overflow-wrap:anywhere}
+.chk-zh{margin:2px 0 0;font-size:12.5px;color:color-mix(in srgb,var(--ink) 78%,var(--mute));overflow-wrap:anywhere}
+.chk-when,.chk-hits{margin:5px 0 0;font-size:11.5px;line-height:1.55;color:var(--mute);overflow-wrap:anywhere}
+.chk-hits{font-variant-numeric:tabular-nums}
+.chy{scroll-margin-top:64px;border:1px solid var(--line);background:var(--panel);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.chy>summary{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;padding:10px 12px;cursor:pointer;list-style:none;font-size:13px}
+.chy>summary::-webkit-details-marker{display:none}
+.chy>summary b{font:600 13px Georgia,serif;font-variant-numeric:tabular-nums}
+.chy>summary span{flex:1;min-width:0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.chy>summary::after{content:'▾';color:var(--mute);font-size:11px;transition:transform .15s}
+.chy[open]>summary::after{transform:rotate(180deg)}
+.chy[open]>summary{border-bottom:1px solid var(--line)}
+.chy-body{padding:2px 12px 10px}
+.chy-body.is-plain{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:2px 12px}
+.chy-q{padding:10px 0;border-top:1px dashed var(--line)}
+.chy-q:first-child{border-top:0}
+.chy-qh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.chy-qh b{flex:none;font-size:11px;font-weight:600;color:var(--bg);background:var(--ink);border-radius:5px;padding:1px 6px}
+.chy-qh span{flex:1;min-width:0;font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.chy-pick{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.chk-pill{font-size:11px;border:1px solid var(--blue-line);background:var(--blue-bg);color:var(--blue);
+  border-radius:20px;padding:1px 8px;font-weight:600}
+.chy-demo{margin:7px 0 0;font:13px/1.75 Georgia,"Times New Roman",serif;color:var(--ink);overflow-wrap:anywhere}
+.chk-em{color:var(--blue);font-weight:600;background:linear-gradient(transparent 62%,var(--blue-bg) 0)}
+.chk-pill{font-family:inherit;cursor:pointer;line-height:1.5}
+.chk.is-flash{animation:chkFlash 1s var(--ease,ease) 1}
+@keyframes chkFlash{0%{box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 55%,transparent)}100%{box-shadow:0 0 0 2px transparent}}
+@media print{.wnav,.wtop,.wback{display:none}.chy,.chk{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -451,12 +497,14 @@ html[data-theme="dark"] .wsample .ws-zh{color:color-mix(in srgb, var(--ink) 78%,
   <a href="#/core">句库</a>
   <a href="#/practice">练习</a>
   <a href="#/grade">批改</a>
+  <a href="#/chunks">选块</a>
   <a href="#/cram">一页纸</a>
 </nav>
 <main class="wmain" id="wrMain"></main>
 
-<script src="writing-data.js?v=24"></script>
-<script src="writing.js?v=24"></script>
-<script src="sw-reg.js?v=24"></script>
+<script src="../patches/e2-plus.js?v=26"></script>
+<script src="writing-data.js?v=26"></script>
+<script src="writing.js?v=26"></script>
+<script src="sw-reg.js?v=26"></script>
 </body>
 </html>
