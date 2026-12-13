@@ -954,3 +954,52 @@ body.in-e2 main {
   border-radius: 20px;
   padding: 1px 8px;
 }
+
+/* Elevated Plus fold & 18-chunk grid */
+.e2s-old-fold {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.e2s-old-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--soft);
+  cursor: pointer;
+  list-style: none;
+}
+.e2s-old-fold > summary::-webkit-details-marker { display: none; }
+.e2s-old-fold > summary b { color: var(--ink); font-weight: 600; }
+.e2s-old-fold-in { padding: 0 14px 14px; }
+.e2s-dna-box { margin-bottom: 14px; }
+.e2s-chunk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.e2s-chunk-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.e2s-chunk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.e2s-chunk-en {
+  font-family: Georgia, "New York", serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.e2s-chunk-zh { font-size: 13.5px; color: var(--soft); margin-top: 3px; }
+.e2s-chunk-when { font-size: 12px; color: var(--mute); margin-top: 4px; line-height: 1.45; }

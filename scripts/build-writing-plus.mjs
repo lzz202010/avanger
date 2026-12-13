@@ -85,7 +85,9 @@ for (const f of files) {
 }
 
 const macroRaw = JSON.parse(fs.readFileSync(path.join(SRC, 'writing-macro-index.json'), 'utf8'));
-const payload = JSON.stringify({ v: 'writing-plus-1', macro: macroRaw, years });
+const cramPath = path.join(SRC, 'writing-cram-pack.json');
+const cramRaw = fs.existsSync(cramPath) ? JSON.parse(fs.readFileSync(cramPath, 'utf8')) : null;
+const payload = JSON.stringify({ v: 'writing-plus-2', cram: cramRaw, macro: macroRaw, years });
 if (/八哥|琦哥|胡凯|斯大林劈腿/i.test(payload)) throw new Error('检测到讲师名泄漏，已中止');
 
 fs.writeFileSync(
@@ -95,4 +97,4 @@ fs.writeFileSync(
 );
 
 const kb = (fs.statSync(OUT).size / 1024).toFixed(1);
-console.log(`Generated ${OUT} (${kb} KB, ${Object.keys(years).length} 年 · 论证 ${nLz} 篇（弃用链 ${nDrop}）/ 论说 ${nLs} 篇)`);
+console.log(`Generated ${OUT} (${kb} KB, ${Object.keys(years).length} 年 · 论证 ${nLz} 篇（弃用链 ${nDrop}）/ 论说 ${nLs} 篇, cram=${!!cramRaw})`);

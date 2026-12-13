@@ -24,14 +24,15 @@ bumpFile('files.js', s =>
     .replace(/"([vb])":"\d+"/g, `"$1":"${tag}"`)
 );
 bumpFile('app.js', s =>
-  s.replace(/\b(patches\/math-bundle\.js|patches\/math-plus\.js|patches\/logic-bundle\.js|patches\/logic-plus\.js|patches\/writing-bundle\.js|patches\/writing-structured\.js|patches\/e2-slices\.js|e2-slice\.js|e2-native\.js|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)
+  s.replace(/\b(patches\/math-bundle\.js|patches\/math-plus\.js|patches\/logic-bundle\.js|patches\/logic-plus\.js|patches\/writing-bundle\.js|patches\/writing-structured\.js|patches\/e2-slices\.js|e2-slice\.js|e2-native\.js|spark\.js|spark\.css|data-math-formulas\.js|logic-notes-index\.js|writing-data\.js|writing-method-data\.js|writing\.js)\?v=\d+/g, `$1?v=${tag}`)
     .replace(/const v = '\?v=\d+';/g, `const v = '?v=${tag}';`)
     .replace(/(patches\/(?:math|logic)-bundle\.js)\?v=\d+/g, `$1?v=${tag}`)
 );
 bumpFile('sw.js', s =>
   s.replace(/const CACHE = 'avanger-\d+';/, `const CACHE = 'avanger-${tag}';`)
-    .replace(/\b(style\.css|files\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
+    .replace(/\b(style\.css|files\.js|app\.js|spark\.css|spark\.js)\?v=\d+/g, `$1?v=${tag}`)
 );
+bumpFile('spark.js', s => s.replace(/\|\| '\d{8}';/g, `|| '${tag}';`));
 bumpFile('version.json', s => {
   const obj = JSON.parse(s);
   obj.version = '1.5.0';

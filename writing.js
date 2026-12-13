@@ -249,7 +249,7 @@
   }
 
   function buildPaperPracticePrintHtml(it, isLz) {
-    const mats = (it.material || []).map((p, i) => `<p><b>¶${i + 1}</b> ${esc(p)}</p>`).join('');
+    const mats = (it.material || []).map((p, i) => `<p><b>第${i + 1}段</b> ${esc(p)}</p>`).join('');
     if (isLz) {
       return `<div class="avp-head">
         <div><h1>${esc(label(it))} · 论证有效性分析（纸笔练习单）</h1><p>${esc(titleOf(it))} · 建议 25 分钟（1 分找错 + 6 分分析 + 18 分书写）</p></div>
@@ -257,7 +257,7 @@
       </div>
       <div class="avp-unit"><div class="avp-uh"><b>真题材料</b><span>圈推理连词，画「论据 → 结论」箭头</span></div><div class="avp-pass">${mats}</div></div>
       <div class="avp-unit"><div class="avp-uh"><b>纸面找错提纲（挑最稳 4 处 · 4+4 原则）</b><span>段号 + 跳步 + 指出不同</span></div>
-        ${[1, 2, 3, 4].map(n => `<div class="avp-card"><b>漏洞 ${CIRC[n]}（¶___）：「____________」 ↛ 「____________」</b><div class="avp-lines"><i></i><i></i></div></div>`).join('')}
+        ${[1, 2, 3, 4].map(n => `<div class="avp-card"><b>漏洞 ${CIRC[n]}（第___段）：「____________」 ↛ 「____________」</b><div class="avp-lines"><i></i><i></i></div></div>`).join('')}
       </div>`;
     }
     return `<div class="avp-head">
@@ -292,22 +292,20 @@
     const rows = p.chains.map(c => {
       const isMust = c.pick === '必写';
       const extra = isMust
-        ? `<details class="wp-fold"><summary>切 · 展开</summary><div class="wp-fold-in">
-             ${c.cut ? `<p><b>切</b>${emphInline(c.cut)}</p>` : ''}
-             ${c.expand ? `<p><b>展开</b>${emphInline(c.expand)}</p>` : ''}
-           </div></details>`
+        ? `${c.cut ? `<p class="wp-cut"><b>切</b>${emphInline(c.cut)}</p>` : ''}
+           ${c.expand ? `<details class="wp-fold"><summary>展开写满 120 字</summary><div class="wp-fold-in"><p><b>展开</b>${emphInline(c.expand)}</p></div></details>` : ''}`
         : (c.dropReason ? `<p class="wp-drop">${emphInline(c.dropReason)}</p>` : '');
       return `<div class="wp-row${isMust ? ' is-must' : ' is-drop'}">
-        <span class="wp-no">¶${c.para || ''}</span>
+        <span class="wp-no">${c.para ? '段' + c.para : ''}</span>
         <div class="wp-main">
-          <div class="wp-h"><b>${esc(c.anchor || '')}</b><span class="wp-pick">${isMust ? '必写' : '弃用'}</span>${c.cue ? `<i class="wp-cue">${esc(c.cue)}</i>` : ''}</div>
+          <div class="wp-h"><b>${esc(c.anchor || '')}</b><span class="wp-pick">${isMust ? '必写' : '弃用'}</span>${c.flawId ? `<span class="wp-meta">${esc(c.flawId)}</span>` : ''}${c.cue ? `<i class="wp-cue">${esc(c.cue)}</i>` : ''}</div>
           ${c.chain ? `<p class="wp-chain">${esc(c.chain)}</p>` : ''}
           ${extra}
         </div>
       </div>`;
     }).join('');
     return `<section class="wp-board">
-      <div class="wp-head"><b>补丁 Plus · 选题板</b><span>${must} 必写 / ${p.chains.length - must} 弃用</span></div>
+      <div class="wp-head"><b>考场选题板 · 必写与弃用</b><span>${must} 必写 / ${p.chains.length - must} 弃用</span></div>
       <div class="wp-rows">${rows}</div>
       ${p.speedNote ? `<p class="wp-speed"><b>速记</b>${emphInline(p.speedNote)}</p>` : ''}
     </section>`;
@@ -327,7 +325,8 @@
     const cases = (p.cases || []).map(c => `<div class="wp-case ${c.side === '正' ? 'is-pos' : 'is-neg'}"><span>${esc(c.side || '')}例</span><p>${emphInline(c.text || '')}</p></div>`).join('');
     if (!chains && !mech && !cases && !p.migration2027) return '';
     return `<section class="wp-ls">
-      <div class="wp-head"><b>补丁 Plus · 双链打法</b><span>${(p.argChains || []).length} 条论证链${p.mechanism ? ' · 阻力→解法' : ''}</span></div>
+      <div class="wp-head"><b>审题破局 · 双链与机制</b><span>${p.model ? esc(p.model) + ' · ' : ''}${(p.argChains || []).length} 条论证链</span></div>
+      ${p.trap ? `<p class="wp-drop" style="margin:0 0 8px"><b>防偏坑</b>：${emphInline(p.trap)}</p>` : ''}
       ${p.boundary ? `<p class="wp-bound"><b>边界</b>${emphInline(p.boundary)}</p>` : ''}
       ${chains ? `<div class="wp-chains">${chains}</div>` : ''}
       ${mech}
@@ -369,7 +368,7 @@
           } else {
             inner = isOpen && lsKws.length ? highlightLsKeywords(p, lsKws) : emphInline(p);
           }
-          return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>¶${i + 1}</em><span>${inner}</span></p>`;
+          return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>${i + 1}</em><span>${inner}</span></p>`;
         }).join('');
 
         if (isLz) {
@@ -403,6 +402,7 @@
                 <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
               </div>
             </div>
+            ${(it.kind === '管综' && it.y >= 2011 && it.y <= 2020) ? '<div class="wr-iron-bar" style="margin-bottom:10px">提示：2011–2020 年材料为旧补丁精简改写版，精练请优先使用 2021–2026 原卷真题。</div>' : ''}
             <div class="wr-mat" id="wrMat"></div>
           </div>
           <div class="wr-split-r">
@@ -483,7 +483,7 @@
               <span class="wr-flaw-no">${CIRC[f.idx] || f.idx}</span>
               <span class="wr-type-pill">${esc(catLbl)}</span>
               ${trHtml}
-              ${!isExtra ? `<button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位原文 ¶${f.paraIdx + 1} ↑</button>` : `<span class="wr-yr">¶${f.paraIdx + 1}</span>`}
+              ${!isExtra ? `<button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位第${f.paraIdx + 1}段 ↑</button>` : `<span class="wr-yr">第${f.paraIdx + 1}段</span>`}
             </div>
             <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
             <div class="wr-why-box">
@@ -504,8 +504,12 @@
             idx: i + 1, type: pt[0], paraIdx: 0, jump: pt[0], why: pt[1], samplePara: '', skeleton: ''
           }));
 
-          ansBox.innerHTML = `${renderLzPickBoard(it)}<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
-          <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>
+          const lzBoard = renderLzPickBoard(it);
+          ansBox.innerHTML = `${lzBoard}${lzBoard
+            ? `<details class="wr-fold"><summary><b>详细漏洞卡片与 120 字示范段（${flawsToShow.length} 处）</b><span>按需展开对照句式</span></summary>
+                <div class="wr-comp-in wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div></details>`
+            : `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
+              <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>`}
           ${extraFlaws.length ? `<details class="wr-fold">
             <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余仅供拓展</span></summary>
             <div class="wr-comp-in wr-flaw-list">${extraFlaws.map(f => flawCard(f, true)).join('')}</div>
@@ -532,6 +536,17 @@
           const cases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
           const plusCases = (wrPlusOf(it) && (wrPlusOf(it).cases || []).length) || 0;
 
+          const lsPlusHtml = renderLsPlus(it);
+          const timelineHtml = `<div class="wr-timeline">
+            ${outline.map(step => `<div class="wr-tl-row">
+              <span class="wr-tl-role ${roleToneCls(step.role)}">${esc(step.role)}</span>
+              <div class="wr-tl-body">
+                <b>${emphInline(step.point)}</b>
+                ${step.how ? `<div class="wr-tl-how">${renderReadableWhy(step.how)}</div>` : ''}
+                ${step.move ? `<div class="wr-move-tip">${esc(step.move)}</div>` : ''}
+              </div>
+            </div>`).join('')}
+          </div>`;
           ansBox.innerHTML = `<section class="wr-thesis-card">
             <div class="wr-bch">
               <b>① 一句话定盘</b>
@@ -548,22 +563,14 @@
             </div>` : ''}
           </section>
 
-          <div class="wr-sec">
-            <span>② 五段骨架提纲</span>
-            ${structRec ? `<span class="wr-struct-pill">推荐结构：${esc(structRec)}</span>` : '<small>对照纸面提纲核对层次</small>'}
-          </div>
-          <div class="wr-timeline">
-            ${outline.map(step => `<div class="wr-tl-row">
-              <span class="wr-tl-role ${roleToneCls(step.role)}">${esc(step.role)}</span>
-              <div class="wr-tl-body">
-                <b>${emphInline(step.point)}</b>
-                ${step.how ? `<div class="wr-tl-how">${renderReadableWhy(step.how)}</div>` : ''}
-                ${step.move ? `<div class="wr-move-tip">${esc(step.move)}</div>` : ''}
-              </div>
-            </div>`).join('')}
-          </div>
+          ${lsPlusHtml}
 
-          ${renderLsPlus(it)}
+          ${lsPlusHtml
+            ? `<details class="wr-fold"><summary><b>五段骨架提纲${structRec ? ' · ' + esc(structRec) : ''}</b><span>按需展开核对层次</span></summary><div class="wr-comp-in">${timelineHtml}</div></details>`
+            : `<div class="wr-sec">
+                <span>② 五段骨架提纲</span>
+                ${structRec ? `<span class="wr-struct-pill">推荐结构：${esc(structRec)}</span>` : '<small>对照纸面提纲核对层次</small>'}
+              </div>${timelineHtml}`}
 
           ${cases.length ? (plusCases
             ? `<details class="wr-fold"><summary><b>母题库备选案例（${cases.length} 条）</b><span>补丁已给正反例，这里按需加料</span></summary>
@@ -772,13 +779,13 @@
 
           cardHtml = `<section class="wr-mcard wr-roam-card">
             <div class="wr-mh">
-              <b>${esc(label(it))} · ¶${f.paraIdx + 1} 核心片段</b>
+              <b>${esc(label(it))} · 第${f.paraIdx + 1}段核心片段</b>
               <div class="wr-roam-meta">
                 ${chainCount ? `<span class="wr-tr-pill">同源追击 #${chainCount}</span>` : ''}
                 <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
               </div>
             </div>
-            <div class="wr-mat wr-roam-mat"><p class="wr-mp"><em>¶${f.paraIdx + 1}</em><span>${matHtml}</span></p></div>
+            <div class="wr-mat wr-roam-mat"><p class="wr-mp"><em>${f.paraIdx + 1}</em><span>${matHtml}</span></p></div>
             <div class="wr-roam-ask">判断琥珀标注处的核心漏洞与反驳四宝（只做 1 题）：</div>
             <div class="wr-roam-opts">
               ${curOpts.map((o, i) => {
@@ -827,7 +834,7 @@
                 <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
               </div>
             </div>
-            <div class="wr-mat wr-roam-mat">${(it.material || []).map((p, i) => `<p class="wr-mp"><em>¶${i + 1}</em><span>${isRev ? highlightLsKeywords(p, kws) : esc(p)}</span></p>`).join('')}</div>
+            <div class="wr-mat wr-roam-mat">${(it.material || []).map((p, i) => `<p class="wr-mp"><em>${i + 1}</em><span>${isRev ? highlightLsKeywords(p, kws) : esc(p)}</span></p>`).join('')}</div>
             <div class="wr-roam-ask">判断材料类型并选出最稳妥的「原词立意」（只做 1 题）：</div>
             <div class="wr-roam-opts">
               ${curOpts.map((o, i) => {
@@ -949,8 +956,52 @@
         const orig = ls.originRule || {};
         const pr = ls.paraRule || {};
 
+        const cram = window.AV_WR_PLUS && window.AV_WR_PLUS.cram;
+        const cramTopHtml = cram ? `<section class="wr-mcard wp-cram-box">
+          <div class="wr-mh"><b>考前 4 分钟急救 · 55 分钟配速与阅卷 20 秒扫屏</b><span class="mono">${esc((cram.meta && cram.meta.totalTime) || '55m')}</span></div>
+          <div class="wr-3steps" style="margin-bottom:10px">
+            ${(cram.pacing55m || []).map(p => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">${esc(p.step)}</span><b>${esc(p.task)}</b></div><p>${esc(p.action)}</p></div>`).join('')}
+          </div>
+          <div class="wr-iron-bar">${tab === 'lz' ? ((cram.graderScan && cram.graderScan.lzMust) || []).map(esc).join(' ｜ ') : ((cram.graderScan && cram.graderScan.lsMust) || []).map(esc).join(' ｜ ')}</div>
+          <div class="wr-bad-chips" style="margin-top:8px">${((cram.graderScan && cram.graderScan.instantDropTraps) || []).map(t => `<span>✕ ${esc(t)}</span>`).join('')}</div>
+        </section>` : '';
+        const cramLzHtml = (cram && cram.lzCram) ? `<section class="wr-mcard">
+          <div class="wr-mh"><b>F1–F6 脑中识别 → 卷面人话直写（禁贴逻辑术语）</b><span class="mono">6 靶通杀</span></div>
+          <p class="wr-mlead">${esc(cram.lzCram.thesisRule || '')} · 标题：<b>${esc((cram.lzCram.titleRule && cram.lzCram.titleRule.formula) || '')}</b></p>
+          <div class="wr-7list">${(cram.lzCram.flawPhrases || []).map(f => `<div class="wr-7row">
+            <span class="wr-7code">${esc(f.flawId)}</span>
+            <div class="wr-7body">
+              <div class="wr-7head"><b>${esc(f.brainCue)}</b></div>
+              <p class="wr-7how"><b>卷面人话：</b>${esc(f.paperPhrase)}</p>
+              <p class="wr-7cue"><b>凑字展开：</b>${esc(f.expandCue)}</p>
+            </div>
+          </div>`).join('')}</div>
+          <p class="wp-speed" style="margin-top:10px"><b>百字止损</b>${esc(cram.lzCram.padRule || '')}</p>
+        </section>` : '';
+        const cramLsHtml = (cram && cram.lsCram) ? `<section class="wr-mcard">
+          <div class="wr-mh"><b>一类卷速成 · 五结构 + 反序构思 + 5 案通杀 M1–M5</b><span class="mono">告别高中老素材</span></div>
+          ${cram.lsCram.deepFormula ? `<div class="wr-origin-box" style="margin-bottom:10px">
+            <div class="wr-iron-bar">${esc(cram.lsCram.deepFormula.rule || '')}</div>
+            <div class="wr-orig-cmp">
+              <div class="wr-orig-bad"><b>三类卷（纯主观空喊）</b><p style="margin:4px 0 0;font-size:13px">${esc(cram.lsCram.deepFormula.badDemo || '')}</p></div>
+              <div class="wr-orig-ok"><b>一类卷（客观事实 → 好处）</b><p style="margin:4px 0 0;font-size:13px">${esc(cram.lsCram.deepFormula.goodDemo || '')}</p></div>
+            </div>
+          </div>` : ''}
+          <div class="wr-tbl-wrap" style="margin-bottom:10px"><table class="wr-tbl"><thead><tr><th>题型</th><th>结构</th><th>推进路线</th></tr></thead><tbody>
+            ${(cram.lsCram.structures5 || []).map(s => `<tr><td class="mono">${esc(s.lsType)}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.flow)}</td></tr>`).join('')}
+          </tbody></table></div>
+          <div class="wr-4words" style="margin-bottom:10px">${(cram.lsCram.superCases || []).map(c => `<div class="wr-4w">
+            <div class="wr-tr-head"><b>${esc(c.name)}</b><span class="wp-meta">${esc((c.models || []).join('/'))}</span></div>
+            ${(c.angles || []).map(a => `<span>• ${esc(a)}</span>`).join('')}
+          </div>`).join('')}</div>
+          <div class="wr-4words">${(cram.lsCram.realMechanisms || []).map(m => `<div class="wr-4w">
+            <div class="wr-tr-head"><b>${esc(m.name)}</b><span class="wp-meta">${esc((m.models || []).join('/'))}</span></div>
+            <span>${esc(m.action)}</span>
+          </div>`).join('')}</div>
+        </section>` : '';
+
         const inner = tab === 'lz'
-          ? `<section class="wr-mcard">
+          ? `${cramTopHtml}${cramLzHtml}<section class="wr-mcard">
               <div class="wr-mh"><b>① 25 分钟三步法</b><span class="mono">找错 → 分析 → 4+4 书写</span></div>
               <div class="wr-3steps">
                 ${(lz.steps || []).map(s => `<div class="wr-3step">
@@ -1042,7 +1093,7 @@
             </section>
 
             ${(lz.demos || []).map(d => renderDemoFold(d, true)).join('')}`
-          : `<section class="wr-mcard">
+          : `${cramTopHtml}${cramLsHtml}<section class="wr-mcard">
               <div class="wr-mh"><b>① 审题立意三步（占 70% 分数）</b><span class="mono">读三遍 · 写原词 · 求稳妥</span></div>
               <div class="wr-msteps">${(ls.shentiSteps || []).map(s => `<div class="wr-mstep"><b>${esc(s.step)}</b><span>${esc(s.desc)}</span></div>`).join('')}</div>
               ${orig.rule ? `<div class="wr-origin-box">
@@ -1172,7 +1223,8 @@
   }
 
   function renderKit(initTab) {
-    let tab = ['traps', 'cases', 'templates'].includes(initTab) ? initTab : 'traps';
+    const hasCram = !!(window.AV_WR_PLUS && (window.AV_WR_PLUS.cram || (window.AV_WR_PLUS.macro && window.AV_WR_PLUS.macro.predict2027)));
+    let tab = ['cram', 'traps', 'cases', 'templates'].includes(initTab) ? initTab : (hasCram ? 'cram' : 'traps');
     let curTheme = 'all', curPol = 'all', curType = 'all';
     const openedTraps = new Set();
     const tGroups = (WB.templates && WB.templates.groups) || [];
@@ -1181,7 +1233,34 @@
     mountFrame('写作素材与打印', '#/writing', function (box) {
       const paint = () => {
         let inner = '';
-        if (tab === 'traps') {
+        if (tab === 'cram' && hasCram) {
+          const cram = window.AV_WR_PLUS.cram || {};
+          const preds = (window.AV_WR_PLUS.macro && window.AV_WR_PLUS.macro.predict2027) || [];
+          inner = `<div class="wr-pack-list">
+            ${preds.length ? `<section class="wr-mcard">
+              <div class="wr-mh"><b>2027 高仿真预测实战卡（${preds.length} 道）</b><span class="mono">直接套 M1–M5</span></div>
+              ${preds.map(p => `<article class="wr-pack-card" style="margin-top:8px">
+                <div class="wr-pack-top"><span class="wr-kind ls">概率${esc(p.probability || '高')}</span><b>${esc(p.direction || '')}</b><span class="wp-meta">${esc((p.useModels || []).join('+'))}</span></div>
+                <p class="wr-pack-fact">${esc(p.mockPrompt || '')}</p>
+                <div class="wr-pack-para"><span>考场秒拆方案</span><p>${esc(p.quickPlan || '')}</p></div>
+              </article>`).join('')}
+            </section>` : ''}
+            ${cram.lsCram && cram.lsCram.superCases ? `<section class="wr-mcard">
+              <div class="wr-mh"><b>5 案通杀 M1–M5（告别死背 40 例）</b><span class="mono">一材多用</span></div>
+              <div class="wr-4words">${cram.lsCram.superCases.map(c => `<div class="wr-4w">
+                <div class="wr-tr-head"><b>${esc(c.name)}</b><span class="wp-meta">${esc((c.models || []).join('/'))}</span></div>
+                ${(c.angles || []).map(a => `<span>• ${esc(a)}</span>`).join('')}
+              </div>`).join('')}</div>
+            </section>` : ''}
+            ${cram.lzCram && cram.lzCram.flawPhrases ? `<section class="wr-mcard">
+              <div class="wr-mh"><b>论效 F1–F6 卷面人话速抄</b><span class="mono">踩点满百字即停</span></div>
+              <div class="wr-7list">${cram.lzCram.flawPhrases.map(f => `<div class="wr-7row">
+                <span class="wr-7code">${esc(f.flawId)}</span>
+                <div class="wr-7body"><b>${esc(f.brainCue)}</b><p class="wr-7how">${esc(f.paperPhrase)}</p></div>
+              </div>`).join('')}</div>
+            </section>` : ''}
+          </div>`;
+        } else if (tab === 'traps') {
           const items = (WB.traps && WB.traps.items) || [];
           const types = [...new Set(items.map(x => x.type).filter(Boolean))];
           const list = items.filter(x => curType === 'all' || x.type === curType);
@@ -1243,6 +1322,7 @@
           <button type="button" class="wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
         </div>
         <div class="seg wr-seg">
+          ${hasCram ? `<button type="button" class="${tab === 'cram' ? 'on' : ''}" data-kt="cram">考前急救包</button>` : ''}
           <button type="button" class="${tab === 'traps' ? 'on' : ''}" data-kt="traps">审题防偏 (20)</button>
           <button type="button" class="${tab === 'cases' ? 'on' : ''}" data-kt="cases">商业案例 (40)</button>
           <button type="button" class="${tab === 'templates' ? 'on' : ''}" data-kt="templates">功能句式 (32)</button>

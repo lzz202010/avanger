@@ -93,8 +93,9 @@ const writing = {
 };
 
 const payload = JSON.stringify({
-  v: 'e2-plus-1',
+  v: 'e2-plus-2',
   meta: { title: '英语二补丁 Plus', updatedAt: (idx.meta && idx.meta.updatedAt) || '', qa: (idx.meta && idx.meta.qaStatus) || '' },
+  sprint30min: idx.sprint30min || null,
   reading, cloze, dna, writing
 });
 

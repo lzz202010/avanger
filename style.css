@@ -4578,3 +4578,6 @@ html.is-standalone .top {
   overflow-wrap: anywhere;
 }
 .wp-mig b { margin-right: 6px; font-size: 11.5px; color: var(--acc); }
+
+.wp-cut { margin: 6px 0 0; font-size: 13.5px; line-height: 1.65; color: var(--ink); }
+.wp-cut b { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11.5px; background: color-mix(in oklab, var(--acc) 14%, transparent); color: var(--acc); }

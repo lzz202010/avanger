@@ -212,12 +212,18 @@
     if (item.sec === 'reading') return (P.reading[item.y] || {})[item.y + '-' + item.n] || null;
     return null;
   }
+  function fmtLoc(s) {
+    return String(s || '')
+      .replace(/¶(\d+)·(\d+)/g, '第$1段第$2句')
+      .replace(/¶(\d+)/g, '第$1段')
+      .replace(/\+/g, ' · ');
+  }
   function plusHtml(item) {
     const p = plusOf(item);
     if (!p) return '';
     if (item.sec === 'cloze') {
       return `<details class="e2s-plus is-cloze" open>
-        <summary><b>补丁 Plus · 完形判读</b><span>锚点 → 秒杀</span></summary>
+        <summary><b>完形锚点 · 秒杀</b><span>${p.type ? esc(p.type) + ' · ' : ''}锚点 → 秒杀</span></summary>
         <div class="e2s-plus-body">
           ${p.type ? `<div class="e2s-plus-row"><span class="e2s-plus-k">类型</span><div><i class="e2s-plus-tag">${esc(p.type)}</i></div></div>` : ''}
           <div class="e2s-plus-row"><span class="e2s-plus-k">锚点</span><div>${esc(p.cue)}</div></div>
@@ -226,7 +232,7 @@
       </details>`;
     }
     return `<details class="e2s-plus" open>
-      <summary><b>补丁 Plus · 原文最小依据</b><span>${esc(p.loc || '')} · 去噪 → 决断</span></summary>
+      <summary><b>原文最小依据 · 决断</b><span>${esc(fmtLoc(p.loc || ''))} · 去噪 → 决断</span></summary>
       <div class="e2s-plus-body">
         <div class="e2s-plus-row"><span class="e2s-plus-k">依据</span><div class="e2s-plus-en">${(p.minBasis || []).map(x => esc(x)).join('<br>')}</div></div>
         ${p.ignoreNoise ? `<div class="e2s-plus-row is-noise"><span class="e2s-plus-k">去噪</span><div>${esc(p.ignoreNoise)}</div></div>` : ''}
@@ -595,28 +601,32 @@
         <button class="${revealed ? 'e2s-btn-pri' : 'e2s-btn-sec'}" data-next-slice>${revealed ? esc(ctx.nextLabel || '下一题 →') : '跳过 →'}</button>
       </div>
 
-      ${revealed ? `
-        <section class="e2s-explain">
-          <div class="e2s-verdict">
-            <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
-              ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${picked} · 正解 ${item.ans}`}
-            </span>
-            <span class="e2s-tag">${esc(item.loc || '')}</span>
-          </div>
-          <div class="e2s-ex-grid">
+      ${revealed ? (() => {
+        const hasPlus = !!plusOf(item);
+        const oldGridHtml = `<div class="e2s-ex-grid">
             ${sigPair ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">信号</span>题干 <b>${esc(sigPair.stem)}</b> → 原文 <b>${esc(sigPair.loc)}</b></div>` : ''}
             ${optPrinciple ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">比对</span>${esc(optPrinciple)}</div>` : ''}
             ${deepQ && deepQ.logic ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">精析</span>${esc(deepQ.logic)}</div>` : `
               ${item.key ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">关键</span>${esc(item.key)}</div>` : ''}
               ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
             `}
+          </div>`;
+        const bodyDetail = hasPlus
+          ? `${plusHtml(item)}
+             <details class="e2s-old-fold"><summary><b>主干拆解与逐项排雷</b><span>展开核对干扰项</span></summary><div class="e2s-old-fold-in">${oldGridHtml}${deepExplainHtml}</div></details>`
+          : `${oldGridHtml}${deepExplainHtml}`;
+        return `<section class="e2s-explain">
+          <div class="e2s-verdict">
+            <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
+              ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${picked} · 正解 ${item.ans}`}
+            </span>
+            <span class="e2s-tag">${esc(fmtLoc(item.loc || ''))}</span>
           </div>
-          ${plusHtml(item)}
-          ${deepExplainHtml}
+          ${bodyDetail}
           ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>本题拿分动作</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
           ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
-        </section>
-      ` : ''}
+        </section>`;
+      })() : ''}
     `;
 
     app.innerHTML = `
@@ -1154,20 +1164,36 @@
     setKeyHandler(null);
     app.innerHTML = `<div class="e2s-wrap">${renderHeader('方法速查', '全科')}<div class="e2s-sheet">加载中…</div></div>`;
     bindHomeLink(app);
-    ensureMethods(() => {
+    ensureMethods(() => ensurePlus(() => {
       const m = window.E2_METHODS;
       if (!m) { app.querySelector('.e2s-sheet').textContent = '方法数据加载失败'; return; }
+      const P = window.AV_E2_PLUS || {};
+      const sp = P.sprint30min || null;
+      const dna = P.dna || null;
       const tab = ['reading', 'small3', 'syntax'].includes(tabParam) ? tabParam : 'reading';
       let content = '';
       if (tab === 'reading') {
         const r = m.reading;
-        content = `<p class="e2g-intro">${esc(r.intro)}</p>
+        const dnaHtml = (sp || dna) ? `<div class="e2s-dna-box">
+          <div class="e2g-sec-h" style="margin-top:0"><span>考场去噪与干扰项 DNA</span><span class="e2s-tag">2016–2025 实证</span></div>
+          ${sp && sp.timeBudget ? `<div class="e2s-ex-row" style="margin-bottom:8px"><span class="e2s-ex-lbl">配速</span>${esc(sp.timeBudget.reading || '')}</div>` : ''}
+          ${sp && sp.highVocabDiscipline ? `<div class="e2g-card" style="margin-bottom:8px">${sp.highVocabDiscipline.map(d => `<div class="e2s-ex-row">• ${esc(d)}</div>`).join('')}</div>` : ''}
+          ${dna && dna.noiseWhitelist && dna.noiseWhitelist.length ? `<div class="e2g-card" style="margin-bottom:8px"><div class="e2g-card-title" style="margin-bottom:4px">同段直接跳读的噪声白名单</div>${dna.noiseWhitelist.map(n => `<div class="e2s-ex-row" style="color:var(--soft)">✕ ${esc(n)}</div>`).join('')}</div>` : ''}
+          ${dna && dna.readingTrapDNA && dna.readingTrapDNA.length ? `<div class="e2g-card">${dna.readingTrapDNA.map(t => `<div class="e2s-ex-row" style="margin-bottom:4px"><span class="e2s-ex-lbl">陷阱</span>${esc(t.pattern)}</div>`).join('')}</div>` : ''}
+        </div>` : '';
+        content = `${dnaHtml}<p class="e2g-intro">${esc(r.intro)}</p>
           <div class="e2g-steps">${r.steps.map(s => `<div class="e2g-step"><div class="e2g-step-k">${esc(s.k)}</div><div class="e2g-step-t">${esc(s.title)}</div><div class="e2g-step-d">${esc(s.desc)}</div></div>`).join('')}</div>
           <div class="e2g-sec-h"><span>六大题型实战打法</span><a class="e2s-icon-btn" href="#/e2/roam/reading">刷阅读 →</a></div>
           ${r.types.map(t => `<div class="e2g-card"><div class="e2g-card-hd"><span class="e2g-card-title">${esc(t.name)}</span></div><div class="e2s-ex-row"><span class="e2s-ex-lbl">识别</span>${esc(t.signal)}</div><div class="e2s-ex-row" style="margin-top:4px"><span class="e2s-ex-lbl">打法</span>${esc(t.method)}</div></div>`).join('')}`;
       } else if (tab === 'small3') {
         const s3 = m.small3;
-        content = `<p class="e2g-intro">${esc(s3.intro)}</p>
+        const clozeDnaHtml = dna ? `<div class="e2s-dna-box">
+          <div class="e2g-sec-h" style="margin-top:0"><span>完形 200 题锚点分布 & 四字母铁律</span><span class="e2s-tag">2016–2025</span></div>
+          ${dna.clozeTags && dna.clozeTags.length ? `<div class="e2g-tags" style="margin-bottom:8px">${dna.clozeTags.map(t => `<span class="e2g-tag-ok">${esc(t.tag)} ${esc(t.ratio)}</span>`).join('')}</div>` : ''}
+          ${dna.optionRule ? `<div class="e2s-ex-row" style="margin-bottom:8px"><span class="e2s-ex-lbl">均分</span>${esc(dna.optionRule)}</div>` : ''}
+          ${dna.highFreqTraps && dna.highFreqTraps.length ? `<div class="e2g-card">${dna.highFreqTraps.map(t => `<div class="e2s-ex-row" style="margin-bottom:4px">• ${esc(t)}</div>`).join('')}</div>` : ''}
+        </div>` : '';
+        content = `${clozeDnaHtml}<p class="e2g-intro">${esc(s3.intro)}</p>
           <div class="e2g-sec-h"><span>完形填空（10 分）</span><a class="e2s-icon-btn" href="#/e2/roam/cloze">刷完形 →</a></div>
           <div class="e2g-card">
             <div class="e2s-ex-row">${esc(s3.cloze.rule)}</div>
@@ -1193,7 +1219,7 @@
       }
       app.innerHTML = `<div class="e2s-wrap">${renderHeader('方法速查', '全科')}<div class="e2s-subbar">${m.tabs.map(t => `<a class="e2s-pill ${tab === t.id ? 'is-on' : ''}" href="#/e2/method/${t.id}">${esc(t.label)}</a>`).join('')}</div><article class="e2s-sheet">${content}</article></div>`;
       bindHomeLink(app);
-    });
+    }));
   }
 
   function detectSmallLetterType(dirText) {
@@ -1257,14 +1283,17 @@
     setKeyHandler(null);
     app.innerHTML = `<div class="e2s-wrap">${renderHeader('英语二作文', '25 分')}<div class="e2s-sheet">加载作文体系…</div></div>`;
     bindHomeLink(app);
-    ensureDeep(() => ensureWR2(() => {
+    ensureDeep(() => ensureWR2(() => ensurePlus(() => {
       const W = window.WR2;
       if (!W) { app.querySelector('.e2s-sheet').textContent = '作文数据加载失败'; return; }
-      const tab = (tabParam === 'tpl' || tabParam === 'core' || tabParam === 'samples') ? 'tpl'
+      const P = (window.AV_E2_PLUS && window.AV_E2_PLUS.writing) || null;
+      const tab = tabParam === 'chunks' ? 'chunks'
+        : (tabParam === 'tpl' || tabParam === 'core' || tabParam === 'samples') ? 'tpl'
         : (tabParam === 'drill' ? 'drill' : 'practice');
       const wrUp = (window.E2_DEEP_UPGRADE && window.E2_DEEP_UPGRADE.writing) || {};
       const realExams = Array.isArray(wrUp.realExams) ? wrUp.realExams : [];
       const subTabs = [
+        ...(P ? [{ id: 'chunks', label: '18 块速配' }] : []),
         { id: 'practice', label: '真题练笔' },
         { id: 'tpl', label: '模板句库' },
         { id: 'drill', label: `句式默写 (${W.drill.length})` }
@@ -1273,7 +1302,43 @@
       let body = '';
       let activeDraftId = '';
       let pSrc = practiceSrc || (realExams.length ? 'real' : 'pred');
-      if (tab === 'tpl') {
+      if (tab === 'chunks' && P) {
+        const router = (P.meta && P.meta.router) || {};
+        const topHits = (P.meta && P.meta.topHitChunks) || [];
+        const byGrp = {};
+        (P.chunks || []).forEach(c => { (byGrp[c.group || '核心词块'] = byGrp[c.group || '核心词块'] || []).push(c); });
+        const byYearKeys = Object.keys(P.byYear || {}).sort((a, b) => Number(b) - Number(a));
+        const negDemos = P.negativeMockDemos || {};
+        body = `<article class="e2s-sheet">
+          <div class="e2g-sec-h" style="margin-top:0"><span>考场三路路由（45 分钟 25 分）</span><span class="e2s-tag">18 词块通杀 16 年</span></div>
+          <div class="e2g-card" style="margin-bottom:12px">
+            ${router.partA_letter ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">小作文</span>${esc(router.partA_letter)}</div>` : ''}
+            ${router.partB_positiveChart ? `<div class="e2s-ex-row" style="margin-top:6px"><span class="e2s-ex-lbl">正面图</span>${esc(router.partB_positiveChart)}</div>` : ''}
+            ${router.partB_negativeWarningChart ? `<div class="e2s-ex-row" style="margin-top:6px"><span class="e2s-ex-lbl">负面图</span>${esc(router.partB_negativeWarningChart)}</div>` : ''}
+          </div>
+          ${topHits.length ? `<div class="e2g-tags" style="margin-bottom:12px">${topHits.map(h => `<span class="e2g-tag-ok">${esc(h.id)} · 命中 ${h.hits} 次</span>`).join('')}</div>` : ''}
+          ${Object.entries(byGrp).map(([g, list]) => `<div class="e2g-sec-h"><span>${esc(g)}</span><span class="e2s-tag">${list.length} 块</span></div>
+            <div class="e2s-chunk-grid">${list.map(c => `<div class="e2s-chunk-card">
+              <div class="e2s-chunk-top"><span class="e2s-tag">${esc(c.id)}</span><span class="e2s-stat">${c.freq || (c.hits || []).length} 年命中</span></div>
+              <div class="e2s-chunk-en">${esc(c.en)}</div>
+              <div class="e2s-chunk-zh">${esc(c.zh)}</div>
+              <div class="e2s-chunk-when">${esc(c.when || '')}</div>
+            </div>`).join('')}</div>`).join('')}
+          ${Object.keys(negDemos).length ? `<details class="e2w-acc" style="margin-top:14px"><summary><span>负面警示图表防哑火演示（D1–D3）</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body">
+            ${Object.entries(negDemos).map(([k, v]) => `<div class="e2g-card" style="margin-bottom:8px"><div class="e2g-card-title">${esc(k)}</div><div class="e2s-ex-row" style="margin-top:4px;color:var(--soft)">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</div></div>`).join('')}
+          </div></details>` : ''}
+          ${byYearKeys.length ? `<details class="e2w-acc" style="margin-top:10px"><summary><span>2010–2025 全真题 32 题配块反查</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body">
+            <div class="e2g-kv">${byYearKeys.map(yr => {
+              const row = P.byYear[yr] || {};
+              const fmt = x => {
+                const arr = Array.isArray(x) ? x : (x && Array.isArray(x.pick) ? x.pick : (x && Array.isArray(x.chunks) ? x.chunks : []));
+                return arr.join('+') + (x && x.topic ? ' · ' + x.topic : '');
+              };
+              return `<div class="e2g-kv-item"><b>${esc(yr)}</b><span>47: ${esc(fmt(row['47'] || row.partA))} ｜ 48: ${esc(fmt(row['48'] || row.partB))}</span></div>`;
+            }).join('')}</div>
+          </div></details>` : ''}
+        </article>`;
+      } else if (tab === 'tpl') {
         const allT = [...W.big.map(x => ({ ...x, grp: '大作文 15分' })), ...W.small.map(x => ({ ...x, grp: '小作文 10分' }))];
         const sampleEntries = Object.entries(W.samples || {});
         body = `
@@ -1347,6 +1412,14 @@
                   ${renderToolkitHtml(wrUp, isBig)}
                 </div>
                 <div class="e2w-split-r">
+                  ${(() => {
+                    const yrRec = P && P.byYear && P.byYear[String(ex.y)];
+                    const slot = yrRec && (yrRec[String(ex.n)] || yrRec[isBig ? '48' : '47'] || yrRec[isBig ? 'partB' : 'partA']);
+                    const cids = Array.isArray(slot) ? slot : (slot && Array.isArray(slot.pick) ? slot.pick : (slot && Array.isArray(slot.chunks) ? slot.chunks : []));
+                    if (!cids.length) return '';
+                    const lookup = Object.fromEntries((P.chunks || []).map(c => [c.id, c]));
+                    return `<div class="e2s-plus" style="margin:0 0 10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--acc)">本题推荐词块组合</div><div class="e2g-tags">${cids.map(id => `<span class="e2g-tag-ok" title="${esc((lookup[id] && lookup[id].en) || '')}">${esc(id)}${lookup[id] ? ' · ' + esc(lookup[id].zh) : ''}</span>`).join('')}</div></div>`;
+                  })()}
                   <textarea class="e2s-ta" id="e2w-draft" style="min-height:160px;font-family:Georgia,serif" placeholder="在此对照真题原图模拟写作（自动保存，实时统计词数）…">${esc(draftTxt)}</textarea>
                   ${sample ? `<details class="e2w-acc"><summary><span>对照参考范文 · ${esc(cleanBrand(sample.title))}</span><span class="e2s-tag">展开 ▾</span></summary><div class="e2w-acc-body"><div class="e2w-sample-en">${esc(sample.en)}</div>${sample.zh ? `<div style="font-size:13.5px;color:var(--soft);line-height:1.7">${esc(sample.zh)}</div>` : ''}</div></details>` : ''}
                 </div>
@@ -1404,7 +1477,9 @@
       app.innerHTML = `<div class="e2s-wrap">${renderHeader('英语二作文', '25 分')}<div class="e2s-subbar">${subTabs.map(t => `<a class="e2s-pill ${tab === t.id ? 'is-on' : ''}" href="#/e2/writing/${t.id}">${esc(t.label)}</a>`).join('')}</div>${body}</div>`;
       bindHomeLink(app);
 
-      if (tab === 'tpl') {
+      if (tab === 'chunks') {
+        app.querySelectorAll('.e2s-chunk-en').forEach(el => { el.style.cursor = 'pointer'; el.title = '点击朗读'; el.onclick = () => speakText(el.textContent); });
+      } else if (tab === 'tpl') {
         app.querySelectorAll('.wsent .en').forEach(el => { el.style.cursor = 'pointer'; el.title = '点击朗读'; el.onclick = () => speakText(el.textContent); });
         app.querySelectorAll('[data-say-sample]').forEach(b => {
           b.onclick = () => { const s = W.samples[b.getAttribute('data-say-sample')]; if (s && s.en) speakText(s.en); };
@@ -1437,7 +1512,7 @@
         app.querySelectorAll('[data-psrc]').forEach(b => { b.onclick = () => renderWriting(app, 'practice', 0, b.getAttribute('data-psrc')); });
         app.querySelectorAll('[data-p-idx]').forEach(b => { b.onclick = () => renderWriting(app, 'practice', parseInt(b.getAttribute('data-p-idx'), 10), pSrc); });
       }
-    }));
+    })));
   }
 
   document.addEventListener('click', e => {
