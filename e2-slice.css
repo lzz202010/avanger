@@ -1003,3 +1003,46 @@ body.in-e2 main {
 }
 .e2s-chunk-zh { font-size: 13.5px; color: var(--soft); margin-top: 3px; }
 .e2s-chunk-when { font-size: 12px; color: var(--mute); margin-top: 4px; line-height: 1.45; }
+
+/* 英语二 1 天拼装与攻防沙盒补充样式 */
+.e2w1-grp { margin-bottom: 12px; }
+.e2w1-grp > b { display: block; font-size: 12.5px; color: var(--soft); margin-bottom: 6px; }
+.e2w1-warn {
+  padding: 9px 12px; margin-bottom: 10px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--line));
+  background: color-mix(in srgb, #f59e0b 9%, var(--card));
+  font-size: 12.5px; line-height: 1.6; color: var(--ink);
+}
+.e2w1-fmt {
+  padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg2, var(--card)); font-family: Georgia, "New York", serif;
+  font-size: 15px; line-height: 1.8; color: var(--ink);
+}
+.e2w1-sec { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.e2w1-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.e2w1-lbl { font-family: var(--sans); font-size: 11.5px; font-weight: 700; color: var(--mute); margin-bottom: 4px; }
+.e2w1-line { margin: 0 0 6px; white-space: pre-line; }
+.e2w1-line:last-child { margin-bottom: 0; }
+.e2w1-line.is-center { text-align: center; font-weight: 700; font-size: 16px; }
+.e2w1-line.is-right { text-align: right; }
+.e2w1-line.is-flush { text-align: left; font-family: var(--mono); font-size: 13px; color: var(--acc); }
+.e2w1-sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 9px; }
+.e2w1-sb {
+  padding: 11px 13px; border-radius: 11px; border: 1px solid var(--line);
+  background: var(--bg2, var(--card)); cursor: pointer;
+}
+.e2w1-sb.is-fb { border-color: color-mix(in srgb, #f59e0b 55%, var(--line)); }
+.e2w1-sbt { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px; }
+.e2w1-sbt b { font-family: var(--mono); color: var(--acc); }
+.e2w1-sbt span { color: #d97706; font-weight: 600; }
+.e2w1-sben { font-family: Georgia, serif; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.e2w1-sbzh { font-size: 12.5px; color: var(--soft); margin-top: 2px; }
+.e2w1-sbsc { font-size: 11.5px; color: var(--mute); margin-top: 2px; }
+.e2w1-phases { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.e2w1-chks { display: flex; flex-direction: column; gap: 7px; }
+.e2w1-chk {
+  display: flex; align-items: flex-start; gap: 9px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg2, var(--card)); font-size: 13.5px; line-height: 1.6; cursor: pointer;
+}
+.e2w1-chk input { margin-top: 4px; width: 15px; height: 15px; accent-color: var(--acc); flex: none; }
+.e2w1-chk.on span { text-decoration: line-through; color: var(--mute); }

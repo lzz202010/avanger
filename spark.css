@@ -170,9 +170,9 @@ body.spark-play main {
   --sp-prism: linear-gradient(125deg var(--in-oklch), var(--sp-f43f5e), var(--sp-f59e0b), var(--sp-10b981), var(--sp-3b82f6), var(--sp-a855f7), var(--sp-ec4899));
 }
 html.spark-light .sp-t-white {
-  --sp-c: #64748b;
+  --sp-c: #334155;
   --sp-dot: #94a3b8;
-  --sp-glow: rgba(100, 116, 139, 0.25);
+  --sp-glow: rgba(100, 116, 139, 0.22);
   --sp-surf: var(--sp-131722);
   --sp-bd: rgba(100, 116, 139, 0.26);
 }
@@ -1008,6 +1008,12 @@ html.spark-light .sp-sol-card {
 .sp-studio .sol-plus-hero {
   margin-top: 0;
 }
+.sp-studio .sol-plus-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .sp-studio .sol-plus-row {
   font-size: 14.5px;
   line-height: 1.74;
@@ -1017,6 +1023,529 @@ html.spark-light .sp-sol-card {
   white-space: nowrap;
   flex: none;
 }
+
+/* 管综写作 / 英语二解析 · 清晰分块卡片系统（无斜体窄列错位） */
+.sp-wb {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-wb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sp-1d2434);
+}
+.sp-wb-head b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--sp-eef1f7);
+}
+.sp-wb-head > span {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--sp-7c88a1);
+}
+.sp-wb-thesis {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--sp-0d1018);
+  border-left: 3px solid var(--sp-6b93ff);
+}
+.sp-wb-thesis em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sp-6b93ff);
+  margin-bottom: 4px;
+}
+.sp-wb-thesis p {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: var(--sp-e2e7f2);
+}
+.sp-wb-thesis p:last-child { margin-bottom: 0; }
+.sp-wb-sub { color: var(--sp-8b97b0) !important; font-size: 13.5px !important; }
+.sp-wb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sp-wb-item {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--sp-0d1018);
+  border: 1px solid var(--sp-1c2231);
+}
+.sp-wb-itop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sp-wb-num {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--sp-192030);
+  color: var(--sp-97a3bb);
+}
+.sp-wb-itop b {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sp-eef1f7);
+}
+.sp-wb-cue {
+  font-size: 12px;
+  color: var(--sp-7c88a1);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-212838);
+}
+.sp-wb-p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.74;
+  color: var(--sp-dce2ee);
+}
+.sp-wb-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: var(--sp-dce2ee);
+  margin-top: 6px;
+}
+.sp-wb-line:first-child { margin-top: 0; }
+.sp-wb-line em {
+  flex: none;
+  min-width: 60px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sp-7c88a1);
+  white-space: nowrap;
+}
+.sp-wb-foot {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--sp-0e121b);
+  border: 1px dashed var(--sp-212838);
+}
+.sp-wr-essay p {
+  margin: 0 0 12px;
+  font-family: var(--read, var(--sans));
+  font-size: 15px;
+  line-height: 1.86;
+  text-indent: 2em;
+  color: var(--sp-e6ebf5);
+}
+.sp-wr-essay p:last-child { margin-bottom: 0; }
+
+/* 写作 / 英语二 1 天极限工作台：子页签、纸笔计时、积木预览、四色标注、自检清单 */
+.sp-e2w-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 14px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sp-0d1018);
+  border: 1px solid var(--sp-1c2231);
+}
+.sp-e2w-tab {
+  border: 0;
+  background: transparent;
+  color: var(--sp-8b97b0);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.sp-e2w-tab.on {
+  background: var(--sp-192030);
+  color: var(--sp-eef1f7);
+  font-weight: 600;
+}
+
+/* 纸笔伴侣顶部提示与可选计时器 */
+.sp-paper-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--sp-0e121b);
+  border: 1px solid var(--sp-1e2536);
+  font-size: 12.5px;
+  color: var(--sp-97a3bb);
+}
+.sp-timer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-273046);
+  background: var(--sp-161c2a);
+  color: var(--sp-eef1f7);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sp-timer-btn.is-run {
+  border-color: var(--sp-6b93ff);
+  color: var(--sp-93c5fd);
+}
+
+/* 速查折叠面板 */
+.sp-fold {
+  margin-top: 12px;
+  border-radius: 11px;
+  border: 1px solid var(--sp-1e2536);
+  background: var(--sp-0d1018);
+  overflow: hidden;
+}
+.sp-fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-dce2ee);
+}
+.sp-fold > summary::-webkit-details-marker { display: none; }
+.sp-fold > summary span { font-size: 11.5px; font-weight: 400; color: var(--sp-7c88a1); }
+.sp-fold-body {
+  padding: 0 13px 13px;
+  border-top: 1px dashed var(--sp-1e2536);
+  padding-top: 11px;
+}
+
+/* 胶囊选项组（沙盒选择 / 积木切换 / 筛选器） */
+.sp-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sp-pill {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-222a3d);
+  background: var(--sp-0f131c);
+  color: var(--sp-97a3bb);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: border-color .14s var(--ease), background-color .14s var(--ease), color .14s var(--ease);
+}
+.sp-pill.on {
+  border-color: var(--sp-6b93ff);
+  background: rgba(96, 165, 250, 0.14);
+  color: var(--sp-eef1f7);
+  font-weight: 600;
+}
+.sp-pill.is-done {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--sp-34d399);
+}
+.sp-pill.is-warn.on {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+html.spark-light .sp-pill.is-warn.on { color: #b45309; }
+
+/* 英语二拼装格式预览（保留 Notice 居中 / 落款右对齐 / SDLPT & TFDS 左顶格） */
+.sp-fmt-preview {
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--sp-0d1018);
+  border: 1px solid var(--sp-1e2536);
+  font-family: Georgia, "New York", serif;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--sp-eef1f7);
+}
+.sp-fmt-line { margin: 0 0 8px; white-space: pre-line; }
+.sp-fmt-line:last-child { margin-bottom: 0; }
+.sp-fmt-line.is-center { text-align: center; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; }
+.sp-fmt-line.is-right { text-align: right; }
+.sp-fmt-line.is-flush { text-align: left; font-family: var(--mono); font-size: 13.5px; color: var(--sp-93c5fd); }
+.sp-fmt-sec {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--sp-1e2536);
+}
+.sp-fmt-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.sp-fmt-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sp-7c88a1);
+  margin-bottom: 5px;
+}
+
+/* smile bar 11 词双态网格 */
+.sp-sb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.sp-sb-card {
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--sp-1e2536);
+  background: var(--sp-0d1018);
+  text-align: left;
+  width: 100%;
+  transition: border-color .14s var(--ease);
+}
+.sp-sb-card.is-fb {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+@media (hover: hover) {
+  .sp-sb-card:hover { border-color: var(--sp-6b93ff); }
+}
+.sp-sb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sp-sb-code {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--sp-192030);
+  color: var(--sp-93c5fd);
+}
+.sp-sb-fb {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+}
+html.spark-light .sp-sb-fb { color: #b45309; }
+.sp-sb-en {
+  font-family: Georgia, "New York", serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sp-eef1f7);
+  line-height: 1.5;
+}
+.sp-sb-zh { font-size: 12.5px; color: var(--sp-97a3bb); margin-top: 3px; }
+.sp-sb-sc { font-size: 11.5px; color: var(--sp-67738c); margin-top: 2px; }
+
+/* 管综写作四色语义标注（克制高对比，适配黑曜石 + 亮色） */
+.sp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sp-8b97b0);
+  margin-bottom: 8px;
+}
+.sp-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.sp-seg-claim {
+  color: #93c5fd;
+  font-weight: 600;
+}
+.sp-seg-issue {
+  color: #fbbf24;
+}
+.sp-seg-merit {
+  color: #34d399;
+}
+.sp-seg-ben {
+  color: #c4b5fd;
+}
+.sp-seg-cmt {
+  color: #93c5fd;
+  font-weight: 600;
+}
+.sp-seg-ana {
+  color: var(--sp-dce2ee);
+}
+html.spark-light .sp-seg-claim,
+html.spark-light .sp-seg-cmt { color: #1d4ed8; }
+html.spark-light .sp-seg-issue { color: #b45309; }
+html.spark-light .sp-seg-merit { color: #047857; }
+html.spark-light .sp-seg-ben { color: #6d28d9; }
+
+/* 1 分钟硬指标自检清单 & 8 条零容错雷区 */
+.sp-chk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sp-chk-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sp-0d1018);
+  border: 1px solid var(--sp-1c2231);
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--sp-e2e7f2);
+}
+.sp-chk-row input[type="checkbox"] {
+  margin-top: 4px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sp-6b93ff);
+  flex: none;
+}
+.sp-chk-row.is-checked {
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--sp-7c88a1);
+}
+.sp-chk-row.is-checked span { text-decoration: line-through; }
+
+/* 表格 & 16 年矩阵 & 诚实待补录占位槽 */
+.sp-tbl-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid var(--sp-1c2231);
+}
+.sp-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sp-tbl th, .sp-tbl td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--sp-1c2231);
+  color: var(--sp-dce2ee);
+}
+.sp-tbl th {
+  background: var(--sp-0e121b);
+  color: var(--sp-8b97b0);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sp-tbl tr:last-child td { border-bottom: 0; }
+.sp-tbl tr.is-risk td:first-child { color: #fbbf24; font-weight: 700; }
+html.spark-light .sp-tbl tr.is-risk td:first-child { color: #b45309; }
+
+.sp-slot-pending {
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px dashed var(--sp-273046);
+  background: var(--sp-0d1018);
+  font-size: 13px;
+  color: var(--sp-7c88a1);
+}
+.sp-slot-pending b {
+  color: var(--sp-c7d0e2);
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+/* 三档质量对比条 */
+.sp-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+.sp-tier-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sp-0d1018);
+  border: 1px solid var(--sp-1c2231);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sp-dce2ee);
+}
+.sp-tier-box b { display: block; font-size: 12px; margin-bottom: 4px; }
+.sp-tier-box.is-bad b { color: var(--sp-f87171); }
+.sp-tier-box.is-mid b { color: #fbbf24; }
+.sp-tier-box.is-ok { border-color: rgba(52, 211, 153, 0.38); }
+.sp-tier-box.is-ok b { color: var(--sp-34d399); }
+html.spark-light .sp-tier-box.is-mid b { color: #b45309; }
+
+/* 积木表单行 */
+.sp-bgrp { margin-bottom: 12px; }
+.sp-bgrp:last-child { margin-bottom: 0; }
+.sp-blbl {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sp-8b97b0);
+  margin-bottom: 6px;
+}
+.sp-warn-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sp-e2e7f2);
+}
+.sp-copy-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--sp-273046);
+  background: var(--sp-161c2a);
+  color: var(--sp-a6b2ca);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .sp-copy-btn:hover { color: var(--sp-eef1f7); border-color: var(--sp-6b93ff); }
+}
+
+/* 英语二选项克制语义标签 */
+.sp-opt-t { flex: 1; min-width: 0; }
+.sp-opt-tag {
+  flex: none;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--sp-192030);
+  color: var(--sp-8b97b0);
+  border: 1px solid var(--sp-212838);
+  white-space: nowrap;
+}
+.sp-opt-tag.is-hi { color: var(--sp-6b93ff); border-color: rgba(96, 165, 250, 0.30); }
+.sp-opt-tag.is-lo { color: var(--sp-7c88a1); }
 .sp-synth {
   margin-top: 14px;
   padding: 14px 16px;
@@ -1134,33 +1663,8 @@ html.spark-light .sp-sol-card {
 .sp-e2w-zh span {
   color: var(--sp-67738c);
 }
-.sp-wr-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--sp-8490a8);
-  margin-bottom: 8px;
-}
-.sp-wr-ta {
-  width: 100%;
-  min-height: 176px;
-  padding: 14px 15px;
-  border-radius: 12px;
-  border: 1px solid var(--sp-222a3d);
-  background: var(--sp-0d1018);
-  color: var(--sp-eef1f7);
-  font-family: var(--read, var(--sans));
-  font-size: 16px;
-  line-height: 1.75;
-  resize: vertical;
-}
-.sp-wr-ta::placeholder { color: var(--sp-535e75); }
-.sp-wr-ta:focus { outline: none; border-color: var(--sp-6b93ff); }
-
 /* iOS Safari / 主屏 PWA 触控与安全区 */
-.sp-tile, .sp-st, .sp-opt, .sp-btn-pri, .sp-btn-ghost, .sp-back, .sp-hist-btn, .sp-hist-row, .sp-hist-tab {
+.sp-tile, .sp-st, .sp-opt, .sp-btn-pri, .sp-btn-ghost, .sp-back, .sp-hist-btn, .sp-hist-row, .sp-hist-tab, .sp-pill, .sp-sb-card, .sp-e2w-tab, .sp-timer-btn, .sp-copy-btn {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
