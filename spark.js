@@ -1,8 +1,8 @@
-/* avanger · 火种计划 v2.2（1天冲刺 · 纸笔伴侣写作台 + 英语二4外壳积木/16年攻防沙盒 + 电脑左右分屏） */
+/* avanger · 火种计划 v3.0（考前速记 · 闭卷自测 · 四科专项） */
 (function () {
   'use strict';
 
-  const SPARK_VER = '火种计划 v2.2';
+  const SPARK_VER = '火种计划 v3.0';
   const STORE_KEY = 'av.spark.v1';
   const SPLIT_KEY = 'av.spark.split';
 
@@ -610,7 +610,7 @@
       document.head.appendChild(s);
     });
   }
-  function getVer() { return (window.UFILES && window.UFILES.b) || '26121414'; }
+  function getVer() { return (window.UFILES && window.UFILES.b) || '26121416'; }
 
   function ensureSubjectData(subj) {
     const H = window.AV_HOST || {};
@@ -1103,72 +1103,286 @@
     return '';
   }
 
-  /* ───────────── 8. 视图渲染：极简 Hub + 电脑左右分屏 & 刷题历史 Studio ───────────── */
+  /* ───────────── 8. 视图渲染：考前速记与限时自测 + 电脑左右分屏 & 刷题历史 Studio ───────────── */
   function getApp() { return document.getElementById('app'); }
   function toast(msg) { if (window.AV_HOST && window.AV_HOST.toast) window.AV_HOST.toast(msg); }
   function typesetEl(el) { if (window.AV_HOST && window.AV_HOST.typeset && el) window.AV_HOST.typeset(el); }
 
+  // 快练是独立自测，不折算真题分数。各科数组只追加，序号用于恢复进度。
+  // 依据 math-fast-upgrade、math-plus、logic-plus、writing-cram、e2-method-guide 和 e2-writing-1day 改编。
+  const prompts = {
+    math: [
+      [1,'等路程','三段等长，速度分别为 12、18、12 km/h。平均速度是多少？','13.5 km/h','设每段 36 km，用时 3、2、3 小时。总路程除以总时间，108 ÷ 8。只有等时间才能直接平均速度。'],
+      [6,'条件充分','要确定 x，条件① x² = 9，条件② x > 0。选哪项？','C · 联合充分','① 可取 ±3，② 有无数正数。合并后只剩 3。先分别找反例，再联合。'],
+      [1,'混合比例','两瓶溶液等体积，酒精与水之比分别为 1∶2、2∶3，按体积相加，混合后比例呢？','11∶19','每瓶设 15 份。酒精 5 + 6，水 10 + 9。先对齐总量，再加各成分。'],
+      [5,'至少一次','独立投篮 3 次，每次命中率 0.6。至少命中一次的概率？','93.6%','反面是全不中。1 − 0.4³ = 0.936。连乘前检查独立性。'],
+      [1,'连续变化','先涨 20%，再降 20%，相对原价变了多少？','下降 4%','设原价 100，涨到 120 后降 24。两次变化的基数不同。'],
+      [1,'工程','甲单干 15 天，甲乙合干 6 天，三人合干 4 天。乙先干一天，甲丙再干几天？','6 天','总量设 60。甲效率 4，乙 10 − 4 = 6，丙 15 − 10 = 5。剩 54，除以 9。'],
+      [2,'最值','x > 0，x + 9/x 最小是多少？什么时候取到？','最小为 6，x = 3','两正数乘积为 9，和至少为 2√9。检查 x = 9/x 是否落在定义域。'],
+      [3,'等差数列','等差数列第 3 项和第 9 项之和为 20，前 11 项和是多少？','110','中间项 a₆ = 10。奇数项个数的等差数列，总和等于项数乘中间项。'],
+      [4,'相似图形','相似三角形面积比 4∶9，对应高之比是多少？','2∶3','面积比是相似比的平方，周长、对应边和对应高都按一次比例变化。'],
+      [5,'排列','5 人一排，甲乙不相邻，有多少排法？','72 种','先排其余 3 人有 6 种，再从 4 个空位依次给甲乙选位置，6 × 4 × 3。'],
+      [3,'余数','正整数除以 3 余 2、除以 5 余 4，最小是多少？','14','两个余数都差 1 满除。给原数加 1，就是 3 和 5 的公倍数。'],
+      [4,'坐标','圆心 (1, 2)，半径 3。直线 3x + 4y = 26 与圆有几个交点？','1 个，相切','圆心到直线的距离为 |3 + 8 − 26| ÷ 5 = 3。和半径比较即可。']
+    ],
+    logic: [
+      [1,'必要条件','只有审核通过，才能上线。已上线，能推出什么？','审核通过','“只有 A 才 B”写成 B → A。审核通过仍可能没上线。'],
+      [3,'削弱因果','参加晨读的人成绩更好，所以晨读提高成绩。怎样用一个事实削弱？','参加者原本成绩就更好','比较晨读前的成绩。如果两组原有差距足以解释结果，就不能把差距全归给晨读。'],
+      [1,'命题否定','“所有通过初试的人都参加了复试”的否定是什么？','至少一人通过初试却没参加复试','否定全称只需找一个反例。别把“并非所有”换成“所有都不”。'],
+      [2,'必要假设','从“产品更耐用”推到“消费者更愿意买”，需要补哪座桥？','至少有些消费者在购买时看重耐用性','否定后试一下。若没人考虑耐用性，这条理由就失去了支持作用。'],
+      [4,'分组','甲乙至少一人入选，甲入选则丙入选。已知丙没入选，谁必选？','乙','丙不选 → 甲不选。再代入“至少一人”，只剩乙。'],
+      [1,'假言为假','“如果涨价，销量就下降”在什么情况下为假？','涨价且销量没有下降','A → B 只有 A 真、B 假这一种反例。没涨价时，销量不能推翻这句话。'],
+      [5,'排序','五人排队，甲在乙前，乙在丙前，丁也在丙前。丙最早第几？','第 4','丙前至少有甲、乙、丁三人。排出甲乙丁丙戊，确认下界可以达到。'],
+      [3,'解释矛盾','投诉数量上升，投诉率却下降，怎么同时成立？','订单量增长更快','从 100 单投诉 5 次变成 200 单投诉 6 次。总量上升，比例从 5% 降到 3%。'],
+      [1,'除非','除非下雨，否则比赛照常。比赛取消了，能推出什么？','下雨了','不下雨 → 照常。逆否得到不照常 → 下雨。下雨时比赛仍可能照常。'],
+      [2,'加强','试点班换教材后成绩提高。补充什么对照更有说服力？','同期可比的旧教材班没有同样提高','尽量让基础水平、教师、考试难度一致，排除共同变化的解释。'],
+      [6,'量词','有些甲是乙，有些乙是丙。能推出有些甲是丙吗？','不能','两个“有些”可能指不同的人。画两个不相交的小圈，都放到乙圈里。'],
+      [5,'集合下界','50 人中 32 人会英语，29 人会日语。至少多少人两者都会？','11 人','让并集尽可能大，最多 50 人。交集至少 32 + 29 − 50。']
+    ],
+    writing: [
+      [1,'论效首段','材料从试点成功推出全国推广必然成功。用两句话开头。','先复述推理，再点明质疑','材料以部分地区的试点成效为据，认为全国推广也必然成功。然而，从局部经验到普遍结论，仍有若干问题值得商榷。'],
+      [2,'论说立意','题目谈效率与公平。写一句能拆成两个分论点的中心论点。','说清两者怎样相处','企业分配既要让贡献得到回报，激励员工提高效率，也要公开评价标准，维护合作所需的公平感。'],
+      [1,'论效主体段','“销量增加，所以利润一定增加。”写出反驳段。','引原文 → 补变量 → 回扣结论','材料由销量增长推断利润增加，却忽略了售价和成本的变化。若企业大幅降价且推广费用攀升，销量增加后利润仍可能下降。'],
+      [1,'样本偏差','只调查了会员就断定所有顾客满意。缺口具体在哪？','说明样本为什么偏','愿意续费的会员可能本就更认可服务，流失顾客的意见却未被统计。因此，会员评价未必代表全体顾客。'],
+      [2,'展开论证','“授权能提高效率。”中间缺哪两步？','把机制写到可观察的结果','一线人员最早接触问题。赋予其限额内的处置权，可减少逐级请示，缩短客户等待时间。'],
+      [1,'概念混用','“注册用户增加，说明活跃用户增加。”如何指出漏洞？','把两个概念拆开','注册只意味着开通过账户，活跃还要求持续使用。若新用户注册后很少登录，活跃人数就未必增加。'],
+      [2,'让步','主张鼓励试错，怎样回应“试错浪费资源”？','承认代价，再给边界','试错确有成本。团队可以先小范围验证，事先约定预算和停止条件，把失败的代价控制在可承受范围内。'],
+      [1,'因果倒置','“常培训的公司业绩好，因此培训改善业绩。”反向怎么写？','业绩好也可能是培训的前提','盈利充足的企业更有能力承担培训费用。若不比较培训前后的表现，就难以确定因果方向。'],
+      [2,'举例后分析','写了企业靠复盘减少事故的例子，怎么收回分论点？','解释例子为何支持观点','复盘把个人失误转化为团队共享的检查步骤，让下一位操作者能够提前发现风险。这正是组织学习的价值。'],
+      [1,'非此即彼','“要么扩建厂房，要么放弃订单。”写一句反驳。','给出可行的第三种选择','若短期产能不足，企业还可能通过租赁设备或委托加工完成订单。材料并未说明这些途径为何不可行。'],
+      [2,'对策','“企业应重视创新”怎么改得具体？','谁做、怎么做、如何检验','研发负责人可每月选取一项客户痛点，组织小组试制原型，再根据试用反馈决定是否扩大投入。'],
+      [1,'论效收尾','已经写完四个漏洞，最后一句如何避免断言结论必错？','限定在证据是否充分','综上，现有论据尚不足以支持全面推广的结论。若要增强说服力，还需说明试点条件能否在其他地区复制。']
+    ],
+    e2: [
+      [6,'邀请信','邀请教授周五来做讲座，第一句怎么写？','I am writing to invite you to give a talk this Friday.','invite sb. to do sth. 后面接动作。再补主题、地点和回复请求。'],
+      [6,'图表作文','比例从 20% 上升到 35%。用一句英文写变化，再说上升了多少个百分点。','The proportion rose from 20% to 35%.','It increased by 15 percentage points. 增加了 15 个百分点，相对增幅为 75%。'],
+      [1,'阅读限定','Some workers may benefit. 能改写成 All workers will benefit 吗？','不能，范围和语气都变了','可改为 Some employees could benefit. 先圈主语范围，再看情态动词。'],
+      [7,'翻译','The plan, which seemed costly at first, paid off. 怎么译？','这项计划起初看似成本高昂，最终却取得了成效。','先读主干 The plan paid off，再把 which 引出的补充说明放回去。'],
+      [6,'建议信','建议对方提前订票，如何给出建议和理由？','I suggest that you book your ticket early, as seats are limited.','也可写 I suggest booking early. 避免 suggest you to book。'],
+      [2,'观点归属','Critics call it risky. Yet the author sees promise. 谁持乐观态度？','作者看好前景','把 critics 和 the author 分开标记。Yet 后的判断属于作者。'],
+      [4,'完形衔接','Costs fell. ___, profits also fell. 若要突出反常结果，填 However 还是 Therefore？','However','成本下降通常有利于利润，实际利润却下降，前后是转折关系。'],
+      [6,'告示','用英文写一句志愿者招募通知，包含报名期限和方式。','To volunteer, please email us by Friday.','by Friday 表示最迟周五。按题目要求补活动、资格、联系方式和落款。'],
+      [3,'例证题','To illustrate this point, the author cites a study. 问引用目的，先找什么？','先找 this point 指向的观点','回看前文主张，再核对例子后的总结。仅复述研究内容通常没有回答引用目的。'],
+      [7,'否定范围','Not all changes lead to progress. 如何翻译？','并非所有变化都会带来进步。','not all 是部分否定。不要译成“所有变化都不会带来进步”。'],
+      [6,'图表比较','A 占 40%，B 占 20%。用 twice 写一句对比。','The share of A was twice that of B.','that 指代 the share。也可以写 A accounted for 40%, compared with 20% for B.'],
+      [8,'小标题','段落先讲堵车，随后详细提出错峰、公交和拼车。标题选原因还是对策？','对策 · Ways to Reduce Congestion','看各句共同服务的中心。首句可以只负责引出问题。']
+    ]
+  };
+  // 每项按“识别题面 → 写到纸上 → 检验”组织，首条直接展开。
+  const fieldNotes = {
+    math: [
+      ['条件充分性 · 先在草稿纸写下这张表','①②各自能推出结论吗？\n能 / 不能 → A　　不能 / 能 → B\n能 / 能 → D\n都不能 → 合起来能选 C，仍不能选 E','要证 x > 0，① x² = 4，② x > −1。① 用 −2 否掉，② 用 0 否掉。合起来只剩 2，选 C。','两次单测都只带题干。找一个反例就能否掉充分性，只试一个正例不能证明充分。'],
+      ['2013 真题 · 至多几人不及格？','30 人，满分 100，平均 90。先用满分减均分，算出全班一共丢了 30 × 10 = 300 分。','每个低于 60 分的人都丢了超过 40 分。8 人就超过 320 分，不可能。7 人可行吗？让 7 人各得 59 分，1 人得 87 分，其余 22 人满分，恰好丢 300 分。','选 B，7 人。问“至多”要做两步：排除更大的数，再把选中的数凑出来。'],
+      ['比例题 · 先圈谁相等，再设总量','等体积混合 → 每瓶设成两组总份数的公倍数。\n等路程 → 路程设成各速度的公倍数。\n工程题 → 工作量设成各天数的公倍数。','两瓶等体积，酒精与水比为 1∶2 和 2∶3。纸上写两行 5 + 10 = 15，6 + 9 = 15。竖着相加得 11∶19。','若给的是两瓶酒精量相等，就对齐酒精那一列，不能再设两瓶都为 15。'],
+      ['涨跌与利润 · 直接代 100','原价 100 → 涨 25% 到 125 → 回到 100 要降 25/125 = 20%。','利润率按成本算。成本 100，标价 150，打八折卖 120，利润率为 20%。','看到“比去年增加”就用去年作分母。问占售价的比例才除以售价。'],
+      ['问最值 · 写出等号条件','x > 0 时，x + a/x ≥ 2√a（a > 0）。等号要 x = √a。','若题目给 x ≥ 4，求 x + 9/x 的最小值。3 不在范围内，不能选 6。取 4 得 25/4。','验证边界值：原式减 25/4 等于 (x−4)(4x−9)/(4x)，范围内非负。'],
+      ['至少一次、不相邻 · 先算反面','至少一次 = 1 − 一次都没有的概率。\n两人不相邻 = 全排列 − 把两人捆成一组的排法。','5 人排队，甲乙不相邻。写 5! − 2 × 4! = 72。捆在一起后共 4 个单位，甲乙内部有两种顺序。','不放回抽球时分母会变。5 球含 2 红，抽两次至少一红为 1 − (3/5)(2/4) = 7/10。'],
+      ['选择题卡住 · 用选项做一次反推','问正整数，先圈整除、奇偶和范围。问具体值，代回原题的等式或比例。','总人数选项 36、40、42、45、48。有 3/7 的人参加，参加者男女各半。总数必须是 14 的倍数，只剩 42。','若代值后还剩多个选项，再换一组满足题干的数。不要把“没排掉”当成“已证明”。']
+    ],
+    logic: [
+      ['只有、除非、否则 · 箭头怎么画','只要 A 就 B　→　A 推 B\n只有 A 才 B　→　B 推 A\n除非 A，否则 B　→　非 A 推 B','只有完成登记才能入场。写“入场 → 登记”，再写“未登记 → 未入场”。看到“已登记，所以入场”直接划掉。','A 推 B 只能逆否成“非 B 推非 A”。要让原命题为假，就选“A 且非 B”。'],
+      ['没有已知事实 · 把选项的前半句当作已知','题干只有“若甲来则乙来，若乙来则丙不来”。选项问“若丙来，甲会不会来？”','先写丙来。逆推得乙不来，再逆推得甲不来。无需枚举所有人的去留。','“一定为假”必须和题干冲突。“不能推出”只需找一个反例，选项也可能在别的情况下为真。'],
+      ['问“不能推出” · 构造反例','先让选项为假，再看能否同时满足题干。能排出一个合规情形，这个选项就不是必然结论。','甲乙至少一人参加，甲参加则丙参加。要否掉“丙必参加”，令丙不参加，推出甲不参加，乙参加即可。','若问“可能为真”，方向反过来。让选项为真，能排出一个合规情形就够。'],
+      ['问“必须假设” · 把选项反过来读','“所有”改成“至少一个不”，“有些”改成“一个也没有”。否定后再读原论证。','结论是降价能吸引新客，理由是新客嫌贵。若降价后仍无一位新客愿意购买，理由就接不到结论。','“所有新客都会购买”太强。否定它只要有一个不买，仍可能吸引其他人。'],
+      ['问“最能削弱” · 查分母、起点和别的原因','人数变多 → 看总人数。两组有差距 → 看干预前。先后发生 → 找同时变化的因素。','广告上线后销量翻倍，故广告有效。若同期全行业销量也翻倍，且该店市场份额没变，行业增长就能解释现象。','若选项只说“有顾客不喜欢广告”，总销量仍可能大增，削弱力度有限。'],
+      ['多人排序 · 画空格，先钉死位置','“甲紧挨乙且在乙前”写成一个块 [甲乙]。“甲在乙前”只画箭头，不捆绑。','5 人中，甲乙相邻且甲在前，乙排第 4，丙早于甲。先写 _ _ 甲 乙 _，丙只可能在 1 或 2。','问最早第几，数完必须在前的人，再实际排一遍，检查座位冲突。'],
+      ['两句真假话 · 先找必定一真一假的一对','“所有人都去”和“有人没去”互相矛盾。两句里恰好一真。','三句话只有一句真，前两句正好矛盾，第三句必假。先把第三句取反，再代回前两句。','“所有人都去”和“所有人都不去”可以同时为假，不能当矛盾对。']
+    ],
+    writing: [
+      ['论效 · 不知道怎么下笔，先写这四句','标题　【结论】一定成立吗？\n开头　材料据【主要理由】得出【结论】。这一推断仍有以下几点值得商榷。\n主体　材料由【事实】推断【判断】，却忽略了【变量】。若【具体情形】，即使【事实成立】，也可能【判断不成立】。\n结尾　因此，在【缺失条件】尚未得到说明之前，上述结论仍缺乏充分依据。','例段　材料认为，降低票价就能增加票款收入。然而，票款收入还取决于售票量。若票价下调两成，售票量仅增加一成，收入反而会降至原来的 88%。可见，降价未必增收。','草稿写四行“原文哪一步 → 哪个条件没给 → 怎样举反例”。每行展开一段，只写材料里确实存在的漏洞。'],
+      ['叫不出谬误名称 · 把“推不出”写具体','从【已知事实】只能看出【较弱结论】，尚不能据此断定【原文的强结论】。要得出这一结论，还需说明【缺少的条件】。','从受访者愿意试用，只能看出他们对产品有兴趣，尚不能据此断定他们会付费购买。若试用免费而正式售价超过预算，即使试用者众多，实际销量也可能很低。','把“试用”和“付费购买”分别圈出来。删掉术语后，阅卷人仍应看得出你在反驳哪一步。'],
+      ['论效 · 读到这四类话，直接追问','调查表明 → 没被调查的人会怎样？\n实施后变好 → 同期还有什么变化？\n甲地有效，乙地也行 → 两地关键条件相同吗？\n只能二选一 → 有没有第三条可行的路？','“甲店延长营业后盈利，乙店也应照做。”甲店靠近车站，夜间仍有客流。若乙店位于办公区，夜间新增收入可能不足以覆盖人工和电费。因此两店不能直接类比。','反例用“若”“可能”。不要把自己补充的情形写成材料已经给出的事实。'],
+      ['论说 · 先把六段的第一句写出来','题眼示例　规则与创新\n① 立场　组织应守住安全底线，也应给小范围试验留出空间。\n② 理由一　明确底线，成员才知道哪些风险不能转嫁给他人。\n③ 理由二　允许试验，团队才能低成本验证新的方法。\n④ 让步　若每次微调都层层审批，规则也会拖慢响应。\n⑤ 做法　按风险分级，低风险试点备案，高风险变更审查。\n⑥ 收束　让底线清晰，让试验可控，创新才有持续的条件。','换题时先写“谁，在什么情况下，要采取什么行动”。再给行动找两条不同的理由，各自展开。','题目若只讨论一个行为，就写它如何改变个人决策、又如何影响团队结果，不必硬凑对立面。'],
+      ['论说 · 没有名人素材，写一个对照段','观点 → 同一场景下两种做法 → 结果为何不同 → 扣回题眼。','清晰的授权可以提高服务效率。顾客收到破损商品时，若客服只能逐级请示，一笔小额退款也可能拖上数日。若客服能在限额内核实并退款，顾客便无需反复提交材料。授权减少了信息传递和等待环节，因而加快了问题处理。','写完看段落里有没有解释“为什么”。只写“某企业因此成功”还缺中间一步。']
+    ],
+    e2: [
+      ['小作文 · 邀请信直接换括号','Dear Professor Smith,\n\nI am writing to invite you to give a talk on [topic]. The event will take place at [time] on [date] in [place].\n\nMany students are interested in [subject], but they find it difficult to [problem]. Could you share some practical advice and answer a few questions after the talk?\n\nPlease let me know by [date] whether you can join us. I look forward to hearing from you.\n\nYours sincerely,\nLi Ming','换成询问信　Could you please tell me when the event starts and how I can register?\n换成建议信　I suggest booking a room in advance, as hotels fill up quickly.','按题干替换姓名、身份和任务。询问句内用 when the event starts，别写 when does the event start。'],
+      ['图表作文 · 时间图和占比图分开写','时间图　The proportion of [group] rose from [A]% in [year] to [B]% in [year].\n占比图　[A] accounted for the largest share at [x]%, followed by [B] at [y]%.\n解释　One possible reason is that [原因]. For example, [具体场景].\n结尾　To [目标], [主体] could [可执行建议].','以线上学习为例　One possible reason is that online courses offer greater flexibility. For example, students who work part-time can watch recorded lectures after work instead of missing class.','只有一个年份就别写上升下降。人数写 the number of，比例写 the proportion of。题干要求评论时，把原因和建议落到图中的具体行为。'],
+      ['多选调查 · 百分比相加超过 100% 怎么写？','先看图注是否允许多选。若同一人能选多项，按排名写，不把各项说成一个整体的份额。','例如 80% 选阅读，65% 选散步。Reading ranks first at 80%, followed by walking at 65%.','两项相差 15 个百分点。不要写剩下 20% 的人都选了散步，两组人可能重叠。'],
+      ['阅读 · 两个选项都像原文时怎么删','在原句和选项各圈四处：谁说的、说谁、语气多强、有没有因果。','原句　Some doctors say the drug may reduce pain.\n删掉　The drug will cure the disease.\n保留　Some doctors believe the drug could ease pain.','may 不能推出 will，缓解疼痛不能推出治愈疾病。题干问作者态度时，也不能直接拿医生的观点作答。'],
+      ['翻译 · 先写主干，再补修饰','The tools / that many teachers once rejected / are now widely used / because they save time.','先写“这些工具现在被广泛使用”。再补成“许多教师曾经排斥这些工具，如今却广泛使用它们，因为它们能节省时间。”','not necessarily 译成“未必”，not until 译成“直到……才”，rather than 译成“而非”。先核对否定和转折有没有漏。'],
+      ['告示 · 先把报名方式和截止日写上','Notice\nWe are looking for volunteers to [task]. The event will be held at [place] on [date]. Volunteers will [duty]. If you are interested, please send [material] to [email] by [deadline].\n[organizer]','职责可写　Volunteers will welcome visitors, show them around the campus and answer their questions.','这是骨架。按题干补资格、安排和联系方式。告示无需 Dear 或 Yours sincerely。']
+    ]
+  };
+  const quickKey = 'av.spark.quick.v1';
+  const cards = {};
+  SUBJS.forEach(({id,name}) => prompts[id].forEach(([node,topic,q,a,why],i) => {
+    cards[id+i] = {id:id+i, subj:id, name, topic, q, a, why, node:ROUTES[id][node-1].id, rank:i};
+  }));
+  const allCards = Object.values(cards).sort((a,b) => a.rank-b.rank);
+  function quickState() {
+    const data = readJSON(quickKey, {});
+    const run = data.run;
+    const valid = Array.isArray(run?.ids) && run.ids.length && run.ids.every(id => Object.prototype.hasOwnProperty.call(cards,id))
+      && Array.isArray(run.results) && run.results.length <= run.ids.length;
+    return { marks:data.marks || {}, run:valid ? run : null };
+  }
+  function queueFor(state, scope) {
+    const priority = c => state.marks[c.id] || 0;
+    return allCards.filter(c => scope === 'all' || c.subj === scope)
+      .sort((a,b) => priority(a)-priority(b)).map(c => c.id);
+  }
+  function startQuick(state, ids) {
+    state.run = {ids, results:[], ms:ids.length*30000};
+    writeJSON(quickKey,state);
+    location.hash = '#/spark/quick';
+  }
   function renderHub(app) {
-    if (window.__spKeyClean) { window.__spKeyClean(); window.__spKeyClean = null; }
-    const outerAll = getOuterAll();
-    let totalDelta = 0;
-
-    const tilesHtml = SUBJS.map(s => {
-      const st = SP.subjs[s.id];
-      const sc = recalcSubjectScore(s.id);
-      const tier = getTier(sc);
-      const nodes = ROUTES[s.id] || [];
-      const doneN = nodes.filter(nd => ((st.nodes[nd.id] && st.nodes[nd.id].okIds) || []).length >= nd.target).length;
-      const out = outerAll[s.id] || { est: 0, max: 100, done: 0 };
-      const dVal = +(Number(st.estDelta) || 0).toFixed(1);
-      totalDelta += dVal;
-
-      const outerLbl = (out.done > 0 || dVal !== 0)
-        ? `预估 ${out.est} / ${out.max}`
-        : `预估未测`;
-      const deltaHtml = dVal !== 0
-        ? `<span class="sp-delta ${dVal > 0 ? 'is-up' : 'is-dn'}">${dVal > 0 ? '+' : ''}${dVal.toFixed(1)}</span>`
-        : `<span class="sp-tile-hist">${st.history.length ? '已刷 ' + st.history.length : '待开始'}</span>`;
-
-      return `<a class="sp-tile sp-t-${tier.key}" href="#/spark/${s.id}" data-sp-subj="${s.id}">
-        <div class="sp-tile-top">
-          <span class="sp-tile-name">${esc(s.name)}</span>
-          <i class="sp-gem" aria-hidden="true"></i>
-        </div>
-        <div class="sp-tile-bot">
-          <span class="sp-tile-score">${sc}</span>
-          <span class="sp-tile-frac">${doneN}/${nodes.length}</span>
-        </div>
-        <div class="sp-tile-outer">
-          <span>${outerLbl}</span>
-          ${deltaHtml}
-        </div>
-        <span class="sp-filament" aria-hidden="true"><i style="width:${sc}%"></i></span>
-      </a>`;
-    }).join('');
-
-    totalDelta = +totalDelta.toFixed(1);
-    const impactHtml = totalDelta !== 0
-      ? `<div class="sp-impact-line">已同步总分账本 · 预估总分 <b class="${totalDelta > 0 ? 'is-up' : 'is-dn'}">${totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(1)} 分</b></div>`
-      : '';
-
-    app.innerHTML = `<section class="sp-hub">
-      <div class="sp-hub-in">
-        <div class="sp-hub-head">
-          <h1 class="sp-hub-title">火种计划</h1>
-          <span class="sp-hub-r"><span class="sp-ver">${SPARK_VER}</span>${themeBtnHtml()}</span>
-        </div>
-        <div class="sp-grid">${tilesHtml}</div>
-        ${impactHtml}
+    const state = quickState();
+    const {run,marks} = state;
+    const pending = run && run.results.length < run.ids.length;
+    const weak = allCards.filter(c => marks[c.id] === -1);
+    const names = ['比例、条件与概率','推理、削弱与假设','论效与论说范文','阅读、翻译与作文'];
+    const outer = getOuterAll();
+    app.innerHTML = `<section class="sq">
+      <header><h1 class="sp-hub-title">火种计划</h1>${themeBtnHtml()}</header>
+        ${pending ? `<a class="sq-resume" href="#/spark/quick">继续上轮 · 已完成 ${run.results.length} / ${run.ids.length} ${SVG.arrowR}</a>` : ''}
+      <div class="sq-panel sq-hero">
+        <div class="sq-label">${SVG.bolt} 进场前最后一遍<button id="sqJump">跳到自测 ↓</button></div>
+        <div class="sq-options" id="sqScope">${[{id:'all',name:'四科'},...SUBJS].map(s=>`<button data-val="${s.id}" aria-pressed="${s.id==='all'}">${s.name}</button>`).join('')}</div>
+        <div id="sqGuide"></div>
       </div>
+      <header><h3>闭卷自测</h3><small>每题约 30 秒</small></header>
+      <div class="sq-panel">
+        <div class="sq-options sq-time" id="sqTime"></div>
+        <p id="sqNote"></p>
+        <button class="sq-primary" id="sqStart"></button>
+      </div>
+      <div class="sq-row"><button id="sqSheet">全部问答 <small>${allCards.length} 题</small></button>
+        <button id="sqWeak" disabled></button></div>
+      <header><h3>真题与写作专项</h3><small>独立计分</small></header>
+      <div class="sq-links">${SUBJS.map(({id,name},i)=>{
+        const stat=outer[id];
+        return `<a href="#/spark/${id}"><b>${name}</b>${SVG.arrowR}<small>${names[i]}</small>${stat?.done ? `<small>预估 ${stat.est} / ${stat.max}</small>` : ''}</a>`;
+      }).join('')}</div>
+      <footer>REBUILT BY 6.3ASTRA</footer>
     </section>`;
     document.title = '火种计划 · avanger';
     bindThemeBtn(app);
-    app.querySelectorAll('[data-sp-subj]').forEach(a => {
-      const warm = () => { try { ensureSubjectData(a.dataset.spSubj).catch(() => {}); } catch (e) {} };
-      a.addEventListener('pointerdown', warm, { passive: true });
-      a.addEventListener('touchstart', warm, { passive: true });
-    });
+    const el = id => app.querySelector('#sq'+id);
+    el('Jump').onclick=()=>el('Time').parentElement.scrollIntoView({block:'center'});
+    let scope='all', size=0;
+    function guide() {
+      const mixed=scope==='all';
+      el('Guide').innerHTML=SUBJS.filter(s=>mixed || s.id===scope).map(s=>{
+        const notes=fieldNotes[s.id];
+        return (mixed ? notes.slice(0,1) : notes).map(([title,step,example,check],i)=>
+          `<details ${i===0 && (!mixed || s.id==='math')?'open':''}>
+            <summary>${mixed?s.name+' / ':''}${esc(title)}</summary>
+            <div class="sq-step">${esc(step)}</div>
+            <p>${esc(example)}</p><p class="sq-check">${esc(check)}</p>
+          </details>`).join('');
+      }).join('')+(mixed?'<small>点上方单科，查看该科全部方法和范例。</small>':'');
+    }
+    function update() {
+      const counts=scope==='all'?[8,20,40]:[4,8,12];
+      const ids=queueFor(state,scope).slice(0,counts[size]);
+      el('Scope').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===scope));
+      el('Time').innerHTML=counts.map((n,i)=>`<button aria-pressed="${size===i}" data-val="${i}">${n/2} 分钟<small>${n} 题</small></button>`).join('');
+      el('Time').querySelectorAll('button').forEach(b=>b.onclick=()=>{size=Number(b.dataset.val);update();});
+      const missed=weak.filter(c=>scope==='all' || c.subj===scope);
+      el('Weak').disabled=!missed.length;
+      el('Weak').innerHTML='只练没记住的 <small>'+missed.length+' 题</small>';
+      el('Weak').onclick=()=>launch(missed.map(c=>c.id));
+      el('Note').textContent=(scope==='all'?'四科':SUBJS.find(s=>s.id===scope).name)+' · '+(ids.some(id=>marks[id]===-1)?'优先复习没记住的题。':'自测不计入预估分。');
+      el('Start').innerHTML=(pending?'另开一轮':'开始速练')+' · '+cards[ids[0]].topic+' '+SVG.arrowR;
+      el('Start').onclick=()=>launch(ids);
+    }
+    function launch(ids) {
+      if (!pending || confirm('新一轮会替换未完成的进度，已标记的题仍会保留。继续吗？')) startQuick(state,ids);
+    }
+    el('Scope').querySelectorAll('button').forEach(b=>b.onclick=()=>{scope=b.dataset.val;guide();update();});
+    guide();
+    el('Sheet').onclick=()=>{location.hash='#/spark/sheet/'+scope;};
+    update();
+  }
+
+  function quickHeader(title) {
+    return `<header><a href="#/spark" class="sp-back">${SVG.chevL} 火种</a><b>${title}</b>${themeBtnHtml()}</header>`;
+  }
+  function drillLink(c) {
+    return `<a class="sq-drill" href="#/spark/${c.subj}/play/${c.node}">去练${ROUTES[c.subj].find(n=>n.id===c.node).short} ${SVG.arrowR}</a>`;
+  }
+  function renderSheet(app,scope) {
+    const state=quickState();
+    app.innerHTML=`<section class="sq">${quickHeader('考前速记')}
+      ${SUBJS.map(({id,name})=>`<details class="sq-panel" ${id===scope || (scope==='all' && id==='math')?'open':''}>
+        <summary>${name} · ${prompts[id].length} 条</summary>
+        ${allCards.filter(c=>c.subj===id).map(c=>`<article><small>${c.topic}${state.marks[c.id]===-1?' · 待复习':''}</small>
+          <p>${esc(c.q)}</p><b>${esc(c.a)}</b><p>${esc(c.why)}</p>${drillLink(c)}</article>`).join('')}
+      </details>`).join('')}</section>`;
+    bindThemeBtn(app);
+  }
+  function renderQuick(app) {
+    const state=quickState();
+    const {run}=state;
+    if (!run) { toast('没有可恢复的速练，请检查浏览器存储权限'); location.replace('#/spark'); return; }
+    let last=Date.now();
+    function tick() {
+      const now=Date.now();
+      run.ms=Math.max(0,run.ms-Math.max(0,now-last));
+      last=now;
+      const s=Math.ceil(run.ms/1000);
+      const clock=app.querySelector('#sqClock');
+      if (clock) clock.textContent=s ? Math.floor(s/60)+':'+String(s%60).padStart(2,'0') : '时间到 · 可继续';
+    }
+    const timer=setInterval(tick,500);
+    const save=()=>{tick();writeJSON(quickKey,state);};
+    window.addEventListener('pagehide',save);
+    window.__spKeyClean=()=>{
+      clearInterval(timer);
+      window.removeEventListener('pagehide',save);
+      save();
+    };
+    function draw() {
+      const {ids,results}=run;
+      const i=results.length;
+      const c=cards[ids[i]];
+      if (!c) {
+        window.__spKeyClean();
+        window.__spKeyClean=null;
+        const misses=ids.filter((id,j)=>!results[j]);
+        app.innerHTML=`<section class="sq">${quickHeader('本轮复盘')}<div class="sq-panel">
+          <div class="sq-label">自测完成</div><h2>记住了 ${i-misses.length} / ${i} 题</h2>
+          ${misses.length ? `<button class="sq-primary" id="sqRetry">只重练这 ${misses.length} 题</button>` : '<p>这一轮都记住了。可以去做真题，试试能否独立用出来。</p>'}
+          <a class="sq-resume" href="#/spark">返回火种计划 ${SVG.arrowR}</a>
+          ${(misses.length?misses:ids).map(id=>cards[id]).map(x=>`<article><small>${x.name} · ${x.topic}</small><p>${esc(x.q)}</p><b>${esc(x.a)}</b><p>${esc(x.why)}</p>${drillLink(x)}</article>`).join('')}
+          </div></section>`;
+        bindThemeBtn(app);
+        if(misses.length) app.querySelector('#sqRetry').onclick=()=>{
+          startQuick(state,misses);
+          renderQuick(app);
+        };
+      } else {
+        app.innerHTML=`<section class="sq">${quickHeader('限时速练')}
+          <header><small>第 ${i+1} / ${ids.length} 题</small><b id="sqClock"></b></header>
+          <progress value="${i}" max="${ids.length}"></progress>
+          <div class="sq-panel"><div class="sq-label">${c.name} / ${c.topic}</div>
+          <h2>${esc(c.q)}</h2>
+          <div id="sqThink"><p>${['writing','e2'].includes(c.subj)?'先在纸上写，或直接说出你的答案。':'先自己算一遍，想清楚关键的一步。'}</p>
+          <button id="sqReveal" class="sq-primary">核对答案</button></div>
+          <div id="sqAnswer" hidden><article><b>${esc(c.a)}</b><p>${esc(c.why)}</p></article>
+          <div class="sq-row"><button id="sqMiss">没记住</button><button class="sq-primary" id="sqKnow">记住了 ${SVG.arrowR}</button></div></div>
+          </div><a class="sq-resume" href="#/spark">暂停并返回</a></section>`;
+        tick();
+        bindThemeBtn(app);
+        app.querySelector('#sqReveal').onclick=()=>{
+          app.querySelector('#sqThink').hidden=true;
+          app.querySelector('#sqAnswer').hidden=false;
+        };
+        function rate(ok) {
+          results.push(ok);
+          state.marks[c.id]=ok?Date.now():-1;
+          save();
+          draw();
+        }
+        app.querySelector('#sqMiss').onclick=()=>rate(false);
+        app.querySelector('#sqKnow').onclick=()=>rate(true);
+      }
+      window.scrollTo(0,0);
+      app.querySelector('.sq').scrollTop=0;
+    }
+    draw();
   }
 
   /* ───────────── 8. 考前急救卡（写作 / 英语二）：一屏之内，能抄就抄 ───────────── */
@@ -1613,7 +1827,11 @@
     </section>`;
     bindThemeBtn(app);
 
+    const loading = app.firstElementChild;
+    let ready = false;
     ensureSubjectData(subj).then(() => {
+      if (app.firstElementChild !== loading) return;
+      ready = true;
       const pool = buildPool(subj);
       if (!pool.length) {
         app.innerHTML = `<section class="sp-studio"><a class="sp-back" href="#/spark">${SVG.chevL}<span>火种</span></a><div class="sp-card" style="margin-top:14px">当前科目暂无可用题目。</div></section>`;
@@ -2853,6 +3071,7 @@
 
       draw();
     }).catch(err => {
+      if (!ready && app.firstElementChild !== loading) return;
       window.__spErr = err;
       if (window.console && console.error) console.error('[spark] render failed', err);
       app.innerHTML = `<section class="sp-studio"><a class="sp-back" href="#/spark">${SVG.chevL}<span>火种</span></a><div class="sp-card" style="margin-top:14px">题库加载失败，请刷新重试。</div></section>`;
@@ -2862,6 +3081,7 @@
   window.renderSpark = function (h) {
     const app = getApp();
     if (!app) return;
+    if (window.__spKeyClean) { window.__spKeyClean(); window.__spKeyClean = null; }
     SP = loadSparkState();
     applySparkTheme();
     const parts = Array.isArray(h) ? h : String(location.hash || '#/spark').replace(/^#\/?/, '').split('/');
@@ -2869,6 +3089,8 @@
     const act = parts[2] || '';
     const param = parts[3] ? decodeURIComponent(parts[3]) : '';
     const itemId = parts[4] ? decodeURIComponent(parts[4]) : '';
+    if (subj === 'quick') return renderQuick(app);
+    if (subj === 'sheet') return renderSheet(app, act || 'all');
     if (!subj) { renderHub(app); return; }
     if (act === 'play') { renderStudio(app, subj, param, itemId); return; }
     renderStudio(app, subj, '', itemId);
