@@ -963,7 +963,7 @@
   function renderGuide(initTab) {
     const D1 = window.AV_WR_1DAY || null;
     if (D1) {
-      let tab = ['overview', 'lz', 'ls', 'chk'].includes(initTab) ? initTab : (initTab === 'ls' ? 'ls' : 'lz');
+      let tab = ['lz', 'ls', 'chk'].includes(initTab) ? initTab : 'lz';
       let rf = 'all';
       let scKey = 'personal';
       const readChk = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
@@ -973,82 +973,67 @@
         <p><span class="wr1-c-claim">${esc(p.claim || '')}</span><span class="wr1-c-issue">${esc(p.issue || '')}</span><span class="wr1-c-merit">${esc(p.merit || '')}</span><span class="wr1-c-ben">${esc(p.benefit || '')}</span></p>
       </div>`;
       const legend4 = `<div class="wr1-legend">
-        <span><i style="background:#2563eb"></i>段首分论点</span>
-        <span><i style="background:#d97706"></i>客观不足/要求/困难</span>
-        <span><i style="background:#059669"></i>A 的客观优点</span>
-        <span><i style="background:#7c3aed"></i>顺推主观好处</span>
+        <span><i style="background:#2563eb"></i>分论点</span>
+        <span><i style="background:#d97706"></i>不足/要求/困难</span>
+        <span><i style="background:#059669"></i>优点</span>
+        <span><i style="background:#7c3aed"></i>好处</span>
       </div>`;
 
-      mountFrame('写作方法与 1 分钟自检台', '#/writing', function (box) {
-        const paint = () => {
+      mountFrame('写作方法', '#/writing', function (box) {
+        const paint = resetY => {
+          const prevY = window.scrollY || window.pageYOffset || 0;
           let inner = '';
-          if (tab === 'overview') {
-            inner = `<section class="wr-mcard">
-              <div class="wr-mh"><b>${esc(D1.tab1.scoring.title)}</b><span class="mono">纸上手写伴侣</span></div>
-              <div class="wr-3steps">${D1.tab1.scoring.rows.map(r => `<div class="wr-3step"><div class="wr-3sh"><b>${esc(r.k)}</b></div><p>${esc(r.v)}</p></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>备考破除 4 大误区</b><span class="mono">去伪存真</span></div>
-              <div class="wr-7list">${D1.tab1.myths4.map((m, i) => `<div class="wr-7row"><span class="wr-7code">0${i + 1}</span><div class="wr-7body"><p class="wr-7how">${esc(m)}</p></div></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>纸笔限时节奏与扣分项</b><span class="mono">每篇练两遍</span></div>
-              <div class="wr-7list">${D1.tab1.rhythm.map((m, i) => `<div class="wr-7row"><span class="wr-7code">0${i + 1}</span><div class="wr-7body"><p class="wr-7how">${esc(m)}</p></div></div>`).join('')}</div>
-            </section>`;
-          } else if (tab === 'lz') {
+          if (tab === 'lz') {
             const L = D1.tab2Lz;
             const rows10 = L.router10.filter(r => rf === 'all' || r.branch === rf);
             const bp = L.blueprint6;
             const d15 = L.demo2015;
             inner = `<section class="wr-mcard">
-              <div class="wr-mh"><b>审题三步流水线</b><span class="mono">60 秒起手</span></div>
-              <div class="wr-3steps">${L.steps3.map(s => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(s.no)}</span><b>${esc(s.title)}</b></div><p>${esc(s.desc)}</p></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>漏洞定位 5 层排查漏斗</b><span class="mono">按序排查</span></div>
+              <div class="wr-mh"><b>审题三步与 5 层漏斗</b></div>
+              <div class="wr-3steps" style="margin-bottom:10px">${L.steps3.map(s => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(s.no)}</span><b>${esc(s.title)}</b></div><p>${esc(s.desc)}</p></div>`).join('')}</div>
               <div class="wr-7list">${L.funnel5.map(f => `<div class="wr-7row">
                 <span class="wr-7code">L${esc(f.ord)}</span>
                 <div class="wr-7body">
                   <div class="wr-7head"><b>${esc(f.name)}</b><em>${esc(f.freq)}</em></div>
                   <p class="wr-7cue"><b>识别：</b>${esc(f.signal)}</p>
-                  <p class="wr-7how"><b>动作：</b>${esc(f.action)}</p>
+                  <p class="wr-7how"><b>打法：</b>${esc(f.action)}</p>
                   <p class="wr-7ex">${esc(f.ex)}</p>
                 </div>
               </div>`).join('')}</div>
             </section>
             <section class="wr-mcard">
-              <div class="wr-mh"><b>十大解题思路路由器</b><span class="mono">措施 3 法 / 因果 7 法</span></div>
+              <div class="wr-mh"><b>十大解题思路</b></div>
               <div class="wr1-pills">
-                <button type="button" class="wr1-pill${rf === 'all' ? ' on' : ''}" data-rf="all">全部 10 法</button>
-                <button type="button" class="wr1-pill${rf === 'measure' ? ' on' : ''}" data-rf="measure">措施 3 法</button>
-                <button type="button" class="wr1-pill${rf === 'causal' ? ' on' : ''}" data-rf="causal">因果 7 法</button>
+                <button type="button" class="wr1-pill${rf === 'all' ? ' on' : ''}" data-rf="all">全部</button>
+                <button type="button" class="wr1-pill${rf === 'measure' ? ' on' : ''}" data-rf="measure">措施 3</button>
+                <button type="button" class="wr1-pill${rf === 'causal' ? ' on' : ''}" data-rf="causal">因果 7</button>
               </div>
               <div class="wr-7list">${rows10.map(r => `<div class="wr-7row">
                 <span class="wr-7code">${r.no}</span>
                 <div class="wr-7body">
-                  <div class="wr-7head"><b>${esc(r.name)}</b><em>${esc(r.freq)} · ${esc(r.order)}</em></div>
+                  <div class="wr-7head"><b>${esc(r.name)}</b><em>${esc(r.order)}</em></div>
                   <p class="wr-7cue"><b>触发：</b>${esc(r.trigger)}</p>
                   <p class="wr-7how"><b>打法：</b>${esc(r.action)}</p>
                   <p class="wr-7ex">${esc(r.ex)}</p>
                 </div>
               </div>`).join('')}</div>
-              <div class="wr-iron-bar" style="margin-top:10px"><b>他因词库 · 国家社会：</b>${esc(L.altFactors.nation)}<br><b>他因词库 · 企业治理：</b>${esc(L.altFactors.company)}</div>
+              <div class="wr-iron-bar" style="margin-top:10px"><b>他因词库 · 国家社会：</b>${esc(L.altFactors.nation)}<br><b>企业治理：</b>${esc(L.altFactors.company)}</div>
             </section>
             <section class="wr-mcard">
-              <div class="wr-mh"><b>六段成文蓝图与句式模板</b><span class="mono">600–660 字</span></div>
+              <div class="wr-mh"><b>六段成文模板</b></div>
               <div class="wr-tbl-wrap"><table class="wr-tbl"><tbody>
-                <tr><td class="mono">标题铁律</td><td>${esc(bp.titleRule)}</td></tr>
+                <tr><td class="mono">标题</td><td>${esc(bp.titleRule)}</td></tr>
                 <tr><td class="mono">开头简版</td><td>${esc(bp.openShort)}</td></tr>
                 <tr><td class="mono">开头长版</td><td>${esc(bp.openLong)}</td></tr>
                 <tr><td class="mono">本论 4 段</td><td>${esc(bp.bodyRule)}</td></tr>
-                ${bp.commentStyles.map(c => `<tr><td class="mono">${esc(c.k)}</td><td>${esc(c.v)}</td></tr>`).join('')}
-                <tr><td class="mono">结尾简版</td><td>${esc(bp.closeShort)}</td></tr>
-                <tr><td class="mono">语言红线</td><td>${esc(bp.wording)}</td></tr>
+                ${bp.commentStyles.map(c => `<tr><td class="mono">${esc(c.k.split('（')[0])}</td><td>${esc(c.v)}</td></tr>`).join('')}
+                <tr><td class="mono">结尾</td><td>${esc(bp.closeShort)}</td></tr>
+                <tr><td class="mono">措辞</td><td>${esc(bp.wording)}</td></tr>
               </tbody></table></div>
             </section>
             <section class="wr-mcard">
-              <div class="wr-mh"><b>2015 真题原汁范文 · 评论/分析双色拆解</b><span class="mono">${esc(d15.words)}</span></div>
-              <div class="wr1-legend"><span><i style="background:#2563eb"></i>评论（定性踩 16 分）</span><span><i style="background:#64748b"></i>分析（说理拿 14 分）</span></div>
+              <div class="wr-mh"><b>2015 真题示范</b><span class="mono">${esc(d15.words)}</span></div>
+              <div class="wr1-legend"><span><i style="background:#2563eb"></i>评论</span><span><i style="background:#64748b"></i>分析</span></div>
               <div class="wr-essay" style="border-top:0;padding:4px 0 0">
                 <h3>${esc(d15.title)}</h3>
                 <p>${esc(d15.open)}</p>
@@ -1060,41 +1045,34 @@
             const S3 = D1.tab3Ls;
             const cur = S3.reverseAssoc.presets[scKey] || S3.reverseAssoc.presets.personal;
             inner = `<section class="wr-mcard">
-              <div class="wr-mh"><b>三步万能中心论点公式</b><span class="mono">范围 + 措施/品质 + 目的</span></div>
-              <div class="wr-3steps">${S3.formula3.map(f => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(f.no)}</span><b>${esc(f.title)}</b></div><p>${esc(f.desc)}</p></div>`).join('')}</div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>4 大材料题型速判</b><span class="mono">2027 备考</span></div>
+              <div class="wr-mh"><b>三步立意与 4 类题型</b></div>
+              <div class="wr-3steps" style="margin-bottom:10px">${S3.formula3.map(f => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(f.no)}</span><b>${esc(f.title)}</b></div><p>${esc(f.desc)}</p></div>`).join('')}</div>
               <div class="wr-4words">${S3.types4.map(t => `<div class="wr-4w"><div class="wr-tr-head"><b>${esc(t.name)}</b><span class="wr-tr-tag">${esc(t.freq)}</span></div><span>${esc(t.rule)}</span></div>`).join('')}</div>
             </section>
             <section class="wr-mcard">
-              <div class="wr-mh"><b>核心杀手锏 · 反向“联想法”三档对比与四色示范</b><span class="mono">客观事实 → 主观好处</span></div>
+              <div class="wr-mh"><b>反向“联想法”</b></div>
               <div class="wr-3steps" style="margin-bottom:10px">${S3.reverseAssoc.tiers.map(t => `<div class="wr-3step"><div class="wr-3sh"><b>${esc(t.k)}</b></div><p>${esc(t.v)}</p></div>`).join('')}</div>
               <div class="wr1-pills">${Object.keys(S3.reverseAssoc.presets).map(k => `<button type="button" class="wr1-pill${scKey === k ? ' on' : ''}" data-sc="${k}">${esc(S3.reverseAssoc.presets[k].label)}</button>`).join('')}</div>
-              <div class="wr-iron-bar" style="margin-bottom:10px"><b>A/B/C 映射：</b>${esc(cur.mapping)}<br>${esc(cur.tip)}</div>
+              <div class="wr-iron-bar" style="margin-bottom:10px">${esc(cur.mapping)}</div>
               ${legend4}
               <div class="wr-mh" style="margin:6px 0 8px"><b>${esc(cur.demoTitle)}</b></div>
               <div class="wr1-plist">${cur.paras.map(seg4).join('')}</div>
               ${cur.demo2Paras ? `<div class="wr-mh" style="margin:14px 0 8px"><b>${esc(cur.demo2Title)}</b></div><div class="wr1-plist">${cur.demo2Paras.map(seg4).join('')}</div>` : ''}
             </section>
             <section class="wr-mcard">
-              <div class="wr-mh"><b>2013–2026 管综论说文 14 年标准中心论点</b><span class="mono">防偏基准</span></div>
+              <div class="wr-mh"><b>2013–2026 管综标准中心论点</b></div>
               <div class="wr-tbl-wrap"><table class="wr-tbl">
-                <thead><tr><th>年份</th><th>题型</th><th>措施/品质</th><th>推荐中心论点</th></tr></thead>
+                <thead><tr><th>年份</th><th>题型</th><th>措施/品质</th><th>中心论点</th></tr></thead>
                 <tbody>${S3.thesisGz.map(r => `<tr><td class="mono">${r.y}</td><td>${esc(r.type)}</td><td>${esc(r.act)}</td><td>${esc(r.thesis)}</td></tr>`).join('')}</tbody>
               </table></div>
               <details class="wr-fold" style="margin-top:10px">
-                <summary><b>2021–2026 经综论说文 6 年标准中心论点</b><span>展开参考</span></summary>
+                <summary><b>2021–2026 经综中心论点</b></summary>
                 <div class="wr-comp-in"><div class="wr-tbl-wrap"><table class="wr-tbl">
-                  <thead><tr><th>年份</th><th>措施/品质</th><th>推荐中心论点</th></tr></thead>
+                  <thead><tr><th>年份</th><th>措施/品质</th><th>中心论点</th></tr></thead>
                   <tbody>${S3.thesisJz.map(r => `<tr><td class="mono">${r.y}</td><td>${esc(r.act)}</td><td>${esc(r.thesis)}</td></tr>`).join('')}</tbody>
                 </table></div></div>
               </details>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>讲义待补录扩展槽位</b><span class="mono">绝不编造模板</span></div>
-              <div class="wr1-slot"><b>论说文成文五段结构规范：</b>${S3.lsEssayStructure === null ? '待补录讲义数据（当前知识库未录入此项，后续补入后自动渲染）' : esc(S3.lsEssayStructure)}</div>
-              <div class="wr1-slot" style="margin-top:8px"><b>论说文首尾及功能段模板：</b>${S3.lsFunctionalParagraphs === null ? '待补录讲义数据（当前知识库未录入此项，后续补入后自动渲染）' : esc(S3.lsFunctionalParagraphs)}</div>
+              <div style="margin-top:10px;font-size:12px;color:var(--mute)">注：论说文成文结构与功能段模板当前${S3.lsEssayStructure === null ? '待补录' : esc(S3.lsEssayStructure)}。</div>
             </section>`;
           } else {
             const cLz = readChk('av.wr.chk.lz.v1');
@@ -1106,38 +1084,39 @@
                 <div class="wr1-chks">${items.map((txt, i) => `<label class="wr1-chk${obj[String(i)] ? ' on' : ''}"><input type="checkbox" ${obj[String(i)] ? 'checked' : ''} data-wck="${key}" data-wi="${i}"><span>${esc(txt)}</span></label>`).join('')}</div>
               </section>`;
             };
-            inner = renderBox('论证有效性分析 · 写后 1 分钟自检（8 项）', D1.tab4Checklist.lz8, cLz, 'av.wr.chk.lz.v1', 'wr1RstLz')
-              + renderBox('论说文 · 写后 1 分钟自检（7 项）', D1.tab4Checklist.ls7, cLs, 'av.wr.chk.ls.v1', 'wr1RstLs');
+            inner = renderBox('论效自检（8 项）', D1.tab4Checklist.lz8, cLz, 'av.wr.chk.lz.v1', 'wr1RstLz')
+              + renderBox('论说自检（7 项）', D1.tab4Checklist.ls7, cLs, 'av.wr.chk.ls.v1', 'wr1RstLs');
           }
 
           box.innerHTML = `<div class="wr-kit-bar">
-            <div><b>写作方法与破题台</b><span>纸上手写伴侣 · 去黑话防失真全量知识库</span></div>
+            <div><b>写作方法</b><span>总分 65 · 55–60m · 论效 600–660 字 · 论说 700–780 字</span></div>
             <button type="button" class="wr-kit-print" id="wrGuidePrint">打印 A4</button>
           </div>
           <div class="wr1-pills" style="margin-bottom:12px">
-            <button type="button" class="wr1-pill${tab === 'overview' ? ' on' : ''}" data-gt="overview">全局与配速</button>
-            <button type="button" class="wr1-pill${tab === 'lz' ? ' on' : ''}" data-gt="lz">论效·流水线</button>
-            <button type="button" class="wr1-pill${tab === 'ls' ? ' on' : ''}" data-gt="ls">论说·立意与联想</button>
-            <button type="button" class="wr1-pill${tab === 'chk' ? ' on' : ''}" data-gt="chk">1分钟自检</button>
+            <button type="button" class="wr1-pill${tab === 'lz' ? ' on' : ''}" data-gt="lz">论效</button>
+            <button type="button" class="wr1-pill${tab === 'ls' ? ' on' : ''}" data-gt="ls">论说</button>
+            <button type="button" class="wr1-pill${tab === 'chk' ? ' on' : ''}" data-gt="chk">自检</button>
           </div>
           ${inner}`;
+          if (resetY) window.scrollTo(0, 0);
+          else if (prevY) window.scrollTo(0, prevY);
 
           const pb = box.querySelector('#wrGuidePrint');
           if (pb) pb.onclick = () => { if (typeof window.avPrintHtml === 'function') window.avPrintHtml('管综写作-方法速览1页纸', buildGuidePrintHtml()); };
-          box.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { tab = b.dataset.gt; paint(); });
-          box.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { rf = b.dataset.rf; paint(); });
-          box.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { scKey = b.dataset.sc; paint(); });
+          box.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { tab = b.dataset.gt; paint(true); });
+          box.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { rf = b.dataset.rf; paint(false); });
+          box.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { scKey = b.dataset.sc; paint(false); });
           box.querySelectorAll('[data-wck]').forEach(cb => cb.onchange = () => {
             const k = cb.dataset.wck, obj = readChk(k);
             if (cb.checked) obj[cb.dataset.wi] = 1; else delete obj[cb.dataset.wi];
-            writeChk(k, obj); paint();
+            writeChk(k, obj); paint(false);
           });
-          const rl = box.querySelector('#wr1RstLz'); if (rl) rl.onclick = () => { writeChk('av.wr.chk.lz.v1', {}); paint(); };
-          const rs = box.querySelector('#wr1RstLs'); if (rs) rs.onclick = () => { writeChk('av.wr.chk.ls.v1', {}); paint(); };
+          const rl = box.querySelector('#wr1RstLz'); if (rl) rl.onclick = () => { writeChk('av.wr.chk.lz.v1', {}); paint(false); };
+          const rs = box.querySelector('#wr1RstLs'); if (rs) rs.onclick = () => { writeChk('av.wr.chk.ls.v1', {}); paint(false); };
         };
-        paint();
+        paint(true);
       }, null, 0);
-      document.title = '方法速览 · 写作';
+      document.title = '写作方法 · avanger';
       return;
     }
 

@@ -181,9 +181,9 @@
         topics: ['l-struct', 'l-infer'] }
     ],
     writing: [
-      { id: 'w-n1', no: '1', short: '论效实战', title: '论效·拆题实战（2021–2026 原卷）', weight: 40, target: 3 },
-      { id: 'w-n2', no: '2', short: '论说实战', title: '论说·立意与联想法（2021–2026 原卷）', weight: 40, target: 3 },
-      { id: 'w-n3', no: '3', short: '方法破题台', title: '写作方法与 1 分钟自检台', weight: 20, target: 1 }
+      { id: 'w-n1', no: '1', short: '论效', title: '论证有效性分析', weight: 40, target: 3 },
+      { id: 'w-n2', no: '2', short: '论说', title: '论说文', weight: 40, target: 3 },
+      { id: 'w-n3', no: '3', short: '方法', title: '写作方法与自检', weight: 20, target: 1 }
     ],
     e2: [
       { id: 'e-n1', no: '1', short: '阅读细节', title: '阅读 · 细节定位与同义替换', weight: 18, target: 4,
@@ -196,7 +196,7 @@
         sec: 'cloze', clozeTypes: ['固定搭配', '逻辑连接'] },
       { id: 'e-n5', no: '5', short: '复现新题型', title: '完形复现与新题型专名配对', weight: 14, target: 4,
         sec: 'mixed_c_pb', clozeTypes: ['复现照应', '情感主旨', '反差对照', '常识词义'] },
-      { id: 'e-n6', no: '6', short: '英语作文', title: '作文 25 分 · 1 天拼装与 16 年攻防', weight: 20, target: 4,
+      { id: 'e-n6', no: '6', short: '作文', title: '英语二作文 · 25 分', weight: 20, target: 4,
         sec: 'e2_writing' }
     ]
   };
@@ -604,7 +604,7 @@
       document.head.appendChild(s);
     });
   }
-  function getVer() { return (window.UFILES && window.UFILES.b) || '26122033'; }
+  function getVer() { return (window.UFILES && window.UFILES.b) || '26122034'; }
 
   function ensureSubjectData(subj) {
     const H = window.AV_HOST || {};
@@ -707,98 +707,6 @@
         }).join('')}
       </div>
     </div>`;
-  }
-
-  function buildE2BuilderPreview(bst, D) {
-    if (!D) return { sections: [], plainText: '', warn: '' };
-    if (bst.part === 'A') {
-      const A = D.partA;
-      const sh = A.shells.find(x => x.id === bst.shell) || A.shells[0];
-      const purp = A.openings.purposes9[bst.purposeIdx] || A.openings.purposes9[0];
-      const sections = [];
-      const plain = [];
-      let warn = '';
-
-      // 头部格式
-      if (sh.id === 'notice') {
-        sections.push({
-          lbl: '格式外壳 · 告示（Notice 居中 + 右对齐日期）',
-          lines: [
-            { text: sh.headLines[0], cls: 'is-center' },
-            { text: sh.headLines[1], cls: 'is-right' }
-          ]
-        });
-        plain.push(sh.headLines[0], sh.headLines[1]);
-      } else if (sh.id === 'minutes' || sh.id === 'memo') {
-        sections.push({
-          lbl: `格式外壳 · ${sh.name}（${sh.cue}）`,
-          lines: sh.headLines.map(l => ({ text: l, cls: 'is-flush' }))
-        });
-        plain.push(...sh.headLines);
-      } else {
-        const sal = bst.rel === 'friend' ? 'Dear Jack,' : 'Dear Sir or Madam,';
-        sections.push({ lbl: '格式外壳 · 书信称呼', lines: [{ text: sal, cls: '' }] });
-        plain.push(sal);
-      }
-
-      // 第一段
-      const p1 = sh.p1Fixed
-        ? sh.p1Fixed.replace('[题干目的]', purp.v)
-        : (bst.rel === 'friend' ? A.openings.friend : A.openings.stranger).replace('[目的]', purp.v);
-      sections.push({ lbl: '第一段 · 开场 + 写信目的', lines: [{ text: p1, cls: '' }] });
-      plain.push('', p1);
-
-      // 第二段（4 核心积木或 5 低频兜底）
-      const core = A.coreBlocks.find(x => x.id === bst.block);
-      const fb = A.fallbacks5.find(x => x.id === bst.block);
-      let p2Text = '';
-      if (core) {
-        const arr = core.pronouns ? (core.pronouns[bst.pronoun] || core.pronouns.I) : (core.lines || []);
-        p2Text = arr.join(' ');
-        if (core.redline) warn = core.redline;
-        sections.push({ lbl: `第二段 · ${core.name}${core.pronouns ? `（人称：${bst.pronoun}）` : ''}`, lines: [{ text: p2Text, cls: '' }] });
-      } else if (fb) {
-        p2Text = fb.text;
-        if (fb.id === 'inquiry') warn = '红线：询问信宾语从句必须陈述语序（when/where/how + 主语 + 谓语），严禁写成 how are ...';
-        sections.push({ lbl: `第二段 · 低频兜底 · ${fb.name}`, lines: [{ text: p2Text, cls: '' }] });
-      }
-      if (p2Text) plain.push('', p2Text);
-
-      // 第三段 + 落款
-      const p3 = sh.p3Fixed || A.closing;
-      sections.push({ lbl: '第三段 · 通用收尾', lines: [{ text: p3, cls: '' }] });
-      plain.push('', p3);
-      if (sh.footLines && sh.footLines.length) {
-        const foot = (sh.id === 'letter' && bst.rel === 'friend') ? ['Yours,', 'Li Ming'] : sh.footLines;
-        sections.push({ lbl: '落款（右对齐）', lines: foot.map(l => ({ text: l, cls: 'is-right' })) });
-        plain.push('', ...foot);
-      }
-      return { sections, plainText: plain.join('\n'), warn };
-    } else {
-      const B = D.partB;
-      const r1 = B.p1Routes.find(x => x.id === bst.p1) || B.p1Routes[0];
-      const rObj = B.p2ObjRoutes.find(x => x.id === bst.obj) || B.p2ObjRoutes[0];
-      const subjLine = bst.negOn
-        ? B.negSwitch.p2Replace
-        : (bst.p1.indexOf('stat') === 0 ? B.p2Subj.stat : B.p2Subj.dyn);
-      const p2Full = B.p2Intro + ' ' + subjLine + ' ' + rObj.text;
-      const p3Full = bst.negOn
-        ? B.negSwitch.p3Replace
-        : (bst.p3 === 'importance' ? B.p3Routes.importance.text : B.p3Routes.trend.text);
-
-      const warn = bst.negOn
-        ? '负面开关已开启：已联动替换为「问题根源 + 呼吁共治」组合，避免逻辑崩盘。'
-        : (bst.p1 === 'stat_rank'
-          ? '红线：多选排名总和 >100%，已自动切换 ranks first / stand at 句式，禁用占比瓜分句。'
-          : '红线：带 % 的数据强制使用 percentage / proportion / figure，严禁写 the number of。');
-
-      const sections = [
-        { lbl: `第一段 · ${r1.name}`, lines: r1.text.split('\n').map(t => ({ text: t, cls: '' })) },
-        { lbl: `第二段 · ${bst.negOn ? '负面根源' : '主观 smile bar'} + ${rObj.name}`, lines: [{ text: p2Full, cls: '' }] },
-        { lbl: `第三段 · ${bst.negOn ? '负面应急呼吁结尾' : (bst.p3 === 'importance' ? '强调重要性' : '趋势预测')}`, lines: [{ text: p3Full, cls: '' }] }
-      ];
-      return { sections, plainText: [r1.text, '', p2Full, '', p3Full].join('\n'), warn };
-    }
   }
 
   /* 英语二客观题选项语义标签（对齐主站 e2-slice.js，克制配色） */
@@ -1071,7 +979,7 @@
     return out;
   }
 
-  /* 英语二冲刺题池：客观切片 + 作文 1 天 6 大高危攻防沙盒（搭配积木拼装台 + smile bar + 8 雷区） */
+  /* 英语二冲刺题池：客观切片 + 作文 6 篇高危真题（配套模板 + smile bar + 8 条排雷） */
   function buildE2Pool() {
     const slices = (window.E2_SLICES && window.E2_SLICES.items) || [];
     const P = window.AV_E2_PLUS || {};
@@ -1261,18 +1169,14 @@
       const firstUnfinished = nodes.find(nd => ((SP.subjs[subj].nodes[nd.id] && SP.subjs[subj].nodes[nd.id].okIds) || []).length < nd.target) || nodes[0];
       let activeNodeId = initNodeId || (firstUnfinished ? firstUnfinished.id : '');
 
-      // 英语二 1 天作文工作室状态
-      let e2Tab = 'sandbox'; // 'sandbox' | 'builder' | 'words' | 'sprint'
+      // 英语二作文 3 标签状态（真题 / 模板 / 词库与排雷）
+      let e2Tab = 'sandbox'; // 'sandbox' | 'tpl' | 'words'
       let e2MatrixYear = 0;
       let e2SmileMode = 'doing'; // 'toDo' | 'doing'
-      const e2Bst = {
-        part: 'A', shell: 'letter', rel: 'friend', purposeIdx: 2, block: 'thing', pronoun: 'I',
-        p1: 'stat_rank', obj: 'r4', p3: 'importance', negOn: false
-      };
 
-      // 管综写作工作台状态
+      // 管综写作状态
       let wrRightTab = 'analysis'; // 'analysis' | 'essay' | 'chk'
-      let wrMTab = 'overview';     // 'overview' | 'lz' | 'ls' | 'chk'
+      let wrMTab = 'lz';           // 'lz' | 'ls' | 'chk'
       let wrRouterFilter = 'all';  // 'all' | 'measure' | 'causal'
       let wrAssocScene = 'personal'; // 'enterprise' | 'personal' | 'social'
 
@@ -1359,7 +1263,12 @@
         };
       };
 
-      const draw = () => {
+      const draw = resetScroll => {
+        const prevWinY = window.scrollY || window.pageYOffset || 0;
+        const prevRailX = (app.querySelector('.sp-rail') || {}).scrollLeft || 0;
+        const prevLeftY = (app.querySelector('.sp-left') || {}).scrollTop || 0;
+        const prevRightY = (app.querySelector('.sp-right') || {}).scrollTop || 0;
+
         const item = curPick && curPick.item;
         if (!item) { renderHub(app); return; }
         const st = SP.subjs[subj];
@@ -1416,10 +1325,9 @@
           : (hist.length > 1 || (hist.length === 1 && hist[0].id !== item.id));
 
         const e2wSubTabsHtml = (subj === 'e2' && curNode.id === 'e-n6') ? `<div class="sp-e2w-tabs" role="tablist">
-          <button type="button" class="sp-e2w-tab${e2Tab === 'sandbox' ? ' on' : ''}" data-e2-tab="sandbox">攻防沙盒</button>
-          <button type="button" class="sp-e2w-tab${e2Tab === 'builder' ? ' on' : ''}" data-e2-tab="builder">积木拼装台</button>
-          <button type="button" class="sp-e2w-tab${e2Tab === 'words' ? ' on' : ''}" data-e2-tab="words">smile bar 10词</button>
-          <button type="button" class="sp-e2w-tab${e2Tab === 'sprint' ? ' on' : ''}" data-e2-tab="sprint">1天路线 & 8雷区</button>
+          <button type="button" class="sp-e2w-tab${e2Tab === 'sandbox' ? ' on' : ''}" data-e2-tab="sandbox">真题</button>
+          <button type="button" class="sp-e2w-tab${e2Tab === 'tpl' ? ' on' : ''}" data-e2-tab="tpl">模板</button>
+          <button type="button" class="sp-e2w-tab${e2Tab === 'words' ? ' on' : ''}" data-e2-tab="words">词库与排雷</button>
         </div>` : '';
 
         const reasonTag = isReview ? '回看历史' : (curPick.reason || '');
@@ -1433,7 +1341,7 @@
         if (isE2WritingNode) {
           const D = window.AV_E2_WR_1DAY;
           if (!D) {
-            leftInner = `${e2wSubTabsHtml}<div class="sp-wb-p">英语二 1 天作文数据未就绪，请刷新重试。</div>`;
+            leftInner = `${e2wSubTabsHtml}<div class="sp-wb-p">作文数据加载失败，请刷新重试。</div>`;
           } else if (e2Tab === 'sandbox') {
             const sb = item.sb || D.sandboxes6[0];
             const isSmall = sb.part && sb.part.indexOf('小作文') >= 0;
@@ -1441,41 +1349,41 @@
             const curSec = timerSec > 0 ? timerSec : defSec;
             const doneIds = new Set(((st.nodes['e-n6'] && st.nodes['e-n6'].okIds) || []));
             const matSel = e2MatrixYear ? D.matrix16y.find(m => m.y === e2MatrixYear) : null;
+            const shortSb = s => {
+              const m = String(s.title || '').match(/(20\d{2})/);
+              const kind = (s.part || '').indexOf('小') >= 0 ? '小' : '大';
+              return (m ? m[1] + ' ' : '') + kind;
+            };
 
             leftInner = `
               ${e2wSubTabsHtml}
-              <div class="sp-pill-row">
-                ${D.sandboxes6.map((s, i) => `<button type="button" class="sp-pill${s.id === sb.id ? ' on' : ''}${doneIds.has(s.id) ? ' is-done' : ''}" data-pick-sb="${esc(s.id)}">${i + 1}. ${esc(s.title.split('·')[0].trim())}</button>`).join('')}
-              </div>
-              <div class="sp-qhead">
-                <span>${esc(sb.badge || '高危真题攻防')}</span>
-                <span class="mono">${esc(sb.part || '')}</span>
-              </div>
-              <div class="sp-paper-strip">
-                <span>答题纸限时手写 · ${isSmall ? '小作文 ≥100 词 / 15m' : '大作文 ≥150 词 / 25m'}</span>
-                <button type="button" class="sp-timer-btn${timerRunning ? ' is-run' : ''}" id="spTimerBtn" data-def-sec="${defSec}">${timerRunning ? '暂停 ' : '计时 '}<span id="spTimerVal">${fmtTimer(curSec)}</span></button>
+              <div class="sp-year-bar">
+                <div class="sp-pill-row">
+                  ${D.sandboxes6.map(s => `<button type="button" class="sp-pill${s.id === sb.id ? ' on' : ''}${doneIds.has(s.id) ? ' is-done' : ''}" data-pick-sb="${esc(s.id)}">${esc(shortSb(s))}</button>`).join('')}
+                </div>
+                <button type="button" class="sp-timer-btn${timerRunning ? ' is-run' : ''}" id="spTimerBtn" data-def-sec="${defSec}">${timerRunning ? '暂停 ' : ''}<span id="spTimerVal">${fmtTimer(curSec)}</span></button>
               </div>
               <div class="sp-wr-mat">
                 <div class="sp-e2w-pt">${esc(sb.title)}</div>
                 <div class="sp-e2w-topic">${esc(sb.prompt)}</div>
               </div>
               <details class="sp-fold">
-                <summary><b>2010–2025 大作文 16 年全路由速查</b><span>点年份看路由与防御点</span></summary>
+                <summary><b>16 年大作文速查（2010–2025）</b></summary>
                 <div class="sp-fold-body">
                   <div class="sp-pill-row">
-                    ${D.matrix16y.map(m => `<button type="button" class="sp-pill${e2MatrixYear === m.y ? ' on' : ''}${m.highRisk ? ' is-warn' : ''}" data-mat-yr="${m.y}">${m.y}${m.highRisk ? ' !' : ''}</button>`).join('')}
+                    ${D.matrix16y.map(m => `<button type="button" class="sp-pill${e2MatrixYear === m.y ? ' on' : ''}${m.highRisk ? ' is-warn' : ''}" data-mat-yr="${m.y}">${m.y}</button>`).join('')}
                   </div>
                   ${matSel ? `<div class="sp-wb-item">
                     <div class="sp-wb-itop">
                       <span class="sp-wb-num">${matSel.y}</span>
                       <b>${esc(matSel.topic)}</b>
-                      <span class="sp-wb-cue">${esc(matSel.chart)} · ${esc(matSel.mode)}</span>
+                      <span class="sp-wb-cue">${esc(matSel.chart)}</span>
                     </div>
-                    <div class="sp-wb-line"><em>首段路由</em><span>${esc(matSel.p1)}</span></div>
-                    <div class="sp-wb-line"><em>客因路由</em><span>${esc(matSel.obj)}</span></div>
-                    <div class="sp-wb-line"><em>防坑补丁</em><span>${esc(matSel.defense)}</span></div>
-                    ${matSel.sbId ? `<div style="margin-top:8px"><button type="button" class="sp-copy-btn" data-pick-sb="${esc(matSel.sbId)}">切入该年完整攻防沙盒</button></div>` : ''}
-                  </div>` : '<div class="sp-wb-p" style="font-size:13px;color:var(--sp-7c88a1)">点击上方任意年份，即时查看该年首段图型、客因路由与防坑补丁（带 ! 为高危拐点年）。</div>'}
+                    <div class="sp-wb-line"><em>首段</em><span>${esc(matSel.p1)}</span></div>
+                    <div class="sp-wb-line"><em>客因</em><span>${esc(matSel.obj)}</span></div>
+                    <div class="sp-wb-line"><em>防坑</em><span>${esc(matSel.defense)}</span></div>
+                    ${matSel.sbId ? `<div style="margin-top:8px"><button type="button" class="sp-copy-btn" data-pick-sb="${esc(matSel.sbId)}">切入该题</button></div>` : ''}
+                  </div>` : ''}
                 </div>
               </details>
               <div class="sp-actbar">
@@ -1484,8 +1392,8 @@
                 </div>
                 <div class="sp-act-r">
                   ${!revealed
-                    ? `<button type="button" class="sp-btn-pri" id="spWrCheck">纸上写完 · 亮出攻防路由与拼装骨架</button>`
-                    : `<button type="button" class="sp-btn-ghost" id="spWrRetry">待复盘 · 下一题</button>
+                    ? `<button type="button" class="sp-btn-pri" id="spWrCheck">对照参考</button>`
+                    : `<button type="button" class="sp-btn-ghost" id="spWrRetry">待复盘</button>
                        <button type="button" class="sp-btn-pri" id="spWrPass">${SVG.check}<span>已掌握 · 下一题</span></button>`}
                 </div>
               </div>
@@ -1493,22 +1401,22 @@
 
             if (revealed) {
               const deltaNote = (lastRes && lastRes.outerDelta)
-                ? `<div class="sp-sync-note">已同步总分账本 · 预估 ${lastRes.outerDelta > 0 ? '+' : ''}${lastRes.outerDelta.toFixed(1)} 分</div>`
+                ? `<div class="sp-sync-note">预估 ${lastRes.outerDelta > 0 ? '+' : ''}${lastRes.outerDelta.toFixed(1)} 分</div>`
                 : '';
               const fullCopy = (sb.parts || []).map(p => p.v).join('\n\n');
               rightInner = `<div class="sp-sol-card">
                 <div class="sp-wb">
-                  <div class="sp-wb-head"><b>考官攻击点与最小防御补丁</b><span>${esc(sb.part || '')}</span></div>
+                  <div class="sp-wb-head"><b>破题要点</b><span>${esc(sb.part || '')}</span></div>
                   <div class="sp-wb-foot">
-                    <div class="sp-wb-line"><em>攻击点</em><span>${esc(sb.attack)}</span></div>
-                    <div class="sp-wb-line"><em>破防点</em><span>${esc(sb.breakPoint)}</span></div>
-                    <div class="sp-wb-line"><em>防御补丁</em><span><b>${esc(sb.patch)}</b></span></div>
+                    <div class="sp-wb-line"><em>考点</em><span>${esc(sb.attack)}</span></div>
+                    <div class="sp-wb-line"><em>易错</em><span>${esc(sb.breakPoint)}</span></div>
+                    <div class="sp-wb-line"><em>解法</em><span><b>${esc(sb.patch)}</b></span></div>
                   </div>
                 </div>
                 <div class="sp-wb" style="margin-top:14px">
                   <div class="sp-wb-head">
-                    <b>三段分块拼装骨架</b>
-                    <button type="button" class="sp-copy-btn" data-copy-txt="${esc(fullCopy)}">复制三段骨架</button>
+                    <b>三段骨架</b>
+                    <button type="button" class="sp-copy-btn" data-copy-txt="${esc(fullCopy)}">复制</button>
                   </div>
                   <div class="sp-wb-list">
                     ${(sb.parts || []).map(pt => `<div class="sp-wb-item">
@@ -1520,98 +1428,95 @@
                 ${deltaNote}
               </div>`;
             }
-          } else if (e2Tab === 'builder') {
-            const preview = buildE2BuilderPreview(e2Bst, D);
+          } else if (e2Tab === 'tpl') {
             const A = D.partA, B = D.partB;
             leftInner = `
               ${e2wSubTabsHtml}
-              <div class="sp-pill-row">
-                <button type="button" class="sp-pill${e2Bst.part === 'A' ? ' on' : ''}" data-eb="part:A">小作文 10 分（4外壳 × 4积木）</button>
-                <button type="button" class="sp-pill${e2Bst.part === 'B' ? ' on' : ''}" data-eb="part:B">大作文 15 分（5图型 × 客因4路由）</button>
+              <div class="sp-wb">
+                <div class="sp-wb-head"><b>小作文（10 分）· 4 格式外壳</b></div>
+                <div class="sp-wb-list">
+                  ${A.shells.map(sh => {
+                    const txt = [...(sh.headLines || []), ...(sh.p1Fixed ? ['', sh.p1Fixed] : []), ...(sh.p3Fixed ? ['', sh.p3Fixed] : []), ...(sh.footLines && sh.footLines.length ? ['', ...sh.footLines] : [])].join('\n');
+                    return `<div class="sp-wb-item">
+                      <div class="sp-wb-itop"><b>${esc(sh.name)}</b><span class="sp-wb-cue">${esc(sh.freq)}</span><button type="button" class="sp-copy-btn" style="margin-left:auto" data-copy-txt="${esc(txt)}">复制</button></div>
+                      <div class="sp-fmt-line" style="font-family:Georgia,serif;font-size:14px;line-height:1.68;color:var(--sp-e2e7f2)">${esc(txt)}</div>
+                    </div>`;
+                  }).join('')}
+                </div>
               </div>
-              ${e2Bst.part === 'A' ? `
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">1. 格式外壳</span>
-                  <div class="sp-pill-row">${A.shells.map(s => `<button type="button" class="sp-pill${e2Bst.shell === s.id ? ' on' : ''}" data-eb="shell:${s.id}">${esc(s.name)} (${esc(s.freq)})</button>`).join('')}</div>
+              <div class="sp-wb" style="margin-top:12px">
+                <div class="sp-wb-head"><b>小作文 · 首段开场与 4 核心段</b></div>
+                <div class="sp-wb-foot">
+                  <div class="sp-wb-line"><em>熟人</em><span style="font-family:Georgia,serif">${esc(A.openings.friend)}</span></div>
+                  <div class="sp-wb-line"><em>生人</em><span style="font-family:Georgia,serif">${esc(A.openings.stranger)}</span></div>
+                  <div class="sp-wb-line"><em>尾段</em><span style="font-family:Georgia,serif">${esc(A.closing)}</span></div>
                 </div>
-                ${e2Bst.shell !== 'notice' ? `<div class="sp-bgrp">
-                  <span class="sp-blbl">2. 开场对象</span>
-                  <div class="sp-pill-row">
-                    <button type="button" class="sp-pill${e2Bst.rel === 'friend' ? ' on' : ''}" data-eb="rel:friend">熟人 / 朋友</button>
-                    <button type="button" class="sp-pill${e2Bst.rel === 'stranger' ? ' on' : ''}" data-eb="rel:stranger">陌生人 / 机构</button>
-                  </div>
-                </div>` : ''}
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">3. 写信目的（9 选 1）</span>
-                  <div class="sp-pill-row">${A.openings.purposes9.map((p, i) => `<button type="button" class="sp-pill${e2Bst.purposeIdx === i ? ' on' : ''}" data-eb="purposeIdx:${i}">${esc(p.k)}</button>`).join('')}</div>
+                <div class="sp-wb-list">
+                  ${A.coreBlocks.map(c => {
+                    const body = c.pronouns
+                      ? `I: ${c.pronouns.I.join(' ')}\nhe/they: 替换主语及谓语即可`
+                      : (c.lines || []).join('\n');
+                    return `<div class="sp-wb-item">
+                      <div class="sp-wb-itop"><b>${esc(c.name)}</b><button type="button" class="sp-copy-btn" style="margin-left:auto" data-copy-txt="${esc(c.pronouns ? c.pronouns.I.join(' ') : (c.lines || []).join(' '))}">复制</button></div>
+                      <div class="sp-fmt-line" style="font-family:Georgia,serif;font-size:14px;line-height:1.68;color:var(--sp-e2e7f2)">${esc(body)}</div>
+                    </div>`;
+                  }).join('')}
                 </div>
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">4. 中间段核心积木（4 大核心 + 5 低频兜底）</span>
-                  <div class="sp-pill-row">
-                    ${A.coreBlocks.map(c => `<button type="button" class="sp-pill${e2Bst.block === c.id ? ' on' : ''}" data-eb="block:${c.id}">${esc(c.name)}</button>`).join('')}
-                    ${A.fallbacks5.map(f => `<button type="button" class="sp-pill${e2Bst.block === f.id ? ' on' : ''}" data-eb="block:${f.id}">${esc(f.name.split('（')[0])}</button>`).join('')}
-                  </div>
-                </div>
-                ${e2Bst.block === 'person' ? `<div class="sp-bgrp">
-                  <span class="sp-blbl">人物优点块人称切换</span>
-                  <div class="sp-pill-row">
-                    <button type="button" class="sp-pill${e2Bst.pronoun === 'I' ? ' on' : ''}" data-eb="pronoun:I">I（申请信）</button>
-                    <button type="button" class="sp-pill${e2Bst.pronoun === 'he' ? ' on' : ''}" data-eb="pronoun:he">he（推荐人）</button>
-                    <button type="button" class="sp-pill${e2Bst.pronoun === 'they' ? ' on' : ''}" data-eb="pronoun:they">they（招募志愿者）</button>
-                  </div>
-                </div>` : ''}
-              ` : `
-                <details class="sp-fold" style="margin-top:0;margin-bottom:12px">
-                  <summary><b>审图口诀：1 找 2 翻 3 填入 + 4 招单词降级</b><span>展开速查</span></summary>
+                <details class="sp-fold">
+                  <summary><b>5 类低频兜底（道歉 / 感谢 / 投诉 / 询问 / 祝贺）</b></summary>
                   <div class="sp-fold-body">
-                    <div class="sp-wb-line"><em>三步</em><span>${B.workflow.steps3.map(esc).join('<br>')}</span></div>
-                    <div class="sp-wb-line"><em>跳总述</em><span>${B.workflow.skipTitle2.map(esc).join(' ｜ ')}</span></div>
-                    <div class="sp-wb-line"><em>单词降级</em><span>${B.workflow.downgrade4.map(esc).join(' · ')}</span></div>
+                    <div class="sp-wb-list">
+                      ${A.fallbacks5.map(f => `<div class="sp-wb-item">
+                        <div class="sp-wb-itop"><b>${esc(f.name)}</b><button type="button" class="sp-copy-btn" style="margin-left:auto" data-copy-txt="${esc(f.text)}">复制</button></div>
+                        <div class="sp-fmt-line" style="font-family:Georgia,serif;font-size:14px;color:var(--sp-e2e7f2)">${esc(f.text)}</div>
+                      </div>`).join('')}
+                    </div>
                   </div>
                 </details>
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">1. 第一段图型路由（5 选 1）</span>
-                  <div class="sp-pill-row">${B.p1Routes.map(r => `<button type="button" class="sp-pill${e2Bst.p1 === r.id ? ' on' : ''}" data-eb="p1:${r.id}">${esc(r.name)}</button>`).join('')}</div>
-                </div>
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">2. 第二段客观原因路由（4 选 1）</span>
-                  <div class="sp-pill-row">${B.p2ObjRoutes.map(r => `<button type="button" class="sp-pill${e2Bst.obj === r.id ? ' on' : ''}" data-eb="obj:${r.id}">${esc(r.name)}</button>`).join('')}</div>
-                </div>
-                <div class="sp-bgrp">
-                  <span class="sp-blbl">3. 负面警示联动开关 & 结尾路线</span>
-                  <div class="sp-pill-row">
-                    <button type="button" class="sp-pill is-warn${e2Bst.negOn ? ' on' : ''}" data-eb="negToggle:1">${e2Bst.negOn ? '负面开关：已开启（联动改 P2+P3）' : '切为负面警示图开关'}</button>
-                    ${!e2Bst.negOn ? `
-                      <button type="button" class="sp-pill${e2Bst.p3 === 'trend' ? ' on' : ''}" data-eb="p3:trend">尾段 A · 趋势预测</button>
-                      <button type="button" class="sp-pill${e2Bst.p3 === 'importance' ? ' on' : ''}" data-eb="p3:importance">尾段 B · 强调重要性</button>
-                    ` : ''}
-                  </div>
-                </div>
-              `}
+              </div>
             `;
             rightInner = `<div class="sp-sol-card">
               <div class="sp-wb">
-                <div class="sp-wb-head">
-                  <b>实时拼装骨架预览（严格保留卷面格式）</b>
-                  <button type="button" class="sp-copy-btn" data-copy-txt="${esc(preview.plainText)}">复制全文骨架</button>
-                </div>
-                ${preview.warn ? `<div class="sp-warn-box">${esc(preview.warn)}</div>` : ''}
-                <div class="sp-fmt-preview">
-                  ${preview.sections.map(sec => `<div class="sp-fmt-sec">
-                    <div class="sp-fmt-lbl"><span>${esc(sec.lbl)}</span></div>
-                    ${sec.lines.map(l => `<p class="sp-fmt-line${l.cls ? ' ' + l.cls : ''}">${esc(l.text)}</p>`).join('')}
+                <div class="sp-wb-head"><b>大作文（15 分）· 首段 5 图型</b></div>
+                <div class="sp-wb-list">
+                  ${B.p1Routes.map(r => `<div class="sp-wb-item">
+                    <div class="sp-wb-itop"><b>${esc(r.name)}</b><button type="button" class="sp-copy-btn" style="margin-left:auto" data-copy-txt="${esc(r.text)}">复制</button></div>
+                    <div class="sp-fmt-line" style="font-family:Georgia,serif;font-size:14px;line-height:1.68;color:var(--sp-e2e7f2)">${esc(r.text)}</div>
                   </div>`).join('')}
                 </div>
               </div>
+              <div class="sp-wb" style="margin-top:12px">
+                <div class="sp-wb-head"><b>大作文 · 二段（主观 + 客因 4 路）</b></div>
+                <div class="sp-wb-foot">
+                  <div class="sp-wb-line"><em>静态主观</em><span style="font-family:Georgia,serif">${esc(B.p2Intro + ' ' + B.p2Subj.stat)}</span></div>
+                  <div class="sp-wb-line"><em>动态主观</em><span style="font-family:Georgia,serif">${esc(B.p2Intro + ' ' + B.p2Subj.dyn)}</span></div>
+                </div>
+                <div class="sp-wb-list">
+                  ${B.p2ObjRoutes.map(r => `<div class="sp-wb-item">
+                    <div class="sp-wb-itop"><b>${esc(r.name)}</b><span class="sp-wb-cue">${esc(r.trigger)}</span><button type="button" class="sp-copy-btn" style="margin-left:auto" data-copy-txt="${esc(r.text)}">复制</button></div>
+                    <div class="sp-fmt-line" style="font-family:Georgia,serif;font-size:14px;color:var(--sp-e2e7f2)">${esc(r.text)}</div>
+                  </div>`).join('')}
+                </div>
+              </div>
+              <div class="sp-wb" style="margin-top:12px">
+                <div class="sp-wb-head"><b>大作文 · 尾段与负面图替换</b></div>
+                <div class="sp-wb-foot">
+                  <div class="sp-wb-line"><em>趋势预测</em><span style="font-family:Georgia,serif">${esc(B.p3Routes.trend.text)}</span></div>
+                  <div class="sp-wb-line"><em>重要性</em><span style="font-family:Georgia,serif">${esc(B.p3Routes.importance.text)}</span></div>
+                  <div class="sp-wb-line"><em>负面二段</em><span style="font-family:Georgia,serif">${esc(B.negSwitch.p2Replace)}</span></div>
+                  <div class="sp-wb-line"><em>负面尾段</em><span style="font-family:Georgia,serif">${esc(B.negSwitch.p3Replace)}</span></div>
+                </div>
+              </div>
             </div>`;
-          } else if (e2Tab === 'words') {
+          } else {
+            const chk8 = readJSON('av.e2wr.chk8.v1', {}) || {};
             leftInner = `
               ${e2wSubTabsHtml}
               <div class="sp-wb-head" style="margin-bottom:10px">
-                <b>smile bar 11 个共享核心短语</b>
+                <b>smile bar 11 词</b>
                 <div class="sp-pill-row" style="margin:0">
-                  <button type="button" class="sp-pill${e2SmileMode === 'toDo' ? ' on' : ''}" data-sm-mode="toDo">小作文 (to do 原形)</button>
-                  <button type="button" class="sp-pill${e2SmileMode === 'doing' ? ' on' : ''}" data-sm-mode="doing">大作文 (doing 动名词)</button>
+                  <button type="button" class="sp-pill${e2SmileMode === 'toDo' ? ' on' : ''}" data-sm-mode="toDo">小作文 to do</button>
+                  <button type="button" class="sp-pill${e2SmileMode === 'doing' ? ' on' : ''}" data-sm-mode="doing">大作文 doing</button>
                 </div>
               </div>
               <div class="sp-sb-grid">
@@ -1620,7 +1525,7 @@
                   return `<button type="button" class="sp-sb-card${w.fallback ? ' is-fb' : ''}" data-copy-txt="${esc(en)}">
                     <div class="sp-sb-top">
                       <span class="sp-sb-code">${esc(w.code)}</span>
-                      ${w.fallback ? '<span class="sp-sb-fb">保底三连</span>' : '<span style="font-size:11px;color:var(--sp-5c677f)">点按复制</span>'}
+                      ${w.fallback ? '<span class="sp-sb-fb">保底</span>' : ''}
                     </div>
                     <div class="sp-sb-en">${esc(en)}</div>
                     <div class="sp-sb-zh">${esc(w.zh)}</div>
@@ -1630,125 +1535,43 @@
               </div>
             `;
             rightInner = `<div class="sp-sol-card">
-              <div class="sp-wb">
-                <div class="sp-wb-head"><b>双态接入公式与卡壳兜底</b><span>5 秒任挑 3 词</span></div>
-                <div class="sp-wb-list">
-                  <div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">小作文</span><b>接 to do 原形</b></div>
-                    <div class="sp-wb-line"><em>活动块</em><span>It aims to [e1], [e2] and [r].</span></div>
-                    <div class="sp-wb-line"><em>建议块</em><span>... so that you can [to do].</span></div>
-                  </div>
-                  <div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">大作文</span><b>接 doing 动名词</b></div>
-                    <div class="sp-wb-line"><em>主观句</em><span>... reap numerous benefits, such as [doing 1], [doing 2] and [doing 3], which explains why ...</span></div>
-                  </div>
-                  <div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">保底三连</span><b>e1 + e2 + r（万金油）</b></div>
-                    <div class="sp-wb-p">考场实在想不出精准词时，直接上 enrich spiritual life + expand horizons + relieve daily pressure，覆盖 90% 正向话题。</div>
+              ${renderChecklistCard('8 条排雷清单', D.redlines8, chk8, 'e2chk8', 'spResetE2Chk')}
+              <details class="sp-fold" style="margin-top:12px">
+                <summary><b>4 小时冲刺安排</b></summary>
+                <div class="sp-fold-body">
+                  <div class="sp-wb-list">
+                    ${D.phases.map(ph => `<div class="sp-wb-item">
+                      <div class="sp-wb-itop"><span class="sp-wb-num">${esc(ph.mins)}</span><b>${esc(ph.title)}</b></div>
+                      <p class="sp-wb-p">${esc(ph.task)}</p>
+                    </div>`).join('')}
                   </div>
                 </div>
-              </div>
-            </div>`;
-          } else {
-            const chk8 = readJSON('av.e2wr.chk8.v1', {}) || {};
-            leftInner = `
-              ${e2wSubTabsHtml}
-              <div class="sp-wb">
-                <div class="sp-wb-head"><b>1 天 4 小时极限冲刺路线</b><span>只背骨架 + 词库 + 4 篇拐点题</span></div>
-                <div class="sp-wb-list">
-                  ${D.phases.map(ph => `<div class="sp-wb-item">
-                    <div class="sp-wb-itop">
-                      <span class="sp-wb-num">${esc(ph.step)}</span>
-                      <b>${esc(ph.title)}</b>
-                      <span class="sp-wb-cue">${esc(ph.mins)}</span>
-                    </div>
-                    <div class="sp-wb-line"><em>任务</em><span>${esc(ph.task)}</span></div>
-                    <div class="sp-wb-line"><em>验收</em><span>${esc(ph.done)}</span></div>
-                    ${ph.id === 'p3' ? `<div class="sp-pill-row" style="margin:8px 0 0">
-                      <button type="button" class="sp-copy-btn" data-jump-sb="sb-2023-47">练 2023 #47</button>
-                      <button type="button" class="sp-copy-btn" data-jump-sb="sb-2024-47">练 2024 #47</button>
-                      <button type="button" class="sp-copy-btn" data-jump-sb="sb-2019-48">练 2019 #48</button>
-                      <button type="button" class="sp-copy-btn" data-jump-sb="sb-2025-48">练 2025 #48</button>
-                    </div>` : ''}
-                  </div>`).join('')}
-                </div>
-              </div>
-            `;
-            rightInner = `<div class="sp-sol-card">
-              ${renderChecklistCard('考场 8 条零容错排雷清单（写完 1 分钟逐条核对）', D.redlines8, chk8, 'e2chk8', 'spResetE2Chk')}
+              </details>
             </div>`;
           }
         } else if (isWrMethod) {
           const D1 = window.AV_WR_1DAY;
           const mTabs = `<div class="sp-e2w-tabs" role="tablist">
-            <button type="button" class="sp-e2w-tab${wrMTab === 'overview' ? ' on' : ''}" data-wrm-tab="overview">全局与配速</button>
-            <button type="button" class="sp-e2w-tab${wrMTab === 'lz' ? ' on' : ''}" data-wrm-tab="lz">论效·流水线</button>
-            <button type="button" class="sp-e2w-tab${wrMTab === 'ls' ? ' on' : ''}" data-wrm-tab="ls">论说·立意与联想</button>
-            <button type="button" class="sp-e2w-tab${wrMTab === 'chk' ? ' on' : ''}" data-wrm-tab="chk">1分钟自检</button>
-          </div>`;
+            <button type="button" class="sp-e2w-tab${wrMTab === 'lz' ? ' on' : ''}" data-wrm-tab="lz">论效</button>
+            <button type="button" class="sp-e2w-tab${wrMTab === 'ls' ? ' on' : ''}" data-wrm-tab="ls">论说</button>
+            <button type="button" class="sp-e2w-tab${wrMTab === 'chk' ? ' on' : ''}" data-wrm-tab="chk">自检</button>
+          </div>
+          <div class="sp-hard-bar">总分 65 · 限时 55–60m · 论效 600–660 字（只写 4 漏洞）· 论说 700–780 字</div>`;
           if (!D1) {
-            leftInner = `${mTabs}<div class="sp-wb-p">写作防失真方法库未就绪，请刷新重试。</div>`;
-          } else if (wrMTab === 'overview') {
-            const preds = (window.AV_WR_PLUS && window.AV_WR_PLUS.macro && window.AV_WR_PLUS.macro.predict2027) || [];
-            leftInner = `${mTabs}
-              <div class="sp-wb">
-                <div class="sp-wb-head"><b>${esc(D1.tab1.scoring.title)}</b><span>纸笔伴侣</span></div>
-                <div class="sp-wb-list">
-                  ${D1.tab1.scoring.rows.map(r => `<div class="sp-wb-item">
-                    <div class="sp-wb-itop"><b>${esc(r.k)}</b></div>
-                    <p class="sp-wb-p">${esc(r.v)}</p>
-                  </div>`).join('')}
-                </div>
-              </div>
-              <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>备考破除 4 大误区</b><span>真话版</span></div>
-                <div class="sp-wb-foot">${D1.tab1.myths4.map((m, i) => `<div class="sp-wb-line"><em>0${i + 1}</em><span>${esc(m)}</span></div>`).join('')}</div>
-              </div>
-              <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>纸笔限时节奏与扣分项</b><span>每篇练两遍</span></div>
-                <div class="sp-wb-foot">${D1.tab1.rhythm.map((m, i) => `<div class="sp-wb-line"><em>0${i + 1}</em><span>${esc(m)}</span></div>`).join('')}</div>
-              </div>
-            `;
-            rightInner = `<div class="sp-sol-card">
-              <div class="sp-wb">
-                <div class="sp-wb-head"><b>直接切入 2021–2026 原卷手写实战</b><span>不在线打字</span></div>
-                <div class="sp-pill-row">
-                  <button type="button" class="sp-btn-pri" data-sp-node="w-n1">进入论效实战（2021–2026）</button>
-                  <button type="button" class="sp-btn-ghost" data-sp-node="w-n2">进入论说实战（2021–2026）</button>
-                </div>
-              </div>
-              ${preds.length ? `<details class="sp-fold" style="margin-top:14px">
-                <summary><b>2027 考前预测题参考（${preds.length} 题）</b><span>按需展开</span></summary>
-                <div class="sp-fold-body">
-                  <div class="sp-wb-list">
-                    ${preds.map((pr, i) => `<div class="sp-wb-item">
-                      <div class="sp-wb-itop"><span class="sp-wb-num">0${i + 1}</span><b>${esc(pr.direction || '')}</b></div>
-                      <p class="sp-wb-p">${esc(pr.mockPrompt || '')}</p>
-                      ${pr.quickPlan ? `<div class="sp-wb-line"><em>破题</em><span>${esc(pr.quickPlan)}</span></div>` : ''}
-                    </div>`).join('')}
-                  </div>
-                </div>
-              </details>` : ''}
-            </div>`;
+            leftInner = `${mTabs}<div class="sp-wb-p">方法数据加载失败，请刷新重试。</div>`;
           } else if (wrMTab === 'lz') {
             const L = D1.tab2Lz;
             const filtered = L.router10.filter(r => wrRouterFilter === 'all' || r.branch === wrRouterFilter);
             leftInner = `${mTabs}
               <div class="sp-wb">
-                <div class="sp-wb-head"><b>审题三步流水线</b><span>60 秒起手</span></div>
-                <div class="sp-wb-list">
-                  ${L.steps3.map(s => `<div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">步 ${esc(s.no)}</span><b>${esc(s.title)}</b></div>
-                    <p class="sp-wb-p">${esc(s.desc)}</p>
-                  </div>`).join('')}
+                <div class="sp-wb-head"><b>审题三步与 5 层漏斗</b></div>
+                <div class="sp-wb-foot">
+                  ${L.steps3.map(s => `<div class="sp-wb-line"><em>步 ${esc(s.no)}</em><span><b>${esc(s.title)}：</b>${esc(s.desc)}</span></div>`).join('')}
                 </div>
-              </div>
-              <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>漏洞定位 5 层排查漏斗</b><span>按序排查</span></div>
                 <div class="sp-wb-list">
                   ${L.funnel5.map(f => `<div class="sp-wb-item">
                     <div class="sp-wb-itop"><span class="sp-wb-num">L${esc(f.ord)}</span><b>${esc(f.name)}</b><span class="sp-wb-cue">${esc(f.freq)}</span></div>
-                    <div class="sp-wb-line"><em>特征</em><span>${esc(f.signal)}</span></div>
+                    <div class="sp-wb-line"><em>识别</em><span>${esc(f.signal)}</span></div>
                     <div class="sp-wb-line"><em>打法</em><span>${esc(f.action)}</span></div>
                     <div class="sp-wb-line"><em>例题</em><span>${esc(f.ex)}</span></div>
                   </div>`).join('')}
@@ -1756,24 +1579,24 @@
               </div>
               <div class="sp-wb" style="margin-top:12px">
                 <div class="sp-wb-head">
-                  <b>十大解题思路路由器</b>
+                  <b>十大解题思路</b>
                   <div class="sp-pill-row" style="margin:0">
-                    <button type="button" class="sp-pill${wrRouterFilter === 'all' ? ' on' : ''}" data-wr-rf="all">全部 10</button>
-                    <button type="button" class="sp-pill${wrRouterFilter === 'measure' ? ' on' : ''}" data-wr-rf="measure">措施 3 法</button>
-                    <button type="button" class="sp-pill${wrRouterFilter === 'causal' ? ' on' : ''}" data-wr-rf="causal">因果 7 法</button>
+                    <button type="button" class="sp-pill${wrRouterFilter === 'all' ? ' on' : ''}" data-wr-rf="all">全部</button>
+                    <button type="button" class="sp-pill${wrRouterFilter === 'measure' ? ' on' : ''}" data-wr-rf="measure">措施 3</button>
+                    <button type="button" class="sp-pill${wrRouterFilter === 'causal' ? ' on' : ''}" data-wr-rf="causal">因果 7</button>
                   </div>
                 </div>
                 <div class="sp-wb-list">
                   ${filtered.map(r => `<div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">${r.no}</span><b>${esc(r.name)}</b><span class="sp-wb-cue">${esc(r.freq)} · ${esc(r.order)}</span></div>
+                    <div class="sp-wb-itop"><span class="sp-wb-num">${r.no}</span><b>${esc(r.name)}</b><span class="sp-wb-cue">${esc(r.order)}</span></div>
                     <div class="sp-wb-line"><em>触发</em><span>${esc(r.trigger)}</span></div>
-                    <div class="sp-wb-line"><em>动作</em><span>${esc(r.action)}</span></div>
+                    <div class="sp-wb-line"><em>打法</em><span>${esc(r.action)}</span></div>
                     <div class="sp-wb-line"><em>真题</em><span>${esc(r.ex)}</span></div>
                   </div>`).join('')}
                 </div>
               </div>
               <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>高频“其他因素”词库</b><span>直接代入扩写</span></div>
+                <div class="sp-wb-head"><b>他因词库</b></div>
                 <div class="sp-wb-foot">
                   <div class="sp-wb-line"><em>国家社会</em><span>${esc(L.altFactors.nation)}</span></div>
                   <div class="sp-wb-line"><em>企业治理</em><span>${esc(L.altFactors.company)}</span></div>
@@ -1784,22 +1607,22 @@
             const d15 = L.demo2015;
             rightInner = `<div class="sp-sol-card">
               <div class="sp-wb">
-                <div class="sp-wb-head"><b>六段成文蓝图与句式模板</b><span>答题纸 600–660 字</span></div>
+                <div class="sp-wb-head"><b>六段成文模板</b></div>
                 <div class="sp-wb-foot">
-                  <div class="sp-wb-line"><em>标题铁律</em><span>${esc(bp.titleRule)}</span></div>
+                  <div class="sp-wb-line"><em>标题</em><span>${esc(bp.titleRule)}</span></div>
                   <div class="sp-wb-line"><em>开头简版</em><span>${esc(bp.openShort)}</span></div>
                   <div class="sp-wb-line"><em>开头长版</em><span>${esc(bp.openLong)}</span></div>
                   <div class="sp-wb-line"><em>本论 4 段</em><span>${esc(bp.bodyRule)}</span></div>
-                  ${bp.commentStyles.map(c => `<div class="sp-wb-line"><em>${esc(c.k)}</em><span>${esc(c.v)}</span></div>`).join('')}
-                  <div class="sp-wb-line"><em>结尾简版</em><span>${esc(bp.closeShort)}</span></div>
-                  <div class="sp-wb-line"><em>语言红线</em><span>${esc(bp.wording)}</span></div>
+                  ${bp.commentStyles.map(c => `<div class="sp-wb-line"><em>${esc(c.k.split('（')[0])}</em><span>${esc(c.v)}</span></div>`).join('')}
+                  <div class="sp-wb-line"><em>结尾</em><span>${esc(bp.closeShort)}</span></div>
+                  <div class="sp-wb-line"><em>措辞</em><span>${esc(bp.wording)}</span></div>
                 </div>
               </div>
               <div class="sp-wb" style="margin-top:14px">
-                <div class="sp-wb-head"><b>2015 真题原汁范文 · 评论/分析双色拆解</b><span>${esc(d15.words)}</span></div>
+                <div class="sp-wb-head"><b>2015 真题示范</b><span>${esc(d15.words)}</span></div>
                 <div class="sp-legend">
-                  <span><i style="background:#60a5fa"></i>评论（定性踩 16 分）</span>
-                  <span><i style="background:#94a3b8"></i>分析（说理拿 14 分）</span>
+                  <span><i style="background:#60a5fa"></i>评论</span>
+                  <span><i style="background:#94a3b8"></i>分析</span>
                 </div>
                 <div class="sp-wr-essay">
                   <p><b>${esc(d15.title)}</b></p>
@@ -1814,16 +1637,10 @@
             const curSc = S3.reverseAssoc.presets[wrAssocScene] || S3.reverseAssoc.presets.personal;
             leftInner = `${mTabs}
               <div class="sp-wb">
-                <div class="sp-wb-head"><b>三步万能中心论点公式</b><span>范围 + 措施/品质 + 目的</span></div>
-                <div class="sp-wb-list">
-                  ${S3.formula3.map(f => `<div class="sp-wb-item">
-                    <div class="sp-wb-itop"><span class="sp-wb-num">步 ${esc(f.no)}</span><b>${esc(f.title)}</b></div>
-                    <p class="sp-wb-p">${esc(f.desc)}</p>
-                  </div>`).join('')}
+                <div class="sp-wb-head"><b>三步立意与 4 类题型</b></div>
+                <div class="sp-wb-foot">
+                  ${S3.formula3.map(f => `<div class="sp-wb-line"><em>步 ${esc(f.no)}</em><span><b>${esc(f.title)}：</b>${esc(f.desc)}</span></div>`).join('')}
                 </div>
-              </div>
-              <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>4 大材料题型速判</b><span>2027 备考</span></div>
                 <div class="sp-wb-list">
                   ${S3.types4.map(t => `<div class="sp-wb-item">
                     <div class="sp-wb-itop"><b>${esc(t.name)}</b><span class="sp-wb-cue">${esc(t.freq)}</span></div>
@@ -1832,7 +1649,7 @@
                 </div>
               </div>
               <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>核心杀手锏 · 反向“联想法”三档对比</b><span>客观事实 → 主观好处</span></div>
+                <div class="sp-wb-head"><b>反向“联想法”</b></div>
                 <div class="sp-tier-grid">
                   ${S3.reverseAssoc.tiers.map(t => `<div class="sp-tier-box is-${esc(t.cls)}"><b>${esc(t.k)}</b>${esc(t.v)}</div>`).join('')}
                 </div>
@@ -1840,27 +1657,26 @@
                   ${Object.keys(S3.reverseAssoc.presets).map(k => `<button type="button" class="sp-pill${wrAssocScene === k ? ' on' : ''}" data-wr-sc="${k}">${esc(S3.reverseAssoc.presets[k].label)}</button>`).join('')}
                 </div>
                 <div class="sp-wb-thesis">
-                  <em>A / B / C 角色映射</em>
+                  <em>角色映射</em>
                   <p>${esc(curSc.mapping)}</p>
-                  <p class="sp-wb-sub">${esc(curSc.tip)}</p>
                 </div>
                 ${renderWr4LegendHtml()}
-                <div class="sp-wb-head" style="padding-bottom:6px"><b>${esc(curSc.demoTitle)}</b><span>四色拆解</span></div>
+                <div class="sp-wb-head" style="padding-bottom:6px"><b>${esc(curSc.demoTitle)}</b></div>
                 <div class="sp-wb-list">${curSc.paras.map(renderWr4ColorPara).join('')}</div>
-                ${curSc.demo2Paras ? `<div class="sp-wb-head" style="margin-top:10px;padding-bottom:6px"><b>${esc(curSc.demo2Title)}</b><span>2026 真题</span></div>
+                ${curSc.demo2Paras ? `<div class="sp-wb-head" style="margin-top:10px;padding-bottom:6px"><b>${esc(curSc.demo2Title)}</b></div>
                   <div class="sp-wb-list">${curSc.demo2Paras.map(renderWr4ColorPara).join('')}</div>` : ''}
               </div>
             `;
             rightInner = `<div class="sp-sol-card">
               <div class="sp-wb">
-                <div class="sp-wb-head"><b>2013–2026 管综论说文 14 年标准中心论点</b><span>防偏基准</span></div>
+                <div class="sp-wb-head"><b>2013–2026 管综标准中心论点</b></div>
                 <div class="sp-tbl-wrap"><table class="sp-tbl">
-                  <thead><tr><th>年份</th><th>题型</th><th>中心论点（原词落点）</th></tr></thead>
+                  <thead><tr><th>年份</th><th>题型</th><th>中心论点</th></tr></thead>
                   <tbody>${S3.thesisGz.map(r => `<tr><td class="mono">${r.y}</td><td>${esc(r.type)}</td><td>${esc(r.thesis)}</td></tr>`).join('')}</tbody>
                 </table></div>
               </div>
               <details class="sp-fold" style="margin-top:12px">
-                <summary><b>2021–2026 经综论说文 6 年标准中心论点</b><span>跨考参考</span></summary>
+                <summary><b>2021–2026 经综中心论点</b></summary>
                 <div class="sp-fold-body">
                   <div class="sp-tbl-wrap"><table class="sp-tbl">
                     <thead><tr><th>年份</th><th>措施/品质</th><th>中心论点</th></tr></thead>
@@ -1868,24 +1684,20 @@
                   </table></div>
                 </div>
               </details>
-              <div class="sp-wb" style="margin-top:12px">
-                <div class="sp-wb-head"><b>讲义待补录扩展槽位</b><span>绝不编造模板</span></div>
-                <div class="sp-slot-pending"><b>论说文成文五段结构规范</b>${S3.lsEssayStructure === null ? '待补录讲义数据（当前知识库未录入此项，后续补入后自动渲染）' : esc(S3.lsEssayStructure)}</div>
-                <div class="sp-slot-pending"><b>论说文首尾及功能段模板</b>${S3.lsFunctionalParagraphs === null ? '待补录讲义数据（当前知识库未录入此项，后续补入后自动渲染）' : esc(S3.lsFunctionalParagraphs)}</div>
-              </div>
+              <div class="sp-note-muted">注：论说文成文结构与功能段模板当前${S3.lsEssayStructure === null ? '待补录' : esc(S3.lsEssayStructure)}。</div>
             </div>`;
           } else {
             const chkLz = readJSON('av.wr.chk.lz.v1', {}) || {};
             const chkLs = readJSON('av.wr.chk.ls.v1', {}) || {};
             leftInner = `${mTabs}
-              ${renderChecklistCard('论证有效性分析 · 写后 1 分钟自检（8 项）', D1.tab4Checklist.lz8, chkLz, 'wrlz', 'spResetWrLz')}
+              ${renderChecklistCard('论效自检（8 项）', D1.tab4Checklist.lz8, chkLz, 'wrlz', 'spResetWrLz')}
               <div class="sp-actbar">
-                <div class="sp-act-l"><span style="font-size:12.5px;color:var(--sp-7c88a1)">勾选完即可同步记录方法节点完成度</span></div>
-                <div class="sp-act-r"><button type="button" class="sp-btn-pri" id="spWrMethodDone">${SVG.check}<span>完成本轮方法复盘</span></button></div>
+                <div class="sp-act-l"></div>
+                <div class="sp-act-r"><button type="button" class="sp-btn-pri" id="spWrMethodDone">${SVG.check}<span>完成本轮复盘</span></button></div>
               </div>
             `;
             rightInner = `<div class="sp-sol-card">
-              ${renderChecklistCard('论说文 · 写后 1 分钟自检（7 项）', D1.tab4Checklist.ls7, chkLs, 'wrls', 'spResetWrLs')}
+              ${renderChecklistCard('论说自检（7 项）', D1.tab4Checklist.ls7, chkLs, 'wrls', 'spResetWrLs')}
             </div>`;
           }
         } else if (isWrPractice) {
@@ -1893,10 +1705,12 @@
           const defSec = isLz ? 1500 : 1800;
           const curSec = timerSec > 0 ? timerSec : defSec;
           const D1 = window.AV_WR_1DAY || null;
+          const siblings = pool.filter(x => x.nodeId === curNode.id).sort((a, b) => (b.y || 0) - (a.y || 0));
+          const doneIds = new Set(((st.nodes[curNode.id] && st.nodes[curNode.id].okIds) || []));
 
           const quickCheatHtml = D1 ? (isLz
             ? `<details class="sp-fold">
-                <summary><b>十大解题思路速查（措施 3 法 / 因果 7 法）+ 他因词库</b><span>卡壳时展开</span></summary>
+                <summary><b>思路速查</b></summary>
                 <div class="sp-fold-body">
                   <div class="sp-wb-list">
                     ${D1.tab2Lz.router10.map(r => `<div class="sp-wb-item">
@@ -1911,14 +1725,14 @@
                 </div>
               </details>`
             : `<details class="sp-fold">
-                <summary><b>三步中心论点 + 反向“联想法”三场景速查</b><span>构思前展开</span></summary>
+                <summary><b>联想法速查</b></summary>
                 <div class="sp-fold-body">
                   <div class="sp-wb-foot" style="margin-bottom:8px">
-                    ${D1.tab3Ls.formula3.map(f => `<div class="sp-wb-line"><em>步 ${esc(f.no)} ${esc(f.title)}</em><span>${esc(f.desc)}</span></div>`).join('')}
+                    ${D1.tab3Ls.formula3.map(f => `<div class="sp-wb-line"><em>步 ${esc(f.no)}</em><span>${esc(f.desc)}</span></div>`).join('')}
                   </div>
                   <div class="sp-wb-list">
                     ${Object.values(D1.tab3Ls.reverseAssoc.presets).map(sc => `<div class="sp-wb-item">
-                      <div class="sp-wb-itop"><b>${esc(sc.label)} A/B/C 映射</b></div>
+                      <div class="sp-wb-itop"><b>${esc(sc.label)}</b></div>
                       <p class="sp-wb-p">${esc(sc.mapping)}</p>
                     </div>`).join('')}
                   </div>
@@ -1926,13 +1740,15 @@
               </details>`) : '';
 
           leftInner = `
-            <div class="sp-qhead">
-              <span>${esc(item.nodeTitle)}${reasonTag ? ` · ${esc(reasonTag)}` : ''}</span>
-              <span class="mono">${esc(item.shortTitle)}</span>
+            <div class="sp-year-bar">
+              <div class="sp-pill-row">
+                ${siblings.map(x => `<button type="button" class="sp-pill${x.id === item.id ? ' on' : ''}${doneIds.has(x.id) ? ' is-done' : ''}" data-pick-wr="${esc(x.id)}">${x.y}</button>`).join('')}
+              </div>
+              <button type="button" class="sp-timer-btn${timerRunning ? ' is-run' : ''}" id="spTimerBtn" data-def-sec="${defSec}">${timerRunning ? '暂停 ' : ''}<span id="spTimerVal">${fmtTimer(curSec)}</span></button>
             </div>
-            <div class="sp-paper-strip">
-              <span>答题纸手写 · ${isLz ? '先找中心论点 → 画箭头链 → 写 4 漏洞（600–660 字）' : '范围 + 原词措施/品质 + 目的 → 反向联想法（700–780 字）'}</span>
-              <button type="button" class="sp-timer-btn${timerRunning ? ' is-run' : ''}" id="spTimerBtn" data-def-sec="${defSec}">${timerRunning ? '暂停 ' : '计时 '}<span id="spTimerVal">${fmtTimer(curSec)}</span></button>
+            <div class="sp-qhead">
+              <span>${esc(item.shortTitle)}</span>
+              <span class="mono">${isLz ? '600–660 字' : '700–780 字'}</span>
             </div>
             <div class="sp-wr-mat">${(item.paras || []).map((p, i) => `<div class="sp-wr-p"><span class="sp-wr-pnum">${i + 1}</span><span>${esc(p)}</span></div>`).join('')}</div>
             ${quickCheatHtml}
@@ -1945,9 +1761,8 @@
                   ? `<button type="button" class="sp-btn-ghost" id="spRedo">${SVG.redo}<span>重练</span></button>
                      <button type="button" class="sp-btn-pri" id="spNext"><span>回到最新</span>${SVG.arrowR}</button>`
                   : (!revealed
-                    ? `<button type="button" class="sp-btn-ghost" id="spSkip">${SVG.swap}<span>换一篇</span></button>
-                       <button type="button" class="sp-btn-pri" id="spWrCheck">纸上写完 · 对照拆解与自检</button>`
-                    : `<button type="button" class="sp-btn-ghost" id="spWrRetry">待打磨 · 下一篇</button>
+                    ? `<button type="button" class="sp-btn-pri" id="spWrCheck">对照解析</button>`
+                    : `<button type="button" class="sp-btn-ghost" id="spWrRetry">待复盘</button>
                        <button type="button" class="sp-btn-pri" id="spWrPass">${SVG.check}<span>已掌握 · 下一篇</span></button>`)}
               </div>
             </div>
@@ -1955,13 +1770,13 @@
 
           if (revealed) {
             const deltaNote = (lastRes && lastRes.outerDelta)
-              ? `<div class="sp-sync-note">已同步总分账本 · 预估 ${lastRes.outerDelta > 0 ? '+' : ''}${lastRes.outerDelta.toFixed(1)} 分</div>`
+              ? `<div class="sp-sync-note">预估 ${lastRes.outerDelta > 0 ? '+' : ''}${lastRes.outerDelta.toFixed(1)} 分</div>`
               : '';
             const hasEssay = !!item.essayHtml;
             const wrTabHtml = `<div class="sp-e2w-tabs" style="margin-bottom:12px" role="tablist">
-              <button type="button" class="sp-e2w-tab${wrRightTab === 'analysis' ? ' on' : ''}" data-wr-tab="analysis">${isLz ? '逐段漏洞与采分点' : '中心论点与联想法'}</button>
-              ${hasEssay ? `<button type="button" class="sp-e2w-tab${wrRightTab === 'essay' ? ' on' : ''}" data-wr-tab="essay">一类卷示范</button>` : ''}
-              <button type="button" class="sp-e2w-tab${wrRightTab === 'chk' ? ' on' : ''}" data-wr-tab="chk">1分钟自检(${isLz ? '8' : '7'}项)</button>
+              <button type="button" class="sp-e2w-tab${wrRightTab === 'analysis' ? ' on' : ''}" data-wr-tab="analysis">${isLz ? '拆解' : '立意'}</button>
+              ${hasEssay ? `<button type="button" class="sp-e2w-tab${wrRightTab === 'essay' ? ' on' : ''}" data-wr-tab="essay">范文</button>` : ''}
+              <button type="button" class="sp-e2w-tab${wrRightTab === 'chk' ? ' on' : ''}" data-wr-tab="chk">自检</button>
             </div>`;
             let bodyHtml = item.benchmarkHtml || '';
             if (wrRightTab === 'essay' && hasEssay) bodyHtml = item.essayHtml;
@@ -1969,7 +1784,7 @@
               const cKey = isLz ? 'av.wr.chk.lz.v1' : 'av.wr.chk.ls.v1';
               const cObj = readJSON(cKey, {}) || {};
               bodyHtml = renderChecklistCard(
-                isLz ? '论效写后 1 分钟自检（8 项硬指标）' : '论说写后 1 分钟自检（7 项硬指标）',
+                isLz ? '论效自检（8 项）' : '论说自检（7 项）',
                 isLz ? D1.tab4Checklist.lz8 : D1.tab4Checklist.ls7,
                 cObj, isLz ? 'wrlz' : 'wrls', isLz ? 'spResetWrLz' : 'spResetWrLs'
               );
@@ -2100,21 +1915,18 @@
           }
         }
 
-        // 电脑端未作答前右栏
+        // 电脑端未作答前右栏（去废话，极简待机）
         const isRightEmpty = !rightInner;
         if (isRightEmpty) {
           const isPaper = isWrPractice || (isE2WritingNode && e2Tab === 'sandbox');
           const recent6 = hist.map((h, i) => ({ h, i })).slice(-6).reverse();
           rightInner = `<div class="sp-right-empty">
             <div class="sp-re-box">
-              <div class="sp-re-t">${isPaper ? '右侧拆解、骨架与 1 分钟自检台' : '右侧解析区'}</div>
-              <p class="sp-re-p">${isPaper
-                ? '先在答题纸上限时写完，点击下方按钮即可并排核对攻防路由、逐段采分点与自检清单。'
-                : '在左侧作答后，此处同步展示秒杀解析与逐项排雷。'}</p>
-              ${isPaper ? `<button type="button" class="sp-btn-ghost" id="spRightReveal">直接展开参考对照</button>` : ''}
+              <div class="sp-re-t">${isPaper ? '参考解析' : '解析'}</div>
+              ${isPaper ? `<button type="button" class="sp-btn-ghost" id="spRightReveal">展开参考</button>` : ''}
             </div>
             ${recent6.length ? `<div class="sp-recent-box">
-              <div class="sp-recent-h"><span>最近刷题</span><button type="button" class="sp-link-btn" id="spOpenHistAll">全部 ${hist.length}</button></div>
+              <div class="sp-recent-h"><span>最近记录</span><button type="button" class="sp-link-btn" id="spOpenHistAll">全部 ${hist.length}</button></div>
               <div class="sp-recent-list">
                 ${recent6.map(({ h, i }) => `<button type="button" class="sp-hist-row" data-hidx="${i}">
                   <i class="sp-hist-dot ${h.ok ? 'is-ok' : 'is-bad'}" aria-hidden="true"></i>
@@ -2151,6 +1963,19 @@
           </div>
         </section>`;
 
+        // 无抖动恢复滚动位置（切题/切主节点时才回顶）
+        const nextRail = app.querySelector('.sp-rail');
+        if (nextRail && prevRailX) nextRail.scrollLeft = prevRailX;
+        if (resetScroll) {
+          window.scrollTo(0, 0);
+        } else {
+          if (prevWinY) window.scrollTo(0, prevWinY);
+          const nl = app.querySelector('.sp-left');
+          const nr = app.querySelector('.sp-right');
+          if (nl && prevLeftY) nl.scrollTop = prevLeftY;
+          if (nr && prevRightY) nr.scrollTop = prevRightY;
+        }
+
         document.title = `${meta.name} · 火种计划`;
         if (subj === 'math' || subj === 'logic') typesetEl(app);
         bindThemeBtn(app);
@@ -2166,8 +1991,7 @@
           pickedKey = entry.pickedKey || 'proof';
           lastRes = null;
           showHistory = false;
-          window.scrollTo(0, 0);
-          draw();
+          draw(true);
         };
 
         const backToLive = () => {
@@ -2177,8 +2001,7 @@
           pickedKey = '';
           lastRes = null;
           startedAt = Date.now();
-          window.scrollTo(0, 0);
-          draw();
+          draw(true);
         };
 
         const goNext = () => {
@@ -2192,7 +2015,7 @@
             const sbs = pool.filter(x => x.kind === 'e2_sandbox');
             const curI = sbs.findIndex(x => x.id === item.id);
             const nextSb = sbs[(curI + 1) % Math.max(1, sbs.length)] || sbs[0];
-            livePick = { item: nextSb, reason: '攻防顺序' };
+            livePick = { item: nextSb, reason: '' };
           } else {
             livePick = pickNextSpark(subj, pool, { nodeId: activeNodeId, excludeId: item.id });
           }
@@ -2206,8 +2029,7 @@
           lastRes = null;
           wrRightTab = 'analysis';
           startedAt = Date.now();
-          window.scrollTo(0, 0);
-          draw();
+          draw(true);
         };
 
         const goPrev = () => {
@@ -2225,14 +2047,14 @@
         const redoCurrent = () => {
           stopTimer(); timerSec = 0;
           reviewIdx = -1;
-          livePick = { item, reason: '重新作答' };
+          livePick = { item, reason: '' };
           curPick = livePick;
           SP.subjs[subj].curId = item.id;
           saveSpark();
           pickedKey = '';
           lastRes = null;
           startedAt = Date.now();
-          draw();
+          draw(false);
         };
 
         // 节点切换
@@ -2253,8 +2075,7 @@
             lastRes = null;
             wrRightTab = 'analysis';
             startedAt = Date.now();
-            window.scrollTo(0, 0);
-            draw();
+            draw(true);
           };
         });
 
@@ -2272,73 +2093,64 @@
               if (cb.checked) cur[cb.dataset.cidx] = 1;
               else delete cur[cb.dataset.cidx];
               writeJSON(lsKey, cur);
-              draw();
+              draw(false);
             };
           });
           const rb = app.querySelector('#' + resetId);
-          if (rb) rb.onclick = () => { writeJSON(lsKey, {}); toast('自检清单已重置'); draw(); };
+          if (rb) rb.onclick = () => { writeJSON(lsKey, {}); toast('已重置'); draw(false); };
         };
         bindChk('e2chk8', 'av.e2wr.chk8.v1', 'spResetE2Chk');
         bindChk('wrlz', 'av.wr.chk.lz.v1', 'spResetWrLz');
         bindChk('wrls', 'av.wr.chk.ls.v1', 'spResetWrLs');
 
-        // 英语二 1 天作文工作室专属交互
+        // 英语二作文 3 标签与真题切换
         app.querySelectorAll('[data-e2-tab]').forEach(btn => {
-          btn.onclick = () => { e2Tab = btn.dataset.e2Tab; draw(); };
+          btn.onclick = () => { e2Tab = btn.dataset.e2Tab; draw(true); };
         });
-        const jumpSandbox = sbId => {
-          const target = poolById[sbId];
+        const jumpItemById = tid => {
+          const target = poolById[tid];
           if (!target) return;
           stopTimer(); timerSec = 0;
-          e2Tab = 'sandbox';
+          if (subj === 'e2') e2Tab = 'sandbox';
           reviewIdx = -1;
-          livePick = { item: target, reason: '定点攻防' };
+          livePick = { item: target, reason: '' };
           curPick = livePick;
-          SP.subjs.e2.curId = target.id;
+          SP.subjs[subj].curId = target.id;
           saveSpark();
           pickedKey = '';
           lastRes = null;
+          wrRightTab = 'analysis';
           startedAt = Date.now();
-          window.scrollTo(0, 0);
-          draw();
+          draw(true);
         };
-        app.querySelectorAll('[data-pick-sb]').forEach(b => { b.onclick = () => jumpSandbox(b.dataset.pickSb); });
-        app.querySelectorAll('[data-jump-sb]').forEach(b => { b.onclick = () => jumpSandbox(b.dataset.jumpSb); });
+        app.querySelectorAll('[data-pick-sb]').forEach(b => { b.onclick = () => jumpItemById(b.dataset.pickSb); });
+        app.querySelectorAll('[data-pick-wr]').forEach(b => { b.onclick = () => jumpItemById(b.dataset.pickWr); });
         app.querySelectorAll('[data-mat-yr]').forEach(b => {
           b.onclick = () => {
             const yr = parseInt(b.dataset.matYr, 10);
             e2MatrixYear = e2MatrixYear === yr ? 0 : yr;
-            draw();
+            draw(false);
           };
         });
         app.querySelectorAll('[data-sm-mode]').forEach(b => {
-          b.onclick = () => { e2SmileMode = b.dataset.smMode; draw(); };
-        });
-        app.querySelectorAll('[data-eb]').forEach(b => {
-          b.onclick = () => {
-            const [k, v] = String(b.dataset.eb || '').split(':');
-            if (k === 'negToggle') e2Bst.negOn = !e2Bst.negOn;
-            else if (k === 'purposeIdx') e2Bst.purposeIdx = parseInt(v, 10) || 0;
-            else if (k) e2Bst[k] = v;
-            draw();
-          };
+          b.onclick = () => { e2SmileMode = b.dataset.smMode; draw(false); };
         });
 
-        // 管综写作方法台专属交互
+        // 管综写作方法台交互
         app.querySelectorAll('[data-wrm-tab]').forEach(b => {
-          b.onclick = () => { wrMTab = b.dataset.wrmTab; draw(); };
+          b.onclick = () => { wrMTab = b.dataset.wrmTab; draw(true); };
         });
         app.querySelectorAll('[data-wr-rf]').forEach(b => {
-          b.onclick = () => { wrRouterFilter = b.dataset.wrRf; draw(); };
+          b.onclick = () => { wrRouterFilter = b.dataset.wrRf; draw(false); };
         });
         app.querySelectorAll('[data-wr-sc]').forEach(b => {
-          b.onclick = () => { wrAssocScene = b.dataset.wrSc; draw(); };
+          b.onclick = () => { wrAssocScene = b.dataset.wrSc; draw(false); };
         });
         const wrMDone = app.querySelector('#spWrMethodDone');
         if (wrMDone) wrMDone.onclick = () => {
           const res = recordSparkAnswer('writing', item, true, 60, pool, { pickedKey: 'proof' });
-          toast(res.tierUp ? `写作晋升 ${res.tierUp.label}（${res.newScore}分）` : '方法台复盘已记录');
-          draw();
+          toast(res.tierUp ? `写作晋升 ${res.tierUp.label}（${res.newScore}分）` : '已记录');
+          draw(false);
         };
 
         // 历史抽屉事件

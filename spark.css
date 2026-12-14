@@ -386,8 +386,10 @@ html.spark-light .sp-filament { background: rgba(0, 0, 0, 0.06); }
 /* ═══════════════ 2. 工作室与桌面左右分屏 (#/spark/<subj>) ═══════════════ */
 .sp-studio {
   max-width: 760px;
+  width: 100%;
   margin: 0 auto;
   padding: 0 0 40px;
+  overflow-x: clip;
 }
 
 /* 顶栏 */
@@ -668,6 +670,11 @@ html.spark-light .sp-filament { background: rgba(0, 0, 0, 0.06); }
 .sp-split {
   display: block;
   margin-top: 6px;
+  max-width: 100%;
+}
+.sp-left, .sp-right {
+  min-width: 0;
+  max-width: 100%;
 }
 .sp-div {
   display: none;
@@ -751,6 +758,9 @@ html.spark-light .sp-filament { background: rgba(0, 0, 0, 0.06); }
 /* 题目与参考卡片 */
 .sp-card,
 .sp-sol-card {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
   background: var(--sp-121620);
   border: 1px solid var(--sp-202737);
   border-radius: 16px;
@@ -1151,24 +1161,25 @@ html.spark-light .sp-sol-card {
 }
 .sp-wr-essay p:last-child { margin-bottom: 0; }
 
-/* 写作 / 英语二 1 天极限工作台：子页签、纸笔计时、积木预览、四色标注、自检清单 */
+/* 写作 / 英语二：扁平子标签、年份栏、硬指标条、折叠速查、自检清单 */
 .sp-e2w-tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 14px;
+  gap: 4px;
+  margin-bottom: 12px;
   padding: 3px;
   border-radius: 10px;
   background: var(--sp-0d1018);
   border: 1px solid var(--sp-1c2231);
+  max-width: 100%;
 }
 .sp-e2w-tab {
   border: 0;
   background: transparent;
   color: var(--sp-8b97b0);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
-  padding: 6px 11px;
+  padding: 6px 12px;
   border-radius: 8px;
   white-space: nowrap;
 }
@@ -1177,26 +1188,35 @@ html.spark-light .sp-sol-card {
   color: var(--sp-eef1f7);
   font-weight: 600;
 }
-
-/* 纸笔伴侣顶部提示与可选计时器 */
-.sp-paper-strip {
+.sp-year-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.sp-year-bar .sp-pill-row { margin-bottom: 0; }
+.sp-hard-bar {
   padding: 9px 12px;
   margin-bottom: 12px;
   border-radius: 10px;
   background: var(--sp-0e121b);
-  border: 1px solid var(--sp-1e2536);
+  border: 1px solid var(--sp-1c2231);
   font-size: 12.5px;
+  line-height: 1.55;
   color: var(--sp-97a3bb);
+}
+.sp-note-muted {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--sp-5c677f);
 }
 .sp-timer-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid var(--sp-273046);
@@ -1205,6 +1225,7 @@ html.spark-light .sp-sol-card {
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
+  flex: none;
 }
 .sp-timer-btn.is-run {
   border-color: var(--sp-6b93ff);
@@ -1436,7 +1457,9 @@ html.spark-light .sp-seg-ben { color: #6d28d9; }
 
 /* 表格 & 16 年矩阵 & 诚实待补录占位槽 */
 .sp-tbl-wrap {
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   border-radius: 10px;
   border: 1px solid var(--sp-1c2231);
@@ -1499,15 +1522,10 @@ html.spark-light .sp-tbl tr.is-risk td:first-child { color: #b45309; }
 .sp-tier-box.is-ok b { color: var(--sp-34d399); }
 html.spark-light .sp-tier-box.is-mid b { color: #b45309; }
 
-/* 积木表单行 */
-.sp-bgrp { margin-bottom: 12px; }
-.sp-bgrp:last-child { margin-bottom: 0; }
-.sp-blbl {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--sp-8b97b0);
-  margin-bottom: 6px;
+.sp-tpl-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .sp-warn-box {
   padding: 10px 12px;
@@ -1683,10 +1701,10 @@ html.spark-light .sp-tier-box.is-mid b { color: #b45309; }
 @media (max-width: 700px) {
   html.in-spark .top { background: var(--sp-0b0d13); border-bottom-color: var(--sp-1b2130); }
   .sp-bar {
-    margin: 0 -16px;
-    padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+    margin: 0;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 0 10px;
   }
-  .sp-rail { margin: 0 -16px; padding: 12px 16px 8px; }
+  .sp-rail { margin: 0; padding: 10px 0 8px; }
   .sp-mode-pill { display: none; }
 }
 @media (max-width: 500px) {
