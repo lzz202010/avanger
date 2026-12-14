@@ -19,6 +19,7 @@
 | `or.js` `or/` | 阅读题库卡片（`or-data.js`、`or-solvers.js`） | ✅ |
 | `writing.js` `writing-data.js` | 写作模块 | ✅ |
 | `e2/` | 子应用（词汇 / 写作 / PDF），自带 `index.html`、`sw.js`、`pdf/` | ✅ |
+| `lastmile/` | 「临场 · LAST MILE」考前冲刺独立 PWA：自带 `index.html`/`sw.js`/`manifest`，题库 `bank.js` 由 `scripts/build-lastmile.mjs` 从主站数据生成 | ✅ |
 | `figs/` | 题目图片（约 2680 个） | ✅ |
 | `vendor/` | KaTeX、marked、html2canvas 本地依赖 | ✅ |
 | `sw.js` `manifest.json` `icon-*` | PWA 资源 | ✅ |
@@ -68,6 +69,7 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
   - 管综写作 `node scripts/build-writing-plus.mjs` → `patches/writing-plus.js`（`window.AV_WR_PLUS`，2021–2026 有效；论证选题板 + 论说双链）
   - 英语二 `node scripts/build-e2-plus.mjs` → `patches/e2-plus.js`（`window.AV_E2_PLUS`：阅读最小依据 200、完形锚点 200、写作词块 18 + 16 年反查）
 - **e2 子应用自带 Service Worker**：改 `e2/` 下任何文件后必须同时改 `e2/sw.js` 的 `CACHE = 'e2-vNN'` 与 `e2/*.html` 里的 `?v=`（SW 的 `asset()` 忽略 `?v`，只认 CACHE 版本）。
+- **lastmile 也是独立 SW 作用域**：主站 `sw.js` 的 fetch 里显式跳过 `lastmile/` 前缀（避免两套缓存互相污染）；改 `lastmile/` 任何文件必须同时升 `lastmile/sw.js` 的 `key = 'lastmile-vN'`，否则手机端装到主屏的临场会一直用旧缓存。
 
 ## 常见任务 → 去哪改
 
@@ -84,5 +86,6 @@ git add -A && git commit -m "..." && git push   # 发布：Pages 自动重建（
 | 练习页左右分屏 | `app.js` `viewSession()` 的 `bodyL`/`bodyR`（题目+选项 / 解析）与 `style.css` 的 `.qleft/.qright/--qsplit`（可拖动，双击复位） |
 | 写作模块 | `writing.js` + `writing-data.js` + `writing.css` |
 | 词汇/子应用 | `e2/`（独立入口，自带样式与 SW） |
+| 临场（lastmile）题库与卡片 | `lastmile/deck.js` 选卡 → `node scripts/build-lastmile.mjs` 生成 `bank.js`；`node scripts/test-lastmile.mjs` 自测；页面逻辑在 `lastmile/main.js` |
 | 主题/字号 | `style.css` 顶部变量 + `index.html` 里的 `data-style` 初始化脚本 |
 | PWA 缓存策略 | `sw.js`（导航 network-first，静态资源 cache-first） |
