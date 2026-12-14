@@ -172,7 +172,7 @@
     if (flag) w[id] = Date.now(); else delete w[id];
     saveJSON(LS_WRONG, w);
   }
-  function getTotalDoneCount() {
+  function getTotalDoneCount(pool) {
     const set = new Set();
     const ans = getMyAns();
     Object.keys(ans || {}).forEach(y => {
@@ -191,7 +191,7 @@
         if (n >= 1 && n <= 45) set.add(`${m[1]}-${n}`);
       }
     });
-    return set.size;
+    return pool.filter(it => set.has(it.id)).length;
   }
   function getSliceState() {
     const raw = loadJSON(LS_SLICE, {}) || {};
@@ -350,10 +350,11 @@
   function renderParaHtml(pObj, revealed) {
     let txt = pObj.text || '';
     if (revealed && Array.isArray(pObj.hlSents) && pObj.hlSents.length) {
-      const sents = txt.split(/(?<=[.?!]["”’)]?)\s+(?=[A-Z“"(<\[0-9])/);
+      // 原文中有分离的右引号及小写开头的句子，定位时保留这两处句界。
+      const sents = txt.replace(/([.?!])\s+”(?=\s+[A-Z])/g, '$1”').split(/(?<=[.?!]["”’)]?)\s+(?=[A-Z“"(<\[0-9]|unfair or deceptive acts)/);
       txt = sents.map((s, idx) => {
         const inner = wrapWords(esc(s), false);
-        return pObj.hlSents.includes(idx + 1) ? `<span class="e2s-hl">${inner}</span>` : inner;
+        return pObj.hlSents.includes(idx) ? `<span class="e2s-hl">${inner}</span>` : inner;
       }).join(' ');
     } else {
       txt = wrapWords(esc(txt), false);
@@ -523,6 +524,9 @@
   }
 
   function renderSliceCard(app, item, ctx) {
+    const previous = app.querySelector('[data-slice-id]');
+    const sameQuestion = previous?.dataset.sliceId === item.id;
+    const readingTop = sameQuestion ? app.querySelector('.e2s-split-l')?.scrollTop : 0;
     const myans = getMyAns();
     const useSaved = ctx.mode === 'year' && !ctx.forceFresh;
     const picked = (useSaved && myans[item.y] && myans[item.y][item.n]) || ctx.tempPicked || '';
@@ -546,9 +550,13 @@
     let speakableText = '';
     const simplifyOn = !!ctx.simplifyOn;
     if (item.sec === 'reading' || (item.sec === 'partb' && item.paras)) {
-      passageHtml = (item.paras || []).map(p => simplifyOn
-        ? applyDimMarkup(renderParaHtml({ ...p, text: dimModifiers(p.text || '') }, revealed))
-        : renderParaHtml(p, revealed)).join('');
+      // 2018 第 29 题依照 Plus 的电池储能与车企投入两句，修正旧题库的句号偏移。
+      passageHtml = (item.paras || []).map(p => {
+        const para = item.id === '2018-29' ? { ...p, hlSents: [p.idx === 4 ? 1 : 0] } : p;
+        return simplifyOn
+          ? applyDimMarkup(renderParaHtml({ ...para, text: dimModifiers(para.text || '') }, revealed))
+          : renderParaHtml(para, revealed);
+      }).join('');
       speakableText = (item.paras || []).map(p => p.text).join(' ').slice(0, 450);
     } else if (item.sec === 'cloze') {
       let sh = item.sliceHtml || '';
@@ -665,6 +673,10 @@
 
       ${revealed ? (() => {
         const hasPlus = !!plusOf(item);
+        const mistake = !isCorrect && (blastRows.find(o => o.isPick)?.why || wMap[picked]);
+        const follow = ctx.mode === 'roam' && ctx.focus !== item.arch
+          ? `<a href="#/e2/roam/${item.sec}/${encodeURIComponent(item.arch)}">练${esc(item.arch)} →</a>`
+          : '';
         const oldGridHtml = `<div class="e2s-ex-grid">
             ${sigPair ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">信号</span>题干 <b>${esc(sigPair.stem)}</b> → 原文 <b>${esc(sigPair.loc)}</b></div>` : ''}
             ${optPrinciple ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">比对</span>${esc(optPrinciple)}</div>` : ''}
@@ -673,20 +685,23 @@
               ${item.dwhy ? `<div class="e2s-ex-row"><span class="e2s-ex-lbl">解析</span>${esc(item.dwhy)}</div>` : ''}
             `}
           </div>`;
-        const bodyDetail = hasPlus
-          ? `${plusHtml(item)}
-             <details class="e2s-old-fold"><summary><b>主干拆解与逐项排除</b><span>展开核对干扰项</span></summary><div class="e2s-old-fold-in">${oldGridHtml}${deepExplainHtml}</div></details>`
-          : `${oldGridHtml}${deepExplainHtml}`;
+        const more = [hasPlus ? oldGridHtml : '', deepExplainHtml,
+          bridge ? `<div class="know-bridge"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''].join('');
         return `<section class="e2s-explain">
           <div class="e2s-verdict">
             <span class="e2s-verdict-tag ${isCorrect ? 'is-ok' : 'is-bad'}">
-              ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${picked} · 正解 ${item.ans}`}
+              ${isCorrect ? (ctx.autoClearedWrong ? '回答正确 · 已移出错题本' : '回答正确') : `错选 ${esc(picked)} · 正解 ${esc(item.ans)}`}
             </span>
-            <span class="e2s-tag">${esc(fmtLoc(item.loc || ''))}</span>
+            <span class="e2s-tag">${esc(fmtLoc(item.id === '2018-29' ? '¶5·2+¶6·1' : item.loc || ''))}</span>
           </div>
-          ${bodyDetail}
+          ${mistake ? `<div class="e2s-miss"><b>${esc(picked)} 错在</b>${esc(mistake)}</div>` : ''}
+          ${hasPlus ? plusHtml(item) : oldGridHtml}
+          ${more ? `<details class="e2s-old-fold"><summary><b>逐项排除与补充解析</b><span>展开核对</span></summary><div class="e2s-old-fold-in">${more}</div></details>` : ''}
           ${ARCH_ACTION[item.arch] ? `<div class="e2s-takeaway"><b>解题要点</b>${esc(ARCH_ACTION[item.arch])}</div>` : ''}
-          ${bridge ? `<div class="know-bridge" style="margin-top:14px"><div class="kb-tag">${esc(bridge.tag)}</div><div class="kb-body">${esc(bridge.text)}</div></div>` : ''}
+          <div class="e2s-continue">
+            ${follow || `<span>${esc(ctx.position || item.arch)}</span>`}
+            <button class="e2s-btn-pri" data-next-slice>${esc(ctx.nextLabel || '下一题 →')}</button>
+          </div>
         </section>`;
       })() : ''}
     `;
@@ -697,7 +712,7 @@
         ${ctx.subBarHtml || ''}
         ${ctx.filterHtml || ''}
         ${remBanner}
-        <article class="e2s-sheet">
+        <article class="e2s-sheet" data-slice-id="${esc(item.id)}">
           ${mainColHtml}
           ${isNarrowPassage ? `
             <div id="e2s-full-box"></div>
@@ -719,7 +734,17 @@
 
     bindHomeLink(app);
     if (ctx.onAfterRender) ctx.onAfterRender(app);
+    if (!sameQuestion) window.scrollTo(0, 0);
+    else if (readingTop) app.querySelector('.e2s-split-l').scrollTop = readingTop;
+    if (ctx.pool) app.querySelector('.e2s-stat').textContent = getTotalDoneCount(ctx.pool) + '/' + ctx.pool.length;
 
+    if (revealed && !window.AV_E2_PLUS) {
+      const sheet = app.querySelector('[data-slice-id]');
+      const seq = renderSeq;
+      ensurePlus(() => {
+        if (seq === renderSeq && sheet.isConnected && plusOf(item)) renderSliceCard(app, item, ctx);
+      });
+    }
     const simpBtn = app.querySelector('[data-toggle-simplify]');
     if (simpBtn) simpBtn.onclick = () => { ctx.simplifyOn = !ctx.simplifyOn; renderSliceCard(app, item, ctx); };
 
@@ -827,12 +852,6 @@
       ctx.forceFresh = false;
       const handledByParent = ctx.onAnswered ? ctx.onAnswered(k === item.ans, k) : false;
       if (!handledByParent) renderSliceCard(app, item, ctx);
-      const ansSeq = renderSeq;
-      if (!window.AV_E2_PLUS) ensurePlus(() => {
-        if (ansSeq !== renderSeq || !document.body.classList.contains('in-e2') || !document.contains(app)) return;
-        if (ctx.onPlusReady) ctx.onPlusReady();
-        else if (!handledByParent) renderSliceCard(app, item, ctx);
-      });
     };
 
     app.querySelectorAll('[data-opt]').forEach(btn => { btn.onclick = () => pickOption(btn.getAttribute('data-opt')); });
@@ -854,13 +873,13 @@
     };
     const prevBtn = app.querySelector('[data-prev-slice]');
     if (prevBtn && ctx.onPrev) prevBtn.onclick = () => ctx.onPrev();
-    const nextBtn = app.querySelector('[data-next-slice]');
-    if (nextBtn) nextBtn.onclick = () => ctx.onNext();
+    app.querySelectorAll('[data-next-slice]').forEach(b => { b.onclick = ctx.onNext; });
 
     setKeyHandler(e => {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toUpperCase();
+      if (e.key === 'Enter' && e.target.closest('button, a, summary')) return;
       if (key === 'ESCAPE') { closePop(); closeLightbox(); return; }
       if (e.key === 'ArrowLeft' && ctx.onPrev && ctx.canPrev !== false) { e.preventDefault(); ctx.onPrev(); return; }
       if (!revealed) {
@@ -894,16 +913,13 @@
       const data = window.E2_SLICES;
       const st = getSliceState();
       const sec = ['reading', 'cloze', 'partb'].includes(secParam) ? secParam : 'all';
-      const arch = archParam || 'all';
+      const section = sec === 'all' ? data.items : data.items.filter(it => it.sec === sec);
+      const arch = sec !== 'all' && section.some(it => it.arch === archParam) ? archParam : 'all';
+      const pool = arch === 'all' ? section : section.filter(it => it.arch === arch);
 
-      let pool = data.items;
-      if (sec !== 'all') pool = pool.filter(it => it.sec === sec);
-      if (arch !== 'all') pool = pool.filter(it => it.arch === arch);
-      if (!pool.length) pool = data.items;
-
-      const doneCount = getTotalDoneCount();
-      const title = sec === 'all' ? '刷一题' : (SEC_CN[sec] || '刷一题');
+      const title = arch !== 'all' ? arch : (SEC_CN[sec] || '刷一题');
       const histKey = `${sec}|${arch}`;
+      const scope = arch === 'all' ? sec : histKey;
       if (!roamFwdMap[histKey]) roamFwdMap[histKey] = [];
 
       const showPicked = (item, opts) => {
@@ -916,7 +932,8 @@
             arr.push(opts.pushPrevId);
             curSt.hist[histKey] = arr.slice(-20);
           }
-          if (!roamSnapMap[item.id]) curSt.pending[sec] = item.id;
+          curSt.pending[scope] = item.id;
+          curSt.lastScope = scope;
           saveSliceState(curSt);
         }
         lastRoamId = item.id;
@@ -925,7 +942,8 @@
         renderSliceCard(app, item, {
           mode: 'roam',
           tempPicked: snapPick,
-          headerHtml: renderHeader(title, `${getTotalDoneCount()}/${data.meta.total}`),
+          pool, focus: arch,
+          headerHtml: renderHeader(title, ''),
           subBarHtml: renderDrillSubBar(sec),
           nextLabel: '下一题 →',
           canPrev: hasPrev,
@@ -950,10 +968,10 @@
           onAnswered: (ok, pickedLetter) => {
             roamSnapMap[item.id] = pickedLetter;
             const s2 = getSliceState();
-            if (s2.pending && s2.pending[sec] === item.id) {
-              delete s2.pending[sec];
-              saveSliceState(s2);
-            }
+            Object.keys(s2.pending).forEach(k => {
+              if (s2.pending[k] === item.id) delete s2.pending[k];
+            });
+            saveSliceState(s2);
           },
           onNext: () => {
             const fwd = roamFwdMap[histKey] || [];
@@ -981,11 +999,11 @@
         });
       };
 
-      const prevId = forceNew ? (lastRoamId || st.pending[sec] || '') : '';
-      if (!forceNew && st.pending && st.pending[sec]) {
-        const pendingHit = pool.find(it => it.id === st.pending[sec]);
+      const prevId = forceNew ? (lastRoamId || st.pending[scope] || '') : '';
+      if (!forceNew && st.pending && st.pending[scope]) {
+        const pendingHit = pool.find(it => it.id === st.pending[scope]);
         if (pendingHit) {
-          showPicked(pendingHit, { recordPending: false, restoreSnap: false });
+          showPicked(pendingHit);
           return;
         }
       }
@@ -1084,14 +1102,14 @@
 
       renderSliceCard(app, item, {
         mode: 'year',
+        position: `${curSec.label} · 已答 ${curSec.done}/${curSec.list.length}`,
         headerHtml: renderHeader(`${y} 年真题`, `${doneInYear}/${pool.length}`),
         filterHtml,
         canPrev: idx > 0,
         onPrev: idx > 0 ? () => renderYear(app, y, idx - 1) : null,
-        nextLabel: idx + 1 < pool.length ? '下一题 →' : '回到第 1 题',
+        nextLabel: idx + 1 < pool.length ? '第 ' + pool[idx + 1].n + ' 题 →' : '回到第 1 题',
         onNext: () => renderYear(app, y, (idx + 1) % pool.length),
         onAnswered: () => { renderYear(app, y, idx); return true; },
-        onPlusReady: () => renderYear(app, y, idx),
         onAfterRender: root => {
           root.querySelectorAll('[data-yr]').forEach(b => { b.onclick = () => { navE2(`#/e2/year/${b.getAttribute('data-yr')}`); }; });
           root.querySelectorAll('[data-sec-k]').forEach(b => {
@@ -1484,12 +1502,13 @@
     app.querySelectorAll('[data-wsec]').forEach(b => {
       b.onclick = () => renderWrong(app, b.getAttribute('data-wsec'));
     });
+    const drill = id => navE2(`#/e2/wrong/drill/${encodeURIComponent(id)}/${sec}`);
     const startBtn = app.querySelector('[data-wrong-start]');
     if (startBtn && filtered.length) {
-      startBtn.onclick = () => navE2(`#/e2/wrong/drill/${encodeURIComponent(filtered[0].id)}`);
+      startBtn.onclick = () => drill(filtered[0].id);
     }
     app.querySelectorAll('[data-redo-id]').forEach(b => {
-      b.onclick = () => navE2(`#/e2/wrong/drill/${encodeURIComponent(b.getAttribute('data-redo-id'))}`);
+      b.onclick = () => drill(b.getAttribute('data-redo-id'));
     });
     app.querySelectorAll('[data-drop-id]').forEach(b => {
       b.onclick = () => {
@@ -1500,7 +1519,9 @@
     });
   }
 
-  function renderWrongDrill(app, startId) {
+  function renderWrongDrill(app, startId, filter) {
+    const sec = ['reading', 'cloze', 'partb'].includes(filter) ? filter : 'all';
+    const backHash = '#/e2/wrong/' + sec;
     const seq = ++renderSeq;
     ensureDeep(() => {
       if (seq !== renderSeq || !document.body.classList.contains('in-e2')) return;
@@ -1511,43 +1532,42 @@
       const getOrderedWrongIds = () => {
         const wMap = getWrongMap();
         return Object.keys(wMap)
-          .filter(id => !!byId[id])
+          .filter(id => byId[id] && (sec === 'all' || byId[id].sec === sec))
           .sort((a, b) => (wMap[b] || 0) - (wMap[a] || 0));
       };
 
       const initialList = getOrderedWrongIds();
-      let targetId = startId && byId[startId] ? startId : (initialList[0] || '');
+      let targetId = initialList.includes(startId) ? startId : (initialList[0] || '');
       if (!targetId) {
-        toastMsg('错题本已清空');
-        navE2('#/e2/wrong');
+        toastMsg('本组暂无错题');
+        navE2(backHash);
         return;
       }
 
       const visitedInSession = new Set();
       const showItem = id => {
         const item = byId[id];
-        if (!item) { navE2('#/e2/wrong'); return; }
+        if (!item) { navE2(backHash); return; }
         visitedInSession.add(id);
         const remIds = getOrderedWrongIds();
-        const remCount = remIds.length;
-        const nextCandidate = remIds.find(x => x !== id && !visitedInSession.has(x)) || remIds.find(x => x !== id) || '';
+        const roundPosition = visitedInSession.size + '/' + initialList.length;
+        const nextCandidate = remIds.find(x => x !== id && !visitedInSession.has(x)) || '';
 
         renderSliceCard(app, item, {
           mode: 'wrong',
-          headerHtml: renderHeader('错题重做', `剩余 ${remCount} 题`, { backHash: '#/e2/wrong', backLabel: '错题本' }),
+          headerHtml: renderHeader('错题重做', roundPosition, { backHash, backLabel: '错题本' }),
           nextLabel: nextCandidate ? '下一错题 →' : '完成 · 回错题本',
           onNext: () => {
             const freshRem = getOrderedWrongIds();
             if (!freshRem.length) {
-              toastMsg('错题本已全部清空');
-              navE2('#/e2/wrong');
+              toastMsg('本组错题已清空');
+              navE2(backHash);
               return;
             }
-            const nextId = freshRem.find(x => x !== id && !visitedInSession.has(x)) || freshRem.find(x => x !== id);
+            const nextId = freshRem.find(x => x !== id && !visitedInSession.has(x));
             if (!nextId) {
-              visitedInSession.clear();
               toastMsg(`本轮完成，还剩 ${freshRem.length} 道错题`);
-              navE2('#/e2/wrong');
+              navE2(backHash);
               return;
             }
             showItem(nextId);
@@ -1624,7 +1644,24 @@
   }
 
   function fmtSlots(str) {
-    return esc(str || '').replace(/\{([^}]+)\}|\[([^\]]+)\]/g, (_, a, b) => `<span class="e2w-slot">${a || b}</span>`);
+    return esc(str || '').replace(/\{([^}]+)\}|\[([^\]]+)\]/g, (_, a, b) => `<span class="e2w-slot${(a || b).length < 10 ? ' is-short' : ''}">${a || b}</span>`);
+  }
+
+  // 作文真题复用 Plus 的年度索引。只在打开真题时加载，缺少补丁仍可读原范文。
+  function writingChunks(y, kind) {
+    const w = window.AV_E2_PLUS?.writing;
+    const row = w?.byYear?.[y]?.[kind === 'big' ? 48 : 47];
+    if (!row) return '';
+    const chunks = row.pick.map(id => w.chunks.find(c => c.id === id)).filter(Boolean);
+    const demo = esc(row.demo).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/ \([A-Z]\d\)/g, '');
+    return `<section class="e2w-recall">
+      <h3>本题可以用哪些表达？</h3>
+      <p>先看中文，试着说出英文，再展开核对。</p>
+      ${chunks.map(c => `<details><summary>${esc(c.zh)}</summary>
+        <div class="e2w-en">${esc(c.en)}</div><small>适用场景 · ${esc(c.when)}</small>
+      </details>`).join('')}
+      <details><summary>放进句子里</summary><div class="e2w-en">${demo}</div></details>
+    </section>`;
   }
 
   function renderWriting(app, tabParam, subIdx) {
@@ -1653,8 +1690,15 @@
           let p1Id = D.partB.p1Routes[0].id;
           let p2Mode = 'stat';
           let sbLetter = 'E';
-          let objId = D.partB.p2ObjRoutes[0].id;
-          let p3Id = D.partB.p3Routes[0].id;
+          // 首段选择联动推荐例题和后两段，仍允许逐段改选。
+          const chartGuide = {
+            stat_rank: [2025, 'policy', 'importance', '同一人能选多项，按高低排名，别把各项写成整体的份额。'],
+            stat_share: [2020, 'tech', 'importance', '先找最大份额，再合并说明其余项目。图表名称按原图改写。'],
+            dyn_multi: [2014, 'econ', 'trend', '先定时间范围，再比较各组升降。若单位是人数，把 percentage 换成 number。'],
+            dyn_single: [2023, 'policy', 'trend', '选起点、中间年和终点。只有后半段增速更快，才用 accelerated。'],
+            table_neg: [2012, 'contrast', 'negative', '横向找同组反差，再跨组比较。先判断是否存在问题，再决定要不要提建议。']
+          };
+          let [, objId, p3Id] = chartGuide[p1Id];
 
           let shellId = D.partA.shells[0].id;
           let openWho = 'friend';
@@ -1680,7 +1724,10 @@
           setKeyHandler(e => { if (e.key === 'Escape') { closeLightbox(); closePop(); } });
 
           const paint = resetY => {
-            const prevY = window.scrollY || window.pageYOffset || 0;
+            const openNotes = resetY ? [] : [...app.querySelectorAll('details[open][data-note]')].map(el => el.dataset.note);
+            const prevY = window.scrollY;
+            const anchor = !resetY && app.querySelector('.e2w-step button:focus, .e2w-real-ctrl button:focus');
+            const anchorTop = anchor && anchor.getBoundingClientRect().top;
             const topTabs = [
               { id: 'big', label: '大作文 (15分)' },
               { id: 'small', label: '小作文 (10分)' },
@@ -1692,24 +1739,33 @@
               const B = D.partB;
               const p1 = B.p1Routes.find(x => x.id === p1Id) || B.p1Routes[0];
               const subj = B.p2Subj[p2Mode] || B.p2Subj.stat;
+              const [sampleYear, , , cue] = chartGuide[p1.id];
+              const sample = D.exams16.big.find(x => x.y === sampleYear);
               const letterObj = D.smileBar8.find(x => x.letter === sbLetter) || D.smileBar8[4];
               const obj = B.p2ObjRoutes.find(x => x.id === objId) || B.p2ObjRoutes[0];
               const p3 = B.p3Routes.find(x => x.id === p3Id) || B.p3Routes[0];
 
               body = `<article class="e2s-sheet e2w-lin">
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">01</span><b>第一段 · 图表描述</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">01</span><b>第一段 · 抓住最明显的变化或差别</b></div>
                   <div class="e2w-pills">${B.p1Routes.map(r => `<button type="button" class="e2s-pill ${r.id === p1.id ? 'is-on' : ''}" data-p1="${r.id}">${esc(r.name)}</button>`).join('')}</div>
-                  <p class="e2w-cue">${esc(p1.cue)}</p>
+                  <p class="e2w-cue">${esc(cue)}</p>
                   <div class="e2w-paper">
                     <p class="e2w-en">${fmtSlots(p1.en).replace(/\n/g, '<br>')}</p>
                     <p class="e2w-zh">${esc(p1.zh)}</p>
                   </div>
-                  <p class="e2w-rule">${esc(p1.rule)}</p>
+                  <details class="e2w-example" data-note="sample">
+                    <summary>${sampleYear} 真题 · ${esc(sample.title)}</summary>
+                    <p class="e2w-en">${esc(sample.essay[0])}</p>
+                    <button class="e2s-icon-btn" data-example="${sampleYear}">看原图与完整范文 →</button>
+                  </details>
                 </section>
 
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">02</span><b>第二段 · 原因分析（先主观，再客观）</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">02</span><b>第二段 · 为什么会这样？</b></div>
+                  ${p3.p2Replace ? `<p class="e2w-cue">已选择负面纠偏。先解释压力或支持不足，再联系图中的具体问题。</p>
+                    <div class="e2w-paper"><p class="e2w-en">${fmtSlots(p3.p2Replace)}</p></div>` : `
+                  <p class="e2w-cue">先写个人能获得的好处，再选一个外部原因。两句都要能解释图里的数据。</p>
                   <div class="e2w-paper">
                     <p class="e2w-en">${esc(B.p2Intro)}</p>
                     <div class="e2w-inline-sw">
@@ -1720,14 +1776,16 @@
                     <p class="e2w-zh">${esc(subj.zh)}</p>
                   </div>
 
-                  <div class="e2w-subhead"><b>SMILE BAR 常用短语（doing 形式）</b><span>通用保底：E / B / R · 点短语朗读</span></div>
+                  <details class="e2w-example" data-note="smile"><summary>SMILE BAR · 选用 such as 后的动名词短语</summary>
+                  <p class="e2w-cue">按题意挑选，点击英文可朗读。</p>
                   <div class="e2w-letters" role="tablist" aria-label="SMILE BAR 字母">${D.smileBar8.map(x => `<button type="button" class="e2w-let ${x.letter === sbLetter ? 'is-on' : ''}${x.big.some(b => b.fallback) ? ' is-fb' : ''}" data-sbl="${x.letter}">${x.letter}</button>`).join('')}</div>
                   <div class="e2w-sblist">${letterObj.big.map(w => `<div class="e2w-sbrow${w.fallback ? ' is-fb' : ''}" data-say="${esc(w.en)}">
                     <div class="e2w-sben">${esc(w.en)}${w.fallback ? '<em class="e2w-fb-tag">保底</em>' : ''}</div>
                     <div class="e2w-sbmeta">${esc(w.zh)} · ${esc(w.scene)}</div>
                   </div>`).join('')}</div>
 
-                  <div class="e2w-subhead" style="margin-top:16px"><b>客观原因 · 按角度单选</b></div>
+                  </details>`}
+                  <div class="e2w-subhead" style="margin-top:16px"><b>外部原因</b></div>
                   <div class="e2w-pills">${B.p2ObjRoutes.map(r => `<button type="button" class="e2s-pill ${r.id === obj.id ? 'is-on' : ''}" data-obj="${r.id}">${esc(r.name)}</button>`).join('')}</div>
                   <p class="e2w-cue">${esc(obj.cue)}</p>
                   <div class="e2w-paper">
@@ -1737,13 +1795,12 @@
                 </section>
 
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">03</span><b>第三段 · 展望收尾</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">03</span><b>第三段 · 结尾回应图表</b></div>
                   <div class="e2w-pills">${B.p3Routes.map(r => `<button type="button" class="e2s-pill ${r.id === p3.id ? 'is-on' : ''}" data-p3="${r.id}">${esc(r.name)}</button>`).join('')}</div>
                   <p class="e2w-cue">${esc(p3.cue)}</p>
                   <div class="e2w-paper">
-                    ${p3.p2Replace ? `<div class="e2w-neg-tag">二段原因同步替换</div><p class="e2w-en" style="margin-bottom:10px">${fmtSlots(p3.p2Replace)}</p><div class="e2w-neg-tag">三段收尾</div>` : ''}
                     <p class="e2w-en">${fmtSlots(p3.en)}</p>
-                    <p class="e2w-zh">${esc(p3.zh)}</p>
+                    <p class="e2w-zh">${esc(p3.zh.split('（尾段）').pop())}</p>
                   </div>
                   <p class="e2w-rule">${esc(p3.tip)}</p>
                 </section>
@@ -1779,7 +1836,7 @@
 
               body = `<article class="e2s-sheet e2w-lin">
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">01</span><b>格式外壳（照卷面排版落笔）</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">01</span><b>题目要求哪种格式？</b></div>
                   <div class="e2w-pills">${A.shells.map(s => `<button type="button" class="e2s-pill ${s.id === sh.id ? 'is-on' : ''}" data-sh="${s.id}">${esc(s.name)}</button>`).join('')}</div>
                   <p class="e2w-cue">${esc(sh.cue)}</p>
                   <div class="e2w-sheet-sim">${sh.lines.map(ln => `<div class="e2w-sim-ln is-${ln.align}">${fmtSlots(ln.text)}</div>`).join('')}</div>
@@ -1802,10 +1859,11 @@
                 </section>
 
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">03</span><b>核心正文段（按题型单选）</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">03</span><b>正文 · 逐条回应题干要求</b></div>
                   <div class="e2w-pills">${A.blocks.map(b => `<button type="button" class="e2s-pill ${b.id === blk.id ? 'is-on' : ''}" data-blk="${b.id}">${esc(b.name)}</button>`).join('')}</div>
                   <p class="e2w-cue">${esc(blk.cue)}</p>
                   ${blkBody}
+                  <button class="e2s-icon-btn" data-example="${({event:2025, advice:2016, thing:2023, person:2015, fallback:2018})[blk.id]}">看对应真题与范文 →</button>
                   ${blk.note ? `<p class="e2w-rule">${esc(blk.note)}</p>` : ''}
 
                   <details class="e2s-old-fold" style="margin-top:12px">
@@ -1818,7 +1876,7 @@
                 </section>
 
                 <section class="e2w-step">
-                  <div class="e2w-step-h"><span class="e2w-ord">04</span><b>尾段收尾</b></div>
+                  <div class="e2w-step-h"><span class="e2w-ord">04</span><b>结尾 · 明确期待的回应</b></div>
                   <div class="e2w-paper">
                     <div class="e2w-neg-tag">书信 / 邮件</div>
                     <p class="e2w-en">${fmtSlots(A.closing.letter)}</p>
@@ -1869,6 +1927,7 @@
                   <div class="e2w-mrow is-trap"><b>易错提醒</b><span>${esc(cur.trap)}</span></div>
                 </div>
 
+                <div data-chunks>${writingChunks(cur.y, realKind)}</div>
                 <div class="e2s-actbar" style="margin-top:14px">
                   <button type="button" class="${showEssay ? 'e2s-btn-sec' : 'e2s-btn-pri'}" id="e2wToggleEssay">${showEssay ? '收起参考范文' : '查看参考范文'}</button>
                   ${showEssay && canSpeak() && fullEn ? `<button type="button" class="e2s-icon-btn" id="e2wSpeakEssay">${ICON.audio}<span>朗读范文</span></button>` : ''}
@@ -1887,22 +1946,61 @@
               </article>`;
             }
 
-            app.innerHTML = `<div class="e2s-wrap is-linear">
+            const big = tab === 'big';
+            const steps = big ? ['描述图表', '分析原因', '写结尾', '检查'] : ['定格式', '写开场', '写正文', '收尾'];
+            const lead = big ? '先判断图表类型，再替换高亮词。' : '先看写给谁，再圈出题目要求你做的事。';
+            app.innerHTML = `<div class="e2s-wrap is-linear e2w-study">
               ${renderHeader('英语二作文', '25 分')}
               <div class="e2s-subbar">${topTabs.map(t => `<button type="button" class="e2s-pill ${tab === t.id ? 'is-on' : ''}" data-wt="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+              ${tab === 'real' ? '' : `<nav class="e2w-path" aria-label="写作步骤">
+                <p>${lead}</p>
+                <div>${steps.map((label,i) => `<button data-step="${i}"><small>0${i+1}</small>${label}</button>`).join('')}</div>
+              </nav>`}
               ${body}
             </div>`;
             bindHomeLink(app);
+            const chunkBox = app.querySelector('[data-chunks]');
+            if (chunkBox && !window.AV_E2_PLUS) ensurePlus(() => {
+              if (chunkBox.isConnected) chunkBox.innerHTML = writingChunks(realYr, realKind);
+            });
+            app.querySelectorAll('[data-note]').forEach(el => { el.open = openNotes.includes(el.dataset.note); });
+            app.querySelectorAll('[data-step]').forEach(b => {
+              b.onclick = () => app.querySelectorAll('.e2w-step')[+b.dataset.step].scrollIntoView({ block: 'start' });
+            });
+            app.querySelectorAll('[data-example]').forEach(b => {
+              b.onclick = () => {
+                realKind = tab;
+                realYr = +b.dataset.example;
+                tab = 'real';
+                showZh = showEssay = false;
+                saveJSON('e2.wr.real.v1', { kind: realKind, y: realYr });
+                paint(true);
+              };
+            });
             if (resetY) window.scrollTo(0, 0);
-            else if (prevY) window.scrollTo(0, prevY);
+            else {
+              const attr = anchor && anchor.getAttributeNames().find(name => name.startsWith('data-'));
+              const nextAnchor = attr && [...app.querySelectorAll('[' + attr + ']')].find(b => b.getAttribute(attr) === anchor.getAttribute(attr));
+              if (nextAnchor) {
+                nextAnchor.focus({ preventScroll: true });
+                window.scrollBy(0, nextAnchor.getBoundingClientRect().top - anchorTop);
+              } else window.scrollTo(0, prevY);
+            }
 
             const activeYr = app.querySelector('.e2w-yrail .is-on');
-            if (activeYr && activeYr.scrollIntoView) {
-              try { activeYr.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
+            if (activeYr) {
+              const rail = activeYr.parentElement;
+              rail.scrollLeft += activeYr.getBoundingClientRect().left - rail.getBoundingClientRect().left - (rail.clientWidth - activeYr.offsetWidth) / 2;
             }
 
             app.querySelectorAll('[data-wt]').forEach(b => { b.onclick = () => { tab = b.dataset.wt; paint(true); }; });
-            app.querySelectorAll('[data-p1]').forEach(b => { b.onclick = () => { p1Id = b.dataset.p1; paint(false); }; });
+            app.querySelectorAll('[data-p1]').forEach(b => { b.onclick = () => {
+              if (p1Id === b.dataset.p1) return;
+              p1Id = b.dataset.p1;
+              [, objId, p3Id] = chartGuide[p1Id];
+              p2Mode = p1Id.startsWith('dyn') ? 'dyn' : 'stat';
+              paint(false);
+            }; });
             app.querySelectorAll('[data-p2m]').forEach(b => { b.onclick = () => { p2Mode = b.dataset.p2m; paint(false); }; });
             app.querySelectorAll('[data-sbl]').forEach(b => { b.onclick = () => { sbLetter = b.dataset.sbl; paint(false); }; });
             app.querySelectorAll('[data-obj]').forEach(b => { b.onclick = () => { objId = b.dataset.obj; paint(false); }; });
@@ -1977,7 +2075,7 @@
     else if (sub === 'trans') renderTrans(app, parts[2]);
     else if (sub === 'vocab') renderVocab(app, '', 'list');
     else if (sub === 'wrong') {
-      if (parts[2] === 'drill') renderWrongDrill(app, parts[3] || '');
+      if (parts[2] === 'drill') renderWrongDrill(app, parts[3] || '', parts[4]);
       else renderWrong(app, parts[2] || 'all');
     } else renderRoam(app, parts[2] || 'all', parts[3] || 'all');
   };

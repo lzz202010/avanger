@@ -1808,7 +1808,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121421';
+  const v = '?v=26121422';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1900,7 +1900,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121421';
+  t.src = 'data-math-formulas.js?v=26121422';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1908,7 +1908,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121421';
+  t.src = 'logic-notes-index.js?v=26121422';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2573,21 +2573,49 @@ function readE2Summary() {
     lastY: lastY
   };
 }
+function e2FocusHtml() {
+  const items = window.E2_SLICES.items;
+  const answers = load('e2.myans', {}) || {};
+  const wrong = normalizeE2WrongMap().map;
+  const seen = load('e2.slice.v1', {}).seen || {};
+  const stats = new Map();
+  for (const it of items) {
+    const key = it.sec + '|' + it.arch;
+    if (!stats.has(key)) stats.set(key, { sec: it.sec, arch: it.arch, done: 0, wrong: 0, total: 0 });
+    const row = stats.get(key);
+    row.total++;
+    if (seen[it.id] || seen[it.y + '|' + it.n] || answers[it.y]?.[it.n]) row.done++;
+    if (wrong[it.id]) row.wrong++;
+  }
+  const rows = [...stats.values()];
+  return ['reading', 'cloze', 'partb'].map((sec, i) => {
+    const group = rows.filter(x => x.sec === sec);
+    return `<div class="e2-focus-group">
+      <a href="#/e2/roam/${sec}"><b>${['阅读理解', '完形填空', '新题型'][i]}</b><span>混合练习 →</span></a>
+      ${group.map(x => `<a href="#/e2/roam/${sec}/${encodeURIComponent(x.arch)}">
+        <span>${esc(x.arch)}</span>${x.wrong ? `<em>错题 ${x.wrong}</em>` : ''}<small class="mono">${x.done}/${x.total}</small>
+        <i style="width:${100 * x.done / x.total}%"></i>
+      </a>`).join('')}
+    </div>`;
+  }).join('');
+}
 function viewHomeE2() {
   const e2 = readE2Summary();
   const ansAll = load('e2.myans', {}) || {};
   const sliceSt = load('e2.slice.v1', {}) || {};
   const pendObj = (sliceSt.pending && typeof sliceSt.pending === 'object') ? sliceSt.pending : {};
   let e2PendingSec = 'all', e2PendingId = '';
-  for (const sKey of ['all', 'reading', 'cloze', 'partb']) {
+  for (const sKey of [sliceSt.lastScope, 'all', 'reading', 'cloze', 'partb', ...Object.keys(pendObj)]) {
+    if (!/^(all|reading|cloze|partb)(\|[^|]+)?$/.test(sKey)) continue;
     if (pendObj[sKey]) { e2PendingSec = sKey; e2PendingId = pendObj[sKey]; break; }
   }
-  const e2RoamHref = e2PendingId && e2PendingSec !== 'all' ? `#/e2/roam/${e2PendingSec}` : '#/e2/roam';
+  const [section, focus] = e2PendingSec.split('|');
+  const e2RoamHref = section === 'all' ? '#/e2/roam' : '#/e2/roam/' + section + (focus ? '/' + encodeURIComponent(focus) : '');
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
     <div class="tp-toolbar">
-      <span class="dim sm">客观 60分 · 翻译 15分 · 作文 25分</span>
+      <span class="dim sm">英语二 · 2010–2025</span>
       <div class="tp-qlinks">
         <a class="tp-qpill${e2.wrongN ? ' is-hot' : ''}" href="#/e2/wrong">错题${e2.wrongN ? ' ' + e2.wrongN : ''}</a>
         <a class="tp-qpill" href="#/e2/vocab">生词${e2.vocabN ? ' ' + e2.vocabN : ''}</a>
@@ -2597,20 +2625,22 @@ function viewHomeE2() {
   </section>
   <div class="roam-bar">
     <div class="roam-info">
-      <div class="roam-t"><b>${e2PendingId ? '继续上一题' : '刷一题'}</b><span class="roam-pill mono">已刷 ${e2.doneQ}/720</span></div>
-      <span class="roam-sub">${e2PendingId ? '上次未做完 · 题号 ' + esc(e2PendingId) : '阅读 · 完形 · 新题型逐题练习，错题自动补同型'}</span>
+      <div class="roam-t"><b>${e2PendingId ? '继续上一题' : '客观题 · 60 分'}</b><span class="roam-pill mono">已刷 ${e2.doneQ}/720</span></div>
+      <span class="roam-sub">${e2PendingId ? esc(focus || '上次未做完') + ' · ' + esc(e2PendingId).replace('-', ' 年第 ') + ' 题' : '阅读、完形与新题型，答错后再练同类题'}</span>
     </div>
     <a class="roam-go" href="${e2RoamHref}">${e2PendingId ? '继续 →' : '刷一题 →'}</a>
   </div>
-  <div class="e2h-hero" style="margin-top:10px">
-    <a class="e2h-hcard" href="#/e2/writing">
-      <div class="e2h-htop"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
-      <p>大小作文通用骨架 · SMILE BAR · 16 年真题原图</p>
-    </a>
-    <a class="e2h-hcard" href="#/e2/trans">
-      <div class="e2h-htop"><b>长难句精翻</b><span class="e2h-pts">15 分</span></div>
-      <p>133 句真题 · 意群断句与参考译文${e2.transN ? ' · 已掌握 ' + e2.transN + ' 句' : ''}</p>
-    </a>
+  <details class="e2-focus">
+    <summary>按考点练习<span>阅读 6 · 完形 4 · 新题型 2</span></summary>
+    <div class="e2-focus-grid" id="e2Focus">正在读取考点…</div>
+  </details>
+  <div class="e2h-writing">
+    <a class="e2h-htop" href="#/e2/writing"><b>英语二作文</b><span class="e2h-pts">25 分</span></a>
+    <div class="e2h-links">
+      <a href="#/e2/writing/big">大作文<small>图表与段落</small></a>
+      <a href="#/e2/writing/small">小作文<small>格式与句型</small></a>
+      <a href="#/e2/writing/real">真题范文<small>词块与用法</small></a>
+    </div>
   </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
@@ -2632,6 +2662,12 @@ function viewHomeE2() {
       }).join('')}
     </div>
   </div>`);
+  const panel = $('#e2Focus');
+  panel.parentNode.ontoggle = () => {
+    if (!panel.parentNode.open) return;
+    if (window.E2_SLICES) panel.innerHTML = e2FocusHtml();
+    else loadE2Slice(() => { if (panel.isConnected) panel.innerHTML = e2FocusHtml(); });
+  };
   prefetchE2Slice();
 }
 function calcStreak() {
@@ -2800,7 +2836,7 @@ function viewHome() {
   <div id="tpMods"></div>
   <div id="tpPredict"></div>
   <div id="tpMockPapers"></div>
-  <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
+  <p class="ai-note">designed by gpt6.3astra</p>`, { async: true });
 
   const paintRoamBar = (totOverride) => {
     const rb = $('#tpRoamBar');

@@ -1198,3 +1198,69 @@ body.in-e2 main {
   .e2w-letters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .e2w-let { height: 42px; font-size: 15px; }
 }
+
+/* 英语二 · 正文、原文证据和易错点 */
+.e2s-wrap {
+  --e2-jade: light-dark(#12695f, #8adbc7);
+  --e2-amber: light-dark(#905014, #ffd399);
+  --e2-violet: light-dark(#644a98, #ceb7ff);
+}
+.e2s-miss { line-height: 1.7; font-size: 14px; margin: 0 0 12px; }
+.e2s-miss b { color: var(--bad); margin-right: 9px; }
+.e2s-continue { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 13px; }
+.e2s-continue a { text-decoration: none; color: var(--e2-jade); font-weight: 600; }
+.e2s-plus-row { font-size: 14px; line-height: 1.78; }
+.e2s-plus-en { font-size: 15px; }
+.e2s-plus-row.is-noise > div { color: var(--soft); }
+.e2s-plus:not(.is-cloze) .e2s-plus-row:first-child .e2s-plus-k,
+.e2s-hl { color: var(--e2-jade); background: color-mix(in srgb, #279b86 12%, transparent); }
+.e2s-plus-row.is-noise .e2s-plus-k { color: var(--e2-amber); background: color-mix(in srgb, #d38a38 12%, transparent); }
+
+/* 作文讲义 */
+.e2w-study .e2s-subbar { gap: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.e2w-study .e2s-subbar .e2s-pill {
+  flex: 1; border: 0; min-height: 40px; padding: 0 5px; border-radius: 0; background: none; font-size: 13px;
+}
+.e2w-study .e2s-subbar .is-on { color: var(--acc); box-shadow: inset 0 -2px var(--acc); }
+.e2w-path { margin: 18px 0 16px; }
+.e2w-path p { margin: 0 0 12px; font-size: 17px; font-weight: 650; line-height: 1.55; }
+.e2w-path > div { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
+.e2w-step, .e2w-path button { --step: var(--acc); }
+.e2w-step:nth-child(2), .e2w-path button:nth-child(2) { --step: var(--e2-jade); }
+.e2w-step:nth-child(3), .e2w-path button:nth-child(3) { --step: var(--e2-violet); }
+.e2w-step:nth-child(4), .e2w-path button:nth-child(4) { --step: var(--e2-amber); }
+.e2w-path button {
+  display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 40px; font-size: 13px;
+  font-weight: 600; border: none; color: var(--step); border-radius: 7px; padding: 0;
+  background: color-mix(in srgb, var(--step) 8%, var(--card));
+}
+.e2w-path button:hover { box-shadow: inset 0 0 0 1px var(--step); }
+.e2w-path small { font: 11px var(--mono); }
+.e2w-step { scroll-margin-top: calc(64px + env(safe-area-inset-top,0px)); }
+.e2w-study .e2w-lin { gap: 26px; }
+.e2w-study .e2w-step-h { margin: 0 0 14px; line-height: 1.55; }
+.e2w-step-h .e2w-ord { color: var(--step); font-size: 14px; }
+.e2w-step .e2s-pill { min-height: 36px; font-weight: 500; border-radius: 8px; }
+.e2w-step .e2s-pill.is-on {
+  border-color: color-mix(in srgb, var(--step) 36%, var(--line)); color: var(--step);
+  background: color-mix(in srgb, var(--step) 7%, var(--card)); font-weight: 650;
+}
+.e2w-study .e2w-cue { color: var(--soft); font-size: 14px; line-height: 1.75; margin: 10px 0 14px; }
+.e2w-study .e2w-paper { border: 0; border-left: 3px solid var(--step); border-radius: 0 9px 9px 0; background: color-mix(in srgb,var(--step) 4%,var(--card)); }
+.e2w-study .e2w-en { font-size: var(--qfs); line-height: 1.82; overflow-wrap: anywhere; }
+.e2w-study .e2w-zh { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; line-height: 1.8; }
+.e2w-study .e2w-slot { white-space: normal; overflow-wrap: anywhere; color: var(--e2-amber); background: color-mix(in srgb, #e5a23e 15%, transparent); padding: 1px 4px; }
+.e2w-study .e2w-rule { color: var(--e2-amber); }
+.e2w-example { color: var(--e2-jade); margin-top: 10px; }
+.e2w-example summary, .e2w-recall summary { cursor: pointer; font-size: 14px; font-weight: 600; padding: 10px 0; line-height: 1.6; }
+.e2w-example .e2w-en { padding: 10px 14px; background: color-mix(in srgb, var(--e2-jade) 6%, var(--card)); border-radius: 8px; }
+.e2w-recall { border-block: 1px solid var(--line); padding: 18px 0 8px; }
+.e2w-recall h3 { font-size: 16px; margin: 0; }
+.e2w-recall p, .e2w-recall small { font-size: 13px; color: var(--soft); margin: 6px 0 10px; line-height: 1.6; display: block; }
+.e2w-recall details { border-top: 1px solid var(--line); }
+.e2w-recall summary, .e2w-recall strong { color: var(--e2-jade); }
+@media (max-width: 379px) {
+  .e2w-path small { display: none; }
+  .e2w-study .e2s-subbar .e2s-pill { font-size: 12px; padding: 0 2px; }
+}
+.e2w-study .e2w-slot.is-short { white-space: nowrap; }
