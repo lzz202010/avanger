@@ -1,12 +1,12 @@
 /* avanger 离线缓存（极简壳层预缓存 + 导航/静态资源 SWR 瞬开，消除网络 TTFB 白屏） */
-const CACHE = 'avanger-26121419';
+const CACHE = 'avanger-26121420';
 const SHELL = [
   './',
   'index.html',
   'manifest.json?v=26120414',
-  'style.css?v=26121419',
-  'files.js?v=26121419',
-  'app.js?v=26121419',
+  'style.css?v=26121420',
+  'files.js?v=26121420',
+  'app.js?v=26121420',
   'vendor/katex/katex.min.css',
   'icon-192.png?v=26120414'
 ];
@@ -28,7 +28,6 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;
-  if (u.href.startsWith(new URL('lastmile/', self.registration.scope).href)) return;
   e.respondWith(caches.open(CACHE).then(function (c) {
     return c.match(r, { ignoreSearch: r.mode === 'navigate' }).then(function (hit) {
       const net = fetch(r.mode === 'navigate' ? new Request(u.href, { cache: 'no-cache', credentials: 'same-origin' }) : r).then(function (res) {

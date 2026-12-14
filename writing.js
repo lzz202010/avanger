@@ -10,7 +10,11 @@
   );
   wr.read = wr.read || {};
   wr.marks = wr.marks || {};
-  const save = () => store(KEY, wr);
+  const save = () => {
+    const latest = load(KEY, {}) || {};
+    if (latest.homePart && latest.homePart !== wr.homePart) wr.homePart = latest.homePart;
+    store(KEY, wr);
+  };
 
   const WB = window.AV_PATCH_WRITING || {};
   const STRUCT = window.AV_WRITING_STRUCT || {};
@@ -65,11 +69,17 @@
   }
 
   window.renderWriting = function () {
+    Object.assign(wr, load(KEY, {}) || {});
+    wr.read = wr.read || {};
+    wr.marks = wr.marks || {};
     const rawHash = location.hash || '#/writing';
     const parts = rawHash.replace(/^#\/?/, '').split('/');
     dropPg();
     document.title = '写作 · avanger';
     const sub = parts[1] || '';
+    if (sub === 'roam') {
+      try { sessionStorage.removeItem('av.wrOrigin'); sessionStorage.removeItem('av.wrOriginHash'); } catch {}
+    }
     if (sub === 'read' && BY[parts[2]]) return renderRead(BY[parts[2]]);
     if (sub === 'roam') return renderWritingRoam(parts[2] === 'ls' ? 'ls' : 'lz');
     if (sub === 'guide') return renderGuide(parts[2] === 'ls' ? 'ls' : 'lz');
@@ -88,8 +98,24 @@
     $app.innerHTML = '';
     const shell = el('div', 'wr-read-shell');
     const bar = el('div', 'wr-bar');
-    const back = el('button', 'wr-bback', '← 写作');
-    back.onclick = () => goHomeWR();
+    let wrOrigin = '', wrOriginHash = '';
+    try {
+      wrOrigin = sessionStorage.getItem('av.wrOrigin') || '';
+      wrOriginHash = sessionStorage.getItem('av.wrOriginHash') || '';
+    } catch {}
+    const isFromRoam = wrOrigin === '#/writing/roam' && !(location.hash || '').startsWith('#/writing/roam');
+    const backLabel = isFromRoam ? '← 小练' : '← 写作';
+    const back = el('button', 'wr-bback', backLabel);
+    back.onclick = () => {
+      if (isFromRoam) {
+        try { sessionStorage.removeItem('av.wrOrigin'); sessionStorage.removeItem('av.wrOriginHash'); } catch {}
+        location.hash = wrOriginHash || '#/writing/roam';
+      } else if (backHash && backHash !== '#/writing') {
+        location.hash = backHash;
+      } else {
+        goHomeWR();
+      }
+    };
     const sp = el('span', 'wr-btitle', esc(barTitle));
     bar.append(back, sp);
 
@@ -99,7 +125,7 @@
       const tb = el('button', 'wr-timer', mmss(left));
       tb.title = '考场倒计时（点击开始/暂停，双击重置）';
       const drawT = () => {
-        tb.textContent = (left === 0 ? '超时 ' : on ? '计时 ' : '') + mmss(left);
+        tb.textContent = (left === 0 ? '超时 ' : on ? '● ' : '') + mmss(left);
         tb.className = 'wr-timer' + (left === 0 ? ' over' : on ? ' on' : '');
       };
       tb.onclick = () => {
@@ -141,7 +167,20 @@
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       const href = a.getAttribute('href');
-      if (href && href !== location.hash) location.replace(href);
+      if (!href || href === location.hash) return;
+      const curSub = (location.hash || '').split('/')[1] || '';
+      const nextSub = href.split('/')[1] || '';
+      if (curSub === 'roam' && nextSub !== 'roam') {
+        try {
+          sessionStorage.setItem('av.wrOrigin', '#/writing/roam');
+          sessionStorage.setItem('av.wrOriginHash', location.hash);
+        } catch {}
+        location.hash = href;
+      } else if (curSub === nextSub) {
+        location.replace(href);
+      } else {
+        location.hash = href;
+      }
     });
     $app.append(shell);
     window.scrollTo(0, 0);
@@ -158,7 +197,6 @@
   function emphInline(str) {
     let s = esc(str || '');
     s = s.replace(/([「“][^」”]{1,22}[」”]|&quot;[^&]{1,22}&quot;)/g, '<strong class="wr-kw">$1</strong>');
-    s = s.replace(/(并非|未必|不等于|不等同于|忽略了|缺乏|无法|不能|还可能|还有|而非)/g, '<b class="wr-em">$1</b>');
     return s;
   }
 
@@ -285,55 +323,6 @@
     if (!y) return null;
     return it.part === 'lz' ? (y.lz || null) : (y.ls || null);
   }
-  function renderLzPickBoard(it) {
-    const p = wrPlusOf(it);
-    if (!p || !Array.isArray(p.chains) || !p.chains.length) return '';
-    const must = p.chains.filter(c => c.pick === '必写').length;
-    const rows = p.chains.map(c => {
-      const isMust = c.pick === '必写';
-      const extra = isMust
-        ? `${c.cut ? `<p class="wp-cut"><b>切</b>${emphInline(c.cut)}</p>` : ''}
-           ${c.expand ? `<details class="wp-fold"><summary>展开写满 120 字</summary><div class="wp-fold-in"><p><b>展开</b>${emphInline(c.expand)}</p></div></details>` : ''}`
-        : (c.dropReason ? `<p class="wp-drop">${emphInline(c.dropReason)}</p>` : '');
-      return `<div class="wp-row${isMust ? ' is-must' : ' is-drop'}">
-        <span class="wp-no">${c.para ? '段' + c.para : ''}</span>
-        <div class="wp-main">
-          <div class="wp-h"><b>${esc(c.anchor || '')}</b><span class="wp-pick">${isMust ? '必写' : '弃用'}</span>${c.flawId ? `<span class="wp-meta">${esc(c.flawId)}</span>` : ''}${c.cue ? `<i class="wp-cue">${esc(c.cue)}</i>` : ''}</div>
-          ${c.chain ? `<p class="wp-chain">${esc(c.chain)}</p>` : ''}
-          ${extra}
-        </div>
-      </div>`;
-    }).join('');
-    return `<section class="wp-board">
-      <div class="wp-head"><b>考场选题板 · 必写与弃用</b><span>${must} 必写 / ${p.chains.length - must} 弃用</span></div>
-      <div class="wp-rows">${rows}</div>
-      ${p.speedNote ? `<p class="wp-speed"><b>速记</b>${emphInline(p.speedNote)}</p>` : ''}
-    </section>`;
-  }
-  function renderLsPlus(it) {
-    const p = wrPlusOf(it);
-    if (!p || !p.argChains) return '';
-    const chains = (p.argChains || []).map(a => `<div class="wp-chain-card">
-      <div class="wp-chain-h"><b>${esc(a.angle || '')}</b>${a.metaId ? `<span class="wp-meta">${esc(a.metaId)}</span>` : ''}</div>
-      <p>${emphInline(a.chain || '')}</p>
-    </div>`).join('');
-    const mech = p.mechanism && (p.mechanism.resistance || p.mechanism.solution)
-      ? `<div class="wp-mech">
-           ${p.mechanism.resistance ? `<div class="wp-mech-row"><span>阻力</span><p>${emphInline(p.mechanism.resistance)}</p></div>` : ''}
-           ${p.mechanism.solution ? `<div class="wp-mech-row is-sol"><span>解法</span><p>${emphInline(p.mechanism.solution)}</p></div>` : ''}
-         </div>` : '';
-    const cases = (p.cases || []).map(c => `<div class="wp-case ${c.side === '正' ? 'is-pos' : 'is-neg'}"><span>${esc(c.side || '')}例</span><p>${emphInline(c.text || '')}</p></div>`).join('');
-    if (!chains && !mech && !cases && !p.migration2027) return '';
-    return `<section class="wp-ls">
-      <div class="wp-head"><b>审题破局 · 双链与机制</b><span>${p.model ? esc(p.model) + ' · ' : ''}${(p.argChains || []).length} 条论证链</span></div>
-      ${p.trap ? `<p class="wp-drop" style="margin:0 0 8px"><b>防偏坑</b>：${emphInline(p.trap)}</p>` : ''}
-      ${p.boundary ? `<p class="wp-bound"><b>边界</b>${emphInline(p.boundary)}</p>` : ''}
-      ${chains ? `<div class="wp-chains">${chains}</div>` : ''}
-      ${mech}
-      ${cases ? `<div class="wp-cases">${cases}</div>` : ''}
-      ${p.migration2027 ? `<p class="wp-mig"><b>2027 迁移</b>${emphInline(p.migration2027)}</p>` : ''}
-    </section>`;
-  }
 
   function renderRead(it) {
     const tr = track(it), idx = tr.indexOf(it);
@@ -393,78 +382,37 @@
 
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
         <h1>${esc(titleOf(it))}</h1>
-        <div class="wr-split">
-          <div class="wr-split-l">
-            <div class="wr-sec">
-              <span>真题材料${isLz ? ' · <em class="wr-hl-legend">琥珀标注 = 必写 4 处</em>' : (lsKws.length ? ' · <em class="wr-hl-legend is-blue">蓝标 = 核心原词</em>' : '')}</span>
-              <div class="wr-sec-acts">
-                ${isLz ? '<button type="button" class="wr-tog-btn" id="wrToggleConn">连词标示</button>' : ''}
-                <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏答案</button>
-              </div>
+        <div class="wr-linear">
+          <div class="wr-sec">
+            <span>真题材料</span>
+            <div class="wr-sec-acts">
+              ${isLz ? '<button type="button" class="wr-tog-btn" id="wrToggleConn">连词标示</button>' : ''}
+              <button type="button" class="wr-tog-btn" id="wrToggleShow">隐藏解析</button>
             </div>
-            ${(it.kind === '管综' && it.y >= 2011 && it.y <= 2020) ? '<div class="wr-iron-bar" style="margin-bottom:10px">提示：2011–2020 年材料为旧补丁精简改写版，精练请优先使用 2021–2026 原卷真题。</div>' : ''}
-            <div class="wr-mat" id="wrMat"></div>
           </div>
-          <div class="wr-split-r">
-            <div id="wrAns"></div>
-          </div>
+          ${(it.kind === '管综' && it.y >= 2011 && it.y <= 2020) ? '<p class="wr-note-line">提示：2011–2020 年材料为精简版，考前精练请优先使用 2021–2026 原卷真题。</p>' : ''}
+          <div class="wr-mat" id="wrMat"></div>
+          <div id="wrAns"></div>
         </div>`;
 
       const togBtn = body.querySelector('#wrToggleShow');
       const connBtn = body.querySelector('#wrToggleConn');
       const ansBox = body.querySelector('#wrAns');
 
-      function renderChainCard() {
-        const samePart = ITEMS.filter(x => x.part === it.part && x.id !== it.id);
-        let nextRel = null, relReason = '';
-        if (isLz) {
-          const domCode = coreFlaws[0] && coreFlaws[0].cat7 ? coreFlaws[0].cat7.code : '';
-          const domName = coreFlaws[0] && coreFlaws[0].cat7 ? coreFlaws[0].cat7.name : '';
-          if (domCode) {
-            const matches = samePart.filter(x => {
-              const s2 = STRUCT[x.id];
-              return s2 && (s2.flaws || []).some(f => f.core && f.cat7 && f.cat7.code === domCode);
-            });
-            nextRel = matches.find(x => !wr.read[x.id]) || matches[0];
-            if (nextRel) relReason = `同含「[${domCode}] ${domName}」`;
-          }
-        } else {
-          const mt = st && st.matType;
-          const sr = st && st.structRec;
-          if (mt) {
-            const matches = samePart.filter(x => STRUCT[x.id] && STRUCT[x.id].matType === mt);
-            nextRel = matches.find(x => !wr.read[x.id] && STRUCT[x.id].structRec === sr)
-              || matches.find(x => !wr.read[x.id])
-              || matches[0];
-            if (nextRel) relReason = `同类「${mt}${sr ? ' · ' + sr : ''}」`;
-          }
-        }
-        const logicHref = isLz ? '#/t/logic/l-weak' : '#/t/logic/l-sup';
-        const logicLbl = isLz ? '互通逻辑 · 削弱与指出不同' : '互通逻辑 · 论证搭桥与因果';
-        return `<section class="wr-chain-card">
-          <div class="wr-chain-h"><b>同源串联 · 连续进阶</b>${relReason ? `<span>${esc(relReason)}</span>` : ''}</div>
-          <div class="wr-chain-links">
-            ${nextRel ? `<a class="wr-chain-main" href="#/writing/read/${nextRel.id}">下一篇同型：${esc(label(nextRel))} · ${esc(titleOf(nextRel))} →</a>` : ''}
-            <a class="wr-chain-pill" href="#/writing/roam/${it.part}">🎲 ${isLz ? '随机拆 1 处漏洞' : '随机练 1 道审题'}</a>
-            <a class="wr-chain-pill is-logic" href="${logicHref}">${logicLbl} →</a>
-          </div>
-        </section>`;
-      }
-
       function renderEndActions() {
         const done = !!wr.read[it.id];
-        return `${renderChainCard()}<div class="wr-end">
+        return `<div class="wr-end">
           <button type="button" class="wr-foot-lnk" id="wrPrintSheet">打印纸笔练习单 (A4)</button>
-          <button type="button" class="wr-done-btn${done ? ' on' : ''}" id="wrMarkDone">${done ? '已精练 ✓（点此取消）' : '标为已精练'}</button>
+          <button type="button" class="wr-done-btn${done ? ' on' : ''}" id="wrMarkDone">${done ? '已练 ✓（点此取消）' : '标为已练'}</button>
         </div>`;
       }
 
       function renderAnswers() {
         paintMaterial();
-        if (togBtn) togBtn.textContent = isOpen ? '隐藏答案' : '显示答案';
+        if (togBtn) togBtn.textContent = isOpen ? '隐藏解析' : '显示解析';
         if (!isOpen) {
           ansBox.innerHTML = `<button type="button" class="wr-mask" id="wrQuickOpen">
-            <span class="wr-mask-l">${isLz ? '答案已暂时隐藏 · 点击重新显示定位与拆解' : '成文蓝图已暂时隐藏 · 点击重新显示'}</span>
+            <span class="wr-mask-l">${isLz ? '解析已隐藏 · 先纸笔找 4 处漏洞，点此校对' : '立意与提纲已隐藏 · 先自行审题，点此校对'}</span>
             <span class="wr-mask-r">显示 ▾</span>
           </button>`;
           const qo = ansBox.querySelector('#wrQuickOpen');
@@ -473,68 +421,130 @@
         }
 
         if (isLz) {
-          const flawCard = (f, isExtra) => {
-            const catLbl = f.cat7 && f.cat7.code ? `[${f.cat7.code}] ${f.cat7.name}` : f.type;
-            const trHtml = f.treasure && f.treasure.name
-              ? `<span class="wr-tr-pill" title="${esc(f.treasure.cue || '')}">${esc(f.treasure.no || '')} ${esc(f.treasure.name)}</span>`
-              : '';
-            return `<article class="wr-flaw-card${isExtra ? ' is-extra' : ''}" id="wrFlaw${f.idx}">
-            <div class="wr-flaw-top">
-              <span class="wr-flaw-no">${CIRC[f.idx] || f.idx}</span>
-              <span class="wr-type-pill">${esc(catLbl)}</span>
-              ${trHtml}
-              ${!isExtra ? `<button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位第${f.paraIdx + 1}段 ↑</button>` : `<span class="wr-yr">第${f.paraIdx + 1}段</span>`}
-            </div>
-            <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
-            <div class="wr-why-box">
-              <span class="wr-why-lbl">破点</span>
-              <div class="wr-why-body">${renderReadableWhy(f.why)}</div>
-            </div>
-            ${(f.samplePara || f.skeleton) ? `<details class="wr-mini-fold">
-              <summary>考场 120 字示范段与句式</summary>
-              <div class="wr-mini-in">
-                ${f.samplePara ? `<p class="wr-sample-p"><b>得分示范：</b>${emphInline(f.samplePara)}</p>` : ''}
-                ${f.skeleton ? `<p class="wr-skel-p"><b>句式骨架：</b>${emphInline(f.skeleton)}</p>` : ''}
-              </div>
-            </details>` : ''}
-          </article>`;
-          };
-
+          const gold = (window.AV_WR_GOLD && window.AV_WR_GOLD[it.id]) || null;
+          const plus = wrPlusOf(it);
           const flawsToShow = coreFlaws.length ? coreFlaws : (it.points || []).slice(0, 4).map((pt, i) => ({
             idx: i + 1, type: pt[0], paraIdx: 0, jump: pt[0], why: pt[1], samplePara: '', skeleton: ''
           }));
 
-          const gold = (window.AV_WR_GOLD && window.AV_WR_GOLD[it.id]) || null;
-          const goldHtml = gold ? `<section class="wr-mcard">
-            <div class="wr-mh"><b>真题逐段逻辑漏洞与采分拆解</b><span class="mono">${it.y} 管综论效</span></div>
-            <div class="wr-7list">${(gold.rows || []).map((r, i) => `<div class="wr-7row">
-              <span class="wr-7code">0${i + 1}</span>
-              <div class="wr-7body">
-                <div class="wr-7head"><b>${esc(r.para)} · ${esc(r.flaw)}</b></div>
-                <p class="wr-7cue"><b>推理链：</b>${esc(r.chain)}</p>
-                <p class="wr-7how"><b>采分点：</b>${(r.points || []).map((x, k) => `${k + 1}. ${esc(x)}`).join('<br>')}</p>
+          let unifiedRowsHtml = '';
+          let pitfallLines = [];
+          const parseParaIdx = pSpec => {
+            if (typeof pSpec === 'number' && pSpec > 0) return pSpec - 1;
+            const m = String(pSpec || '').match(/(\d+)/);
+            return m ? Math.max(0, parseInt(m[1], 10) - 1) : -1;
+          };
+          const scoreOverlap = (a, b) => {
+            const sa = String(a || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+            const sb = String(b || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+            if (!sa || !sb) return 0;
+            let hit = 0;
+            for (let k = 0; k < sa.length - 1; k++) {
+              if (sb.indexOf(sa.slice(k, k + 2)) >= 0) hit++;
+            }
+            return hit;
+          };
+          const matchCoreFlaw = (paraSpec, hintText, usedSet) => {
+            const targetPi = parseParaIdx(paraSpec);
+            const allFlaws = (st && st.flaws) || coreFlaws;
+            const cands = allFlaws.filter(f => !usedSet.has(f.idx) && (targetPi < 0 || f.paraIdx === targetPi));
+            if (!cands.length) return { matched: null, targetPi };
+            let best = cands[0], bestSc = -1;
+            cands.forEach(f => {
+              const sc = scoreOverlap(hintText, (f.quote || '') + (f.jump || '') + (f.type || '')) + (f.core ? 0.5 : 0);
+              if (sc > bestSc) { bestSc = sc; best = f; }
+            });
+            if (targetPi < 0 && bestSc < 2) return { matched: null, targetPi };
+            usedSet.add(best.idx);
+            return { matched: best, targetPi: best.paraIdx };
+          };
+
+          if (gold && Array.isArray(gold.rows) && gold.rows.length) {
+            const usedSet = new Set();
+            unifiedRowsHtml = gold.rows.map((r, i) => {
+              const { matched, targetPi } = matchCoreFlaw(r.para, (r.chain || '') + (r.flaw || ''), usedSet);
+              const sampleHtml = (matched && matched.samplePara)
+                ? `<details class="wr-mini-fold"><summary>展开 120 字示范段</summary><div class="wr-mini-in"><p>${emphInline(matched.samplePara)}</p></div></details>`
+                : '';
+              const locBtn = matched
+                ? `<button type="button" class="wr-loc-btn" data-loc-q="${matched.idx}">定位原文 ↑</button>`
+                : (targetPi >= 0 ? `<button type="button" class="wr-loc-btn" data-loc-pi="${targetPi}">定位原文 ↑</button>` : '');
+              return `<article class="wr-uni-card" id="wrFlaw${matched ? matched.idx : ('g' + (i + 1))}">
+                <div class="wr-uni-head">
+                  <span class="wr-uni-no">0${i + 1}</span>
+                  <b>${esc(r.para)} · ${esc(r.flaw)}</b>
+                  ${locBtn}
+                </div>
+                <p class="wr-uni-chain">${esc(r.chain)}</p>
+                <ul class="wr-uni-pts">${(r.points || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+                ${sampleHtml}
+              </article>`;
+            }).join('');
+            if (Array.isArray(gold.pitfalls)) pitfallLines = pitfallLines.concat(gold.pitfalls);
+          } else if (plus && Array.isArray(plus.chains) && plus.chains.length) {
+            const musts = plus.chains.filter(c => c.pick === '必写');
+            const drops = plus.chains.filter(c => c.pick !== '必写');
+            const usedSet = new Set();
+            unifiedRowsHtml = musts.map((c, i) => {
+              const { matched, targetPi } = matchCoreFlaw(c.para, (c.anchor || '') + (c.chain || ''), usedSet);
+              const sampleHtml = (matched && matched.samplePara)
+                ? `<details class="wr-mini-fold"><summary>展开 120 字示范段</summary><div class="wr-mini-in"><p>${emphInline(matched.samplePara)}</p></div></details>`
+                : '';
+              const locBtn = matched
+                ? `<button type="button" class="wr-loc-btn" data-loc-q="${matched.idx}">定位原文 ↑</button>`
+                : (targetPi >= 0 ? `<button type="button" class="wr-loc-btn" data-loc-pi="${targetPi}">定位原文 ↑</button>` : '');
+              return `<article class="wr-uni-card" id="wrFlaw${matched ? matched.idx : ('p' + (i + 1))}">
+                <div class="wr-uni-head">
+                  <span class="wr-uni-no">0${i + 1}</span>
+                  <b>${c.para ? '第' + c.para + '段 · ' : ''}${esc(c.anchor || '')}</b>
+                  ${locBtn}
+                </div>
+                ${c.chain ? `<p class="wr-uni-chain">${esc(c.chain)}</p>` : ''}
+                ${c.cut ? `<p class="wr-uni-body">${emphInline(c.cut)}</p>` : ''}
+                ${c.expand ? `<p class="wr-uni-sub">展开：${emphInline(c.expand)}</p>` : ''}
+                ${sampleHtml}
+              </article>`;
+            }).join('');
+            drops.forEach(d => {
+              if (d.anchor || d.dropReason) pitfallLines.push(`建议避开「${d.anchor || ''}」：${d.dropReason || '不如其他漏洞容易展开分析'}`);
+            });
+            if (plus.speedNote) pitfallLines.push(plus.speedNote);
+          } else {
+            unifiedRowsHtml = flawsToShow.map((f, i) => `<article class="wr-uni-card" id="wrFlaw${f.idx}">
+              <div class="wr-uni-head">
+                <span class="wr-uni-no">0${i + 1}</span>
+                <b>第${(f.paraIdx || 0) + 1}段 · ${esc((f.cat7 && f.cat7.name) || f.type || '推理不当')}</b>
+                <button type="button" class="wr-loc-btn" data-loc-q="${f.idx}">定位原文 ↑</button>
               </div>
-            </div>`).join('')}</div>
-            ${(gold.pitfalls && gold.pitfalls.length) ? `<div class="wr-iron-bar" style="margin-top:10px">${gold.pitfalls.map(esc).join('<br>')}</div>` : ''}
-          </section>` : '';
+              <p class="wr-uni-chain">${esc(f.jump || '')}</p>
+              <div class="wr-uni-body">${renderReadableWhy(f.why)}</div>
+              ${f.samplePara ? `<details class="wr-mini-fold"><summary>展开 120 字示范段</summary><div class="wr-mini-in"><p>${emphInline(f.samplePara)}</p></div></details>` : ''}
+            </article>`).join('');
+          }
 
-          const lzBoard = gold ? '' : renderLzPickBoard(it);
-          ansBox.innerHTML = `${goldHtml}${lzBoard}${(goldHtml || lzBoard)
-            ? `<details class="wr-fold"><summary><b>详细漏洞卡片与 120 字示范段（${flawsToShow.length} 处）</b><span>按需展开对照句式</span></summary>
-                <div class="wr-comp-in wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div></details>`
-            : `<div class="wr-sec"><span>考场必写 4 处（按原文顺序）</span><small>不确定错误名一律写「推理不当」</small></div>
-              <div class="wr-flaw-list">${flawsToShow.map(f => flawCard(f, false)).join('')}</div>`}
-          ${extraFlaws.length ? `<details class="wr-fold">
-            <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余仅供拓展</span></summary>
-            <div class="wr-comp-in wr-flaw-list">${extraFlaws.map(f => flawCard(f, true)).join('')}</div>
-          </details>` : ''}
-          ${renderEssayFold((gold && gold.essay) || it.essay, true)}
-          ${renderEndActions()}`;
+          ansBox.innerHTML = `<div class="wr-sec"><span>逐段核心漏洞拆解（必写 4 处）</span><small>拿不准术语名一律写「推理不当」</small></div>
+            <div class="wr-uni-list">${unifiedRowsHtml}</div>
+            ${pitfallLines.length ? `<section class="wr-trap-box"><div class="wr-trap-h">考场避坑</div><ul>${pitfallLines.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+            ${extraFlaws.length ? `<details class="wr-fold">
+              <summary><b>备选补充漏洞（+${extraFlaws.length} 处）</b><span>考场只写 4 处，其余供拓展</span></summary>
+              <div class="wr-comp-in wr-uni-list">${extraFlaws.map((f, i) => `<div class="wr-uni-card is-extra">
+                <div class="wr-uni-head"><span class="wr-uni-no">+${i + 1}</span><b>第${(f.paraIdx || 0) + 1}段 · ${esc((f.cat7 && f.cat7.name) || f.type || '')}</b></div>
+                <p class="wr-uni-chain">${esc(f.jump || '')}</p>
+                <div class="wr-uni-body">${renderReadableWhy(f.why)}</div>
+              </div>`).join('')}</div>
+            </details>` : ''}
+            ${renderEssayFold((gold && gold.essay) || it.essay, true)}
+            ${renderEndActions()}`;
 
-          ansBox.querySelectorAll('[data-loc-q]').forEach(btn => btn.onclick = () => {
-            const qEl = body.querySelector('#wrQuote' + btn.dataset.locQ);
-            const fallbackP = body.querySelector(`.wr-mp[data-pi="${(coreFlaws.find(x => String(x.idx) === btn.dataset.locQ) || {}).paraIdx || 0}"]`);
-            const target = qEl || fallbackP;
+          ansBox.querySelectorAll('[data-loc-q], [data-loc-pi]').forEach(btn => btn.onclick = () => {
+            let target = null;
+            if (btn.dataset.locQ) {
+              const allF = (st && st.flaws) || coreFlaws;
+              target = body.querySelector('#wrQuote' + btn.dataset.locQ)
+                || body.querySelector(`.wr-mp[data-pi="${(allF.find(x => String(x.idx) === btn.dataset.locQ) || {}).paraIdx || 0}"]`);
+            } else if (btn.dataset.locPi) {
+              target = body.querySelector(`.wr-mp[data-pi="${btn.dataset.locPi}"]`);
+            }
             if (target) {
               target.scrollIntoView({ behavior: 'smooth', block: 'center' });
               target.classList.remove('is-pulse'); void target.offsetWidth; target.classList.add('is-pulse');
@@ -545,71 +555,62 @@
           const scope = (st && st.scope) || (it.rel || '辩证说理');
           const matType = (st && st.matType) || '';
           const structRec = (st && st.structRec) || '';
-          const redlines = (st && st.redlines) || [];
+          const plus = wrPlusOf(it);
+          const redlines = (st && st.redlines) ? st.redlines.slice() : [];
+          if (plus && plus.trap && !redlines.some(r => String(r).indexOf(plus.trap.slice(0, 8)) >= 0)) redlines.unshift(plus.trap);
           const outline = (st && st.outline) || [];
-          const cases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
-          const plusCases = (wrPlusOf(it) && (wrPlusOf(it).cases || []).length) || 0;
+          const structCases = ((st && st.caseIds) || []).map(cid => CASE_BY[cid]).filter(Boolean);
+          const plusCases = (plus && Array.isArray(plus.cases) && plus.cases.length) ? plus.cases : null;
 
-          const lsPlusHtml = renderLsPlus(it);
-          const timelineHtml = `<div class="wr-timeline">
-            ${outline.map(step => `<div class="wr-tl-row">
-              <span class="wr-tl-role ${roleToneCls(step.role)}">${esc(step.role)}</span>
-              <div class="wr-tl-body">
-                <b>${emphInline(step.point)}</b>
-                ${step.how ? `<div class="wr-tl-how">${renderReadableWhy(step.how)}</div>` : ''}
-                ${step.move ? `<div class="wr-move-tip">${esc(step.move)}</div>` : ''}
-              </div>
-            </div>`).join('')}
-          </div>`;
+          const outlineHtml = (plus && Array.isArray(plus.argChains) && plus.argChains.length)
+            ? `<div class="wr-uni-list">
+                ${plus.argChains.map((a, i) => `<article class="wr-uni-card">
+                  <div class="wr-uni-head"><span class="wr-uni-no">0${i + 1}</span><b>${esc(a.angle || ('分论点 ' + (i + 1)))}</b></div>
+                  <p class="wr-uni-body">${emphInline(a.chain || '')}</p>
+                </article>`).join('')}
+                ${plus.mechanism && (plus.mechanism.resistance || plus.mechanism.solution) ? `<article class="wr-uni-card">
+                  <div class="wr-uni-head"><span class="wr-uni-no">收</span><b>落地阻力与解法</b></div>
+                  ${plus.mechanism.resistance ? `<p class="wr-uni-sub">阻力：${emphInline(plus.mechanism.resistance)}</p>` : ''}
+                  ${plus.mechanism.solution ? `<p class="wr-uni-body">${emphInline(plus.mechanism.solution)}</p>` : ''}
+                </article>` : ''}
+              </div>`
+            : `<div class="wr-uni-list">
+                ${outline.map((step, i) => `<article class="wr-uni-card">
+                  <div class="wr-uni-head"><span class="wr-uni-no">${esc(step.role || ('0' + (i + 1)))}</span><b>${emphInline(step.point)}</b></div>
+                  ${step.how ? `<div class="wr-uni-body">${renderReadableWhy(step.how)}</div>` : ''}
+                  ${step.move ? `<p class="wr-uni-sub">${esc(step.move)}</p>` : ''}
+                </article>`).join('')}
+              </div>`;
+
+          const casesHtml = plusCases
+            ? `<div class="wr-sec"><span>参考案例（1 正 1 反）</span></div>
+               <div class="wr-uni-list">${plusCases.map(c => `<article class="wr-uni-card">
+                 <div class="wr-uni-head"><span class="wr-uni-no">${esc(c.side || '例')}例</span><b>考场论证素材</b></div>
+                 <p class="wr-uni-body">${emphInline(c.text || '')}</p>
+               </article>`).join('')}</div>`
+            : (structCases.length ? `<div class="wr-sec"><span>参考案例（1 正 1 反）</span><small>点击展开完整论证段</small></div>
+               <div class="wr-case-minis">${structCases.map(c => `<details class="wr-case-mini">
+                 <summary>
+                   <span class="wr-uni-no">${esc(c.polarity)}面</span>
+                   <b>${esc(c.name)}</b>
+                   <span class="wr-cm-fact">${esc(c.fact || '')}</span>
+                 </summary>
+                 <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
+               </details>`).join('')}</div>` : '');
+
           ansBox.innerHTML = `<section class="wr-thesis-card">
-            <div class="wr-bch">
-              <b>① 一句话定盘</b>
-              <div class="wr-bch-tags">
-                ${matType ? `<span class="wr-mtype-pill">${esc(matType)}</span>` : ''}
-                <span class="wr-scope-pill">${esc(scope)}</span>
-              </div>
+            <div class="wr-uni-head">
+              <b>审题立意</b>
+              <span class="wr-meta-tag">${esc([matType, scope].filter(Boolean).join(' · '))}</span>
             </div>
-            ${lsKws.length ? `<div class="wr-orig-row"><span class="wr-orig-lbl">标题必含原词</span>${lsKws.map(k => `<span class="wr-orig-kw">${esc(k)}</span>`).join('')}</div>` : ''}
+            ${lsKws.length ? `<div class="wr-orig-row"><span class="wr-orig-lbl">必含原词</span>${lsKws.map(k => `<span class="wr-orig-kw">${esc(k)}</span>`).join('')}</div>` : ''}
             <p class="wr-thesis-txt">${emphInline(thesis)}</p>
-            ${redlines.length ? `<div class="wr-redlines">
-              <div class="wr-rl-head">防偏红线（找不到原词即跑题）</div>
-              ${redlines.map(renderRedlineItem).join('')}
-            </div>` : ''}
+            ${plus && plus.boundary ? `<p class="wr-uni-sub" style="margin-top:6px">边界：${emphInline(plus.boundary)}</p>` : ''}
+            ${redlines.length ? `<div class="wr-trap-box" style="margin-top:10px"><div class="wr-trap-h">防偏提醒</div><ul>${redlines.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
           </section>
-
-          ${lsPlusHtml}
-
-          ${lsPlusHtml
-            ? `<details class="wr-fold"><summary><b>五段骨架提纲${structRec ? ' · ' + esc(structRec) : ''}</b><span>按需展开核对层次</span></summary><div class="wr-comp-in">${timelineHtml}</div></details>`
-            : `<div class="wr-sec">
-                <span>② 五段骨架提纲</span>
-                ${structRec ? `<span class="wr-struct-pill">推荐结构：${esc(structRec)}</span>` : '<small>对照纸面提纲核对层次</small>'}
-              </div>${timelineHtml}`}
-
-          ${cases.length ? (plusCases
-            ? `<details class="wr-fold"><summary><b>母题库备选案例（${cases.length} 条）</b><span>补丁已给正反例，这里按需加料</span></summary>
-              <div class="wr-comp-in"><div class="wr-case-minis">
-                ${cases.map(c => `<details class="wr-case-mini ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">
-                  <summary>
-                    <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
-                    <b>${esc(c.name)}</b>
-                    <span class="wr-cm-fact">${esc(c.fact || '')}</span>
-                  </summary>
-                  <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
-                </details>`).join('')}
-              </div></div></details>`
-            : `<div class="wr-sec"><span>③ 本题精选案例（1 正 1 反）</span><small>点开看 80 字考场论证段</small></div>
-          <div class="wr-case-minis">
-            ${cases.map(c => `<details class="wr-case-mini ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">
-              <summary>
-                <span class="wr-pol ${c.polarity === '正' ? 'is-pos' : 'is-neg'}">${esc(c.polarity)}面</span>
-                <b>${esc(c.name)}</b>
-                <span class="wr-cm-fact">${esc(c.fact || '')}</span>
-              </summary>
-              <div class="wr-cm-body"><p>${emphInline(c.argPara || '')}</p></div>
-            </details>`).join('')}
-          </div>`) : ''}
-
+          <div class="wr-sec"><span>分论点与论证推进</span>${structRec ? `<small>${esc(structRec)}</small>` : ''}</div>
+          ${outlineHtml}
+          ${casesHtml}
           ${renderEssayFold(it.essay, false)}
           ${renderEndActions()}`;
         }
@@ -626,7 +627,7 @@
           save();
           const done = !!wr.read[it.id];
           mk.classList.toggle('on', done);
-          mk.textContent = done ? '已精练 ✓（点此取消）' : '标为已精练';
+          mk.textContent = done ? '已练 ✓（点此取消）' : '标为已练';
         };
       }
 
@@ -645,15 +646,18 @@
     document.title = '写作 · ' + titleOf(it);
   }
 
-  /* ───────────── 2.5 写作单题随机微练 (#/writing/roam/<lz|ls>) ───────────── */
+  /* ───────────── 2.5 写作单题小练 (#/writing/roam/<lz|ls>) ───────────── */
   function wrRoamState(part) {
     wr.roam = wr.roam || {};
     if (!wr.roam[part] || typeof wr.roam[part] !== 'object') {
-      wr.roam[part] = { visited: [], recent: [], cycle: 1 };
+      wr.roam[part] = { visited: [], recent: [], cycle: 1, pendingKey: '', hist: [], weak: {} };
     }
     const st = wr.roam[part];
     if (!Array.isArray(st.visited)) st.visited = [];
     if (!Array.isArray(st.recent)) st.recent = [];
+    if (!Array.isArray(st.hist)) st.hist = [];
+    if (!st.weak || typeof st.weak !== 'object') st.weak = {};
+    if (typeof st.pendingKey !== 'string') st.pendingKey = '';
     if (!st.cycle || st.cycle < 1) st.cycle = 1;
     return st;
   }
@@ -703,8 +707,11 @@
     const matTypesAll = ['一元定向', '一元开放', '二元结合', '二元二选一'];
 
     let curItem = null, curOpts = [], pickedIdx = -1, chainCount = 0;
+    const fwdMap = { lz: [], ls: [] };
+    const snapMap = {};
+    const chainSeen = new Set();
 
-    function pickItem(forceBucket, excludeKey) {
+    function pickItem(forceBucket, excludeKey, lastBucket) {
       const pool = part === 'lz' ? lzPool : lsPool;
       if (!pool.length) return null;
       const st = wrRoamState(part);
@@ -717,7 +724,16 @@
           st.visited = [];
           unvisited = allBuckets;
         }
-        bucket = unvisited[Math.floor(Math.random() * unvisited.length)];
+        const nonRepeat = lastBucket && unvisited.length > 1 ? unvisited.filter(b => b !== lastBucket) : unvisited;
+        const candBuckets = nonRepeat.length ? nonRepeat : unvisited;
+        const ws = candBuckets.map(b => 1 + (st.weak[b] || 0) * 1.5);
+        let sum = ws.reduce((a, b) => a + b, 0);
+        let r = Math.random() * sum;
+        bucket = candBuckets[candBuckets.length - 1];
+        for (let i = 0; i < candBuckets.length; i++) {
+          r -= ws[i];
+          if (r <= 0) { bucket = candBuckets[i]; break; }
+        }
       }
       let cands = pool.filter(x => x.bucket === bucket && x.key !== excludeKey);
       if (!cands.length) cands = pool.filter(x => x.key !== excludeKey);
@@ -759,21 +775,92 @@
       return shuffleArr([{ ok: true, label: okText }].concat(traps.slice(0, 3)));
     }
 
-    function loadQuestion(forceBucket, isChain) {
-      curItem = pickItem(forceBucket, curItem ? curItem.key : '');
+    function loadQuestion(forceBucket, isChain, resumePending, exactKey) {
+      const pool = part === 'lz' ? lzPool : lsPool;
+      const st = wrRoamState(part);
+      if (resumePending && !forceBucket && !exactKey && st.pendingKey) {
+        const hit = pool.find(x => x.key === st.pendingKey);
+        if (hit) {
+          curItem = hit;
+          const sn = snapMap[curItem.key];
+          curOpts = sn ? sn.opts : buildOptions(curItem);
+          pickedIdx = sn ? sn.pickedIdx : -1;
+          chainCount = 0;
+          return;
+        }
+      }
+      if (!isChain && !forceBucket && !exactKey && !resumePending && fwdMap[part].length) {
+        while (fwdMap[part].length) {
+          const fk = fwdMap[part].pop();
+          const fHit = pool.find(x => x.key === fk);
+          if (fHit && (!curItem || fHit.key !== curItem.key)) {
+            if (curItem && curItem.key) {
+              st.hist = st.hist.filter(k => k !== curItem.key);
+              st.hist.push(curItem.key);
+              if (st.hist.length > 20) st.hist = st.hist.slice(-20);
+              save();
+            }
+            curItem = fHit;
+            const sn = snapMap[curItem.key];
+            curOpts = sn ? sn.opts : buildOptions(curItem);
+            pickedIdx = sn ? sn.pickedIdx : -1;
+            chainCount = 0;
+            return;
+          }
+        }
+      }
+      const prevBucket = curItem ? curItem.bucket : '';
+      if (curItem && curItem.key) {
+        st.hist = st.hist.filter(k => k !== curItem.key);
+        st.hist.push(curItem.key);
+        if (st.hist.length > 20) st.hist = st.hist.slice(-20);
+      }
+      if (exactKey) {
+        curItem = pool.find(x => x.key === exactKey) || pickItem(forceBucket, curItem ? curItem.key : '', prevBucket);
+        if (curItem) st.recent = [curItem.key].concat(st.recent.filter(k => k !== curItem.key)).slice(0, 30);
+      } else {
+        curItem = pickItem(forceBucket, curItem ? curItem.key : '', prevBucket);
+      }
       curOpts = curItem ? buildOptions(curItem) : [];
       pickedIdx = -1;
       chainCount = isChain ? (chainCount + 1) : 0;
+      if (isChain && curItem) chainSeen.add(curItem.key);
+      else chainSeen.clear();
+      st.pendingKey = curItem ? curItem.key : '';
+      save();
     }
 
-    loadQuestion('', false);
+    function loadPrevQuestion() {
+      const pool = part === 'lz' ? lzPool : lsPool;
+      const st = wrRoamState(part);
+      let prevItem = null;
+      while (st.hist.length) {
+        const k = st.hist.pop();
+        if (curItem && k === curItem.key) continue;
+        const found = pool.find(x => x.key === k);
+        if (found) { prevItem = found; break; }
+      }
+      if (!prevItem) return;
+      if (curItem && curItem.key && fwdMap[part][fwdMap[part].length - 1] !== curItem.key) {
+        fwdMap[part].push(curItem.key);
+      }
+      curItem = prevItem;
+      const sn = snapMap[curItem.key];
+      curOpts = sn ? sn.opts : buildOptions(curItem);
+      pickedIdx = sn ? sn.pickedIdx : -1;
+      chainCount = 0;
+      save();
+    }
 
-    mountFrame('写作随机一题', '#/writing', function (box) {
+    loadQuestion('', false, true);
+
+    mountFrame('单题小练', '#/writing', function (box) {
       const paint = () => {
         const pool = part === 'lz' ? lzPool : lsPool;
         const totBuckets = new Set(pool.map(x => x.bucket)).size || (part === 'lz' ? 7 : 4);
         const stR = wrRoamState(part);
         const visN = Math.min(totBuckets, stR.visited.length);
+        const hasPrev = stR.hist.length > 0;
         const isRev = pickedIdx >= 0;
         const isOk = isRev && curOpts[pickedIdx] && curOpts[pickedIdx].ok;
 
@@ -785,7 +872,8 @@
           const rawPara = (it.material || [])[f.paraIdx] || '';
           const matHtml = highlightMaterialPara(rawPara, f.paraIdx, [f], isRev);
           const sameSib = (!isOk && isRev)
-            ? lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key && x.it.id !== it.id)
+            ? lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key && !chainSeen.has(x.key) && x.it.id !== it.id)
+              || lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key && !chainSeen.has(x.key))
               || lzPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key)
             : null;
           const logicHref = (f.cat7.code === '充' || f.cat7.code === '绝') ? '#/t/logic/l-cond' : '#/t/logic/l-weak';
@@ -795,12 +883,13 @@
             <div class="wr-mh">
               <b>${esc(label(it))} · 第${f.paraIdx + 1}段核心片段</b>
               <div class="wr-roam-meta">
-                ${chainCount ? `<span class="wr-tr-pill">同源追击 #${chainCount}</span>` : ''}
-                <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
+                ${chainCount ? `<span class="wr-tr-pill">同型加练 #${chainCount}</span>` : ''}
+                ${hasPrev ? '<button type="button" class="wr-tog-btn" id="wrRoamPrev">‹ 上一题</button>' : ''}
+                <button type="button" class="wr-tog-btn" id="wrRoamSwap">换一题</button>
               </div>
             </div>
             <div class="wr-mat wr-roam-mat"><p class="wr-mp"><em>${f.paraIdx + 1}</em><span>${matHtml}</span></p></div>
-            <div class="wr-roam-ask">判断琥珀标注处的核心漏洞与反驳四宝（只做 1 题）：</div>
+            <div class="wr-roam-ask">判断高亮处的核心漏洞与反驳思路：</div>
             <div class="wr-roam-opts">
               ${curOpts.map((o, i) => {
                 let cls = '';
@@ -820,14 +909,14 @@
             </div>
             ${(!isOk && sameSib) ? `<div class="roam-rem-card">
               <div class="roam-rem-main">
-                <span class="roam-rem-tag">错题同源追击</span>
+                <span class="roam-rem-tag">同型加练</span>
                 <b>同属「[${esc(f.cat7.code)}] ${esc(f.cat7.name)}」· ${esc(label(sameSib.it))}</b>
                 <small>${esc(sameSib.f.quote.slice(0, 56))}…</small>
               </div>
-              <button type="button" class="roam-rem-btn" id="wrRoamChain">练同型片段 →</button>
+              <button type="button" class="roam-rem-btn" id="wrRoamChain" data-chain-key="${esc(sameSib.key)}">练同型片段 →</button>
             </div>` : ''}
             <div class="wr-jump">${renderJumpHtml(f.jump)}</div>
-            <div class="wr-why-box"><span class="wr-why-lbl">破点</span><div class="wr-why-body">${renderReadableWhy(f.why)}</div></div>
+            <div class="wr-why-box"><span class="wr-why-lbl">分析</span><div class="wr-why-body">${renderReadableWhy(f.why)}</div></div>
             ${f.samplePara ? `<details class="wr-mini-fold"><summary>展开 120 字得分示范段</summary><div class="wr-mini-in"><p>${emphInline(f.samplePara)}</p></div></details>` : ''}
             <div class="wr-roam-foot">
               <a class="wr-chain-pill" href="#/writing/read/${it.id}">看整篇真题拆解 →</a>
@@ -838,18 +927,20 @@
           const { it, st } = curItem;
           const kws = st.keywords || [];
           const sameSib = (!isOk && isRev)
-            ? lsPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key)
+            ? lsPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key && !chainSeen.has(x.key))
+              || lsPool.find(x => x.bucket === curItem.bucket && x.key !== curItem.key)
             : null;
           cardHtml = `<section class="wr-mcard wr-roam-card">
             <div class="wr-mh">
               <b>${esc(label(it))} · 论说文审题立意</b>
               <div class="wr-roam-meta">
-                ${chainCount ? `<span class="wr-tr-pill">同源追击 #${chainCount}</span>` : ''}
-                <button type="button" class="wr-tog-btn" id="wrRoamSwap">↻ 换一题</button>
+                ${chainCount ? `<span class="wr-tr-pill">同型加练 #${chainCount}</span>` : ''}
+                ${hasPrev ? '<button type="button" class="wr-tog-btn" id="wrRoamPrev">‹ 上一题</button>' : ''}
+                <button type="button" class="wr-tog-btn" id="wrRoamSwap">换一题</button>
               </div>
             </div>
             <div class="wr-mat wr-roam-mat">${(it.material || []).map((p, i) => `<p class="wr-mp"><em>${i + 1}</em><span>${isRev ? highlightLsKeywords(p, kws) : esc(p)}</span></p>`).join('')}</div>
-            <div class="wr-roam-ask">判断材料类型并选出最稳妥的「原词立意」（只做 1 题）：</div>
+            <div class="wr-roam-ask">判断材料类型，选出最稳妥的中心论点：</div>
             <div class="wr-roam-opts">
               ${curOpts.map((o, i) => {
                 let cls = '';
@@ -869,11 +960,11 @@
             </div>
             ${(!isOk && sameSib) ? `<div class="roam-rem-card">
               <div class="roam-rem-main">
-                <span class="roam-rem-tag">错题同源追击</span>
+                <span class="roam-rem-tag">同型加练</span>
                 <b>同类「${esc(st.matType)}」审题 · ${esc(label(sameSib.it))}</b>
                 <small>${esc((sameSib.it.material || [''])[0].slice(0, 56))}…</small>
               </div>
-              <button type="button" class="roam-rem-btn" id="wrRoamChain">练同类审题 →</button>
+              <button type="button" class="roam-rem-btn" id="wrRoamChain" data-chain-key="${esc(sameSib.key)}">练同类审题 →</button>
             </div>` : ''}
             ${kws.length ? `<div class="wr-orig-row"><span class="wr-orig-lbl">标题必含原词</span>${kws.map(k => `<span class="wr-orig-kw">${esc(k)}</span>`).join('')}</div>` : ''}
             ${(st.redlines && st.redlines.length) ? `<div class="wr-redlines"><div class="wr-rl-head">跑题红线</div>${st.redlines.slice(0, 2).map(renderRedlineItem).join('')}</div>` : ''}
@@ -885,12 +976,12 @@
         }
 
         box.innerHTML = `<div class="wr-kit-bar">
-          <div><b>写作随机一题</b><span>分层遍历 ${visN}/${totBuckets} 类${stR.cycle > 1 ? ' · 第' + stR.cycle + '轮' : ''} · 答错自动推荐同型真题</span></div>
+          <div><b>单题小练</b><span>已覆盖 ${visN}/${totBuckets} 类${stR.cycle > 1 ? ' · 第' + stR.cycle + '轮' : ''} · 做错自动补同型</span></div>
           <a class="wr-kit-print" href="#/writing/guide/${part}" style="text-decoration:none;display:inline-flex;align-items:center">看方法</a>
         </div>
         <div class="seg sm2 wr-gseg">
-          <button type="button" class="${part === 'lz' ? 'on' : ''}" data-rp="lz">论效漏洞微练</button>
-          <button type="button" class="${part === 'ls' ? 'on' : ''}" data-rp="ls">论说审题微练</button>
+          <button type="button" class="${part === 'lz' ? 'on' : ''}" data-rp="lz">论效漏洞小练</button>
+          <button type="button" class="${part === 'ls' ? 'on' : ''}" data-rp="ls">论说审题小练</button>
         </div>
         ${cardHtml}`;
 
@@ -898,50 +989,84 @@
         box.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => {
           if (b.dataset.rp === part) return;
           part = b.dataset.rp;
-          loadQuestion('', false);
+          try { history.replaceState(null, '', '#/writing/roam/' + part); } catch {}
+          curItem = null;
+          loadQuestion('', false, true);
           paint();
         });
         box.querySelectorAll('[data-ropt]').forEach(b => b.onclick = () => {
           if (pickedIdx >= 0) return;
           pickedIdx = +b.dataset.ropt;
           const ok = !!(curOpts[pickedIdx] && curOpts[pickedIdx].ok);
-          if (ok && curItem) {
-            const st = wrRoamState(part);
-            if (st.visited.indexOf(curItem.bucket) < 0) st.visited.push(curItem.bucket);
-            save();
+          const st = wrRoamState(part);
+          if (curItem) snapMap[curItem.key] = { opts: curOpts, pickedIdx };
+          if (st.pendingKey === (curItem && curItem.key)) st.pendingKey = '';
+          if (curItem) {
+            if (ok) {
+              if (st.visited.indexOf(curItem.bucket) < 0) st.visited.push(curItem.bucket);
+              if (st.weak[curItem.bucket] > 0) st.weak[curItem.bucket] = Math.max(0, st.weak[curItem.bucket] - 1);
+            } else {
+              st.weak[curItem.bucket] = (st.weak[curItem.bucket] || 0) + 1;
+            }
           }
+          save();
           paint();
         });
+        const pv = box.querySelector('#wrRoamPrev');
+        if (pv) pv.onclick = () => { loadPrevQuestion(); paint(); };
         const sw = box.querySelector('#wrRoamSwap');
-        if (sw) sw.onclick = () => { loadQuestion('', false); paint(); };
+        if (sw) sw.onclick = () => { loadQuestion('', false, false); paint(); };
         const nx = box.querySelector('#wrRoamNext');
-        if (nx) nx.onclick = () => { loadQuestion('', false); paint(); };
+        if (nx) nx.onclick = () => { loadQuestion('', false, false); paint(); };
         const ch = box.querySelector('#wrRoamChain');
-        if (ch) ch.onclick = () => { loadQuestion(curItem ? curItem.bucket : '', true); paint(); };
+        if (ch) ch.onclick = () => {
+          if (curItem) chainSeen.add(curItem.key);
+          loadQuestion(curItem ? curItem.bucket : '', true, false, ch.getAttribute('data-chain-key') || '');
+          paint();
+        };
       };
       paint();
     }, null, 0);
-    document.title = '写作随机一题 · avanger';
+    document.title = '单题小练 · avanger';
   }
 
   /* ───────────── 3. 写作方法速览 (#/writing/guide) ───────────── */
   function buildGuidePrintHtml() {
+    const D1 = window.AV_WR_1DAY || null;
+    if (D1 && D1.tab2Lz && D1.tab3Ls) {
+      const L = D1.tab2Lz, S3 = D1.tab3Ls, bp = L.blueprint6;
+      return `<div class="avp-head">
+        <div><h1>管综写作 · 方法速查 A4 版</h1><p>管综 65 分 · 55 分钟 · 论效 600–660 字 · 论说 700–780 字</p></div>
+        <div class="avp-meta">avanger · A4 考前速查</div>
+      </div>
+      <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（25 分钟 · 600–660 字）</b><span>审题三步 + 5 类常见漏洞 + 六段骨架</span></div>
+        <div class="avp-card"><b>审题三步</b>${(L.steps3 || []).map(s => `<p>• <b>${esc(s.title)}：</b>${esc(s.desc)}</p>`).join('')}</div>
+        <div class="avp-card"><b>5 类常见漏洞与破点</b>${(L.funnel5 || []).map(f => `<p>• <b>${esc(f.name)}（${esc(f.freq)}）：</b>${esc(f.action)}</p>`).join('')}</div>
+        <div class="avp-card"><b>十大拆桥思路</b>${(L.router10 || []).map(r => `<p>• <b>${esc(r.name)}：</b>${esc(r.trigger)} —— ${esc(r.action)}</p>`).join('')}</div>
+        <div class="avp-card"><b>六段成文骨架</b><p>• 标题：中心论点 + 「吗？」（≤16 字）</p><p>• 开头：${esc(bp.openShort)}</p><p>• 本论 4 段：${esc(bp.bodyRule)}</p><p>• 结尾：${esc(bp.closeShort)}</p><p>• 措辞：${esc(bp.wording)}</p></div>
+      </div>
+      <div class="avp-unit avp-break"><div class="avp-uh"><b>二、论说文（30 分钟 · 700–780 字）</b><span>审题三步 + 4 类题型 + 反序构思法</span></div>
+        <div class="avp-card"><b>审题立意三步</b>${(S3.formula3 || []).map(f => `<p>• <b>${esc(f.title)}：</b>${esc(f.desc)}</p>`).join('')}</div>
+        <div class="avp-card"><b>4 类题型判定</b>${(S3.types4 || []).map(t => `<p>• <b>${esc(t.name)}（${esc(t.freq)}）：</b>${esc(t.rule)}</p>`).join('')}</div>
+        <div class="avp-card"><b>反序构思法（先写客观现状，再推好处）</b>${((S3.reverseAssoc && S3.reverseAssoc.tiers) || []).map(t => `<p>• <b>${esc(t.k)}：</b>${esc(t.v)}</p>`).join('')}</div>
+      </div>`;
+    }
     const lz = M.lz || {}, ls = M.ls || {};
     const st = lz.structure || {};
     return `<div class="avp-head">
-      <div><h1>管综写作 · 一类卷方法速览 1 页纸</h1><p>论效 25 分钟三步 + 强混不绝全白充 + 反驳四宝 · 论说审题三步 + 四大结构 + 论证四招</p></div>
-      <div class="avp-meta">avanger · A4 考前速记</div>
+      <div><h1>管综写作 · 方法速查 A4 版</h1><p>论效 25 分钟三步 + 常见漏洞分析 · 论说审题三步 + 常用结构与论证方法</p></div>
+      <div class="avp-meta">avanger · A4 考前速查</div>
     </div>
-    <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（25 分钟 · 630 字 · 4+4 原则）</b><span>核心：指出不同，断开联系</span></div>
+    <div class="avp-unit"><div class="avp-uh"><b>一、论证有效性分析（25 分钟 · 630 字）</b><span>核心：指出不同，断开联系</span></div>
       <div class="avp-card"><b>三步提速</b>${(lz.steps || []).map(s => `<p>• <b>${esc(s.time)} ${esc(s.title)}：</b>${esc(s.desc)}</p>`).join('')}</div>
-      <div class="avp-card"><b>七大错误「强混不绝全白充」（${esc(lz.ironRule || '')}）</b>${(lz.sevenTypes || []).map(t => `<p>• <b>[${esc(t.code)}] ${esc(t.name)}（${esc(t.lesion)}）：</b>${esc(t.how)}</p>`).join('')}</div>
-      <div class="avp-card"><b>反驳四宝</b>${(lz.fourTreasures || []).map(t => `<p>• <b>${esc(t.no)}、${esc(t.name)}（${esc(t.cue)}）：</b>${esc(t.desc)}</p>`).join('')}</div>
-      <div class="avp-card"><b>4+4 必会模板</b>${(st.rows || []).map(([k, w, v]) => `<p>• <b>${esc(k)}（${esc(w)}）：</b>${esc(v)}</p>`).join('')}</div>
+      <div class="avp-card"><b>常见错误类型</b>${(lz.sevenTypes || []).map(t => `<p>• <b>${esc(t.name)}（${esc(t.lesion)}）：</b>${esc(t.how)}</p>`).join('')}</div>
+      <div class="avp-card"><b>反驳思路</b>${(lz.fourTreasures || []).map(t => `<p>• <b>${esc(t.no)}、${esc(t.name)}（${esc(t.cue)}）：</b>${esc(t.desc)}</p>`).join('')}</div>
+      <div class="avp-card"><b>成文模板</b>${(st.rows || []).map(([k, w, v]) => `<p>• <b>${esc(k)}（${esc(w)}）：</b>${esc(v)}</p>`).join('')}</div>
     </div>
-    <div class="avp-unit avp-break"><div class="avp-uh"><b>二、论说文（23–30 分钟 · 700 字 · 4+4 原则）</b><span>审题占 70% · 找不到原词即跑题</span></div>
-      <div class="avp-card"><b>审题立意三步（读三遍 · 写原词 · 求稳妥）</b>${(ls.shentiSteps || []).map(s => `<p>• <b>${esc(s.step)}：</b>${esc(s.desc)}</p>`).join('')}</div>
-      <div class="avp-card"><b>四大高分通用结构</b>${(ls.fourStructs || []).map(s => `<p>• <b>${esc(s.name)}（${esc(s.fit)}）：</b>${esc(s.p1)} → ${esc(s.p2)} → ${esc(s.p3)}</p>`).join('')}</div>
-      <div class="avp-card"><b>论证四招（解决每段写不满 200 字）</b>${(ls.fourMoves || []).map(m => `<p>• <b>${esc(m.label)}【${esc(m.formula)}】：</b>${esc(m.desc)}</p>`).join('')}</div>
+    <div class="avp-unit avp-break"><div class="avp-uh"><b>二、论说文（30 分钟 · 700 字）</b><span>审题立意 · 紧扣原词</span></div>
+      <div class="avp-card"><b>审题立意三步</b>${(ls.shentiSteps || []).map(s => `<p>• <b>${esc(s.step)}：</b>${esc(s.desc)}</p>`).join('')}</div>
+      <div class="avp-card"><b>四大常用结构</b>${(ls.fourStructs || []).map(s => `<p>• <b>${esc(s.name)}（${esc(s.fit)}）：</b>${esc(s.p1)} → ${esc(s.p2)} → ${esc(s.p3)}</p>`).join('')}</div>
+      <div class="avp-card"><b>常用论证方法</b>${(ls.fourMoves || []).map(m => `<p>• <b>${esc(m.label)}【${esc(m.formula)}】：</b>${esc(m.desc)}</p>`).join('')}</div>
     </div>`;
   }
 
@@ -968,15 +1093,9 @@
       let scKey = 'personal';
       const readChk = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
       const writeChk = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-      const seg4 = p => `<div class="wr1-para">
-        <div class="wr1-ptag">${esc(p.tag || '分析段')}</div>
-        <p><span class="wr1-c-claim">${esc(p.claim || '')}</span><span class="wr1-c-issue">${esc(p.issue || '')}</span><span class="wr1-c-merit">${esc(p.merit || '')}</span><span class="wr1-c-ben">${esc(p.benefit || '')}</span></p>
-      </div>`;
-      const legend4 = `<div class="wr1-legend">
-        <span><i style="background:#2563eb"></i>分论点</span>
-        <span><i style="background:#d97706"></i>不足/要求/困难</span>
-        <span><i style="background:#059669"></i>优点</span>
-        <span><i style="background:#7c3aed"></i>好处</span>
+      const linearDemoPara = p => `<div class="wr-lin-para">
+        <p><strong class="wr-lead-claim">${esc(p.claim || '')}</strong>${esc(p.issue || '')}${esc(p.merit || '')}${esc(p.benefit || '')}</p>
+        <div class="wr-lin-cue">结构：${esc(p.tag || '客观现状 → 作用 → 好处')}</div>
       </div>`;
 
       mountFrame('写作方法', '#/writing', function (box) {
@@ -987,92 +1106,112 @@
             const L = D1.tab2Lz;
             const rows10 = L.router10.filter(r => rf === 'all' || r.branch === rf);
             const bp = L.blueprint6;
-            const d15 = L.demo2015;
             inner = `<section class="wr-mcard">
-              <div class="wr-mh"><b>审题三步与 5 层漏斗</b></div>
-              <div class="wr-3steps" style="margin-bottom:10px">${L.steps3.map(s => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(s.no)}</span><b>${esc(s.title)}</b></div><p>${esc(s.desc)}</p></div>`).join('')}</div>
-              <div class="wr-7list">${L.funnel5.map(f => `<div class="wr-7row">
-                <span class="wr-7code">L${esc(f.ord)}</span>
-                <div class="wr-7body">
-                  <div class="wr-7head"><b>${esc(f.name)}</b><em>${esc(f.freq)}</em></div>
-                  <p class="wr-7cue"><b>识别：</b>${esc(f.signal)}</p>
-                  <p class="wr-7how"><b>打法：</b>${esc(f.action)}</p>
-                  <p class="wr-7ex">${esc(f.ex)}</p>
-                </div>
+              <div class="wr-mh"><b>审题三步</b></div>
+              <div class="wr-lin-list">${L.steps3.map(s => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><span class="wr-lin-ord">0${esc(s.no)}</span><b>${esc(s.title)}</b></div>
+                <p class="wr-lin-p">${esc(s.desc)}</p>
               </div>`).join('')}</div>
             </section>
+
             <section class="wr-mcard">
-              <div class="wr-mh"><b>十大解题思路</b></div>
+              <div class="wr-mh"><b>5 类常见漏洞与破点</b></div>
+              <div class="wr-lin-list">${L.funnel5.map(f => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><b>${esc(f.name)}</b><span class="wr-meta-tag">${esc(f.freq)}</span></div>
+                <p class="wr-lin-p">识别：${esc(f.signal)}</p>
+                <p class="wr-lin-p">破点：${esc(f.action)}</p>
+                <p class="wr-lin-ex">${esc(f.ex)}</p>
+              </div>`).join('')}</div>
+            </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>十大拆桥思路</b></div>
               <div class="wr1-pills">
-                <button type="button" class="wr1-pill${rf === 'all' ? ' on' : ''}" data-rf="all">全部</button>
+                <button type="button" class="wr1-pill${rf === 'all' ? ' on' : ''}" data-rf="all">全部 10</button>
                 <button type="button" class="wr1-pill${rf === 'measure' ? ' on' : ''}" data-rf="measure">措施 3</button>
                 <button type="button" class="wr1-pill${rf === 'causal' ? ' on' : ''}" data-rf="causal">因果 7</button>
               </div>
-              <div class="wr-7list">${rows10.map(r => `<div class="wr-7row">
-                <span class="wr-7code">${r.no}</span>
-                <div class="wr-7body">
-                  <div class="wr-7head"><b>${esc(r.name)}</b><em>${esc(r.order)}</em></div>
-                  <p class="wr-7cue"><b>触发：</b>${esc(r.trigger)}</p>
-                  <p class="wr-7how"><b>打法：</b>${esc(r.action)}</p>
-                  <p class="wr-7ex">${esc(r.ex)}</p>
-                </div>
+              <div class="wr-lin-list">${rows10.map(r => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><span class="wr-lin-ord">${String(r.no).padStart(2, '0')}</span><b>${esc(r.name)}</b><span class="wr-meta-tag">${esc(r.order)}</span></div>
+                <p class="wr-lin-p">${esc(r.trigger)} —— ${esc(r.action)}</p>
+                <p class="wr-lin-ex">${esc(r.ex)}</p>
               </div>`).join('')}</div>
-              <div class="wr-iron-bar" style="margin-top:10px"><b>他因词库 · 国家社会：</b>${esc(L.altFactors.nation)}<br><b>企业治理：</b>${esc(L.altFactors.company)}</div>
+              <details class="wr-fold" style="margin-top:12px">
+                <summary><b>常用他因词库（国家社会 / 企业治理）</b><span>词穷时直接取用</span></summary>
+                <div class="wr-comp-in">
+                  <p class="wr-lin-p" style="margin-bottom:8px">${esc(L.altFactors.nation)}</p>
+                  <p class="wr-lin-p">${esc(L.altFactors.company)}</p>
+                </div>
+              </details>
             </section>
+
             <section class="wr-mcard">
-              <div class="wr-mh"><b>六段成文模板</b></div>
-              <div class="wr-tbl-wrap"><table class="wr-tbl"><tbody>
-                <tr><td class="mono">标题</td><td>${esc(bp.titleRule)}</td></tr>
-                <tr><td class="mono">开头简版</td><td>${esc(bp.openShort)}</td></tr>
-                <tr><td class="mono">开头长版</td><td>${esc(bp.openLong)}</td></tr>
-                <tr><td class="mono">本论 4 段</td><td>${esc(bp.bodyRule)}</td></tr>
-                ${bp.commentStyles.map(c => `<tr><td class="mono">${esc(c.k.split('（')[0])}</td><td>${esc(c.v)}</td></tr>`).join('')}
-                <tr><td class="mono">结尾</td><td>${esc(bp.closeShort)}</td></tr>
-                <tr><td class="mono">措辞</td><td>${esc(bp.wording)}</td></tr>
-              </tbody></table></div>
-            </section>
-            <section class="wr-mcard">
-              <div class="wr-mh"><b>2015 真题示范</b><span class="mono">${esc(d15.words)}</span></div>
-              <div class="wr1-legend"><span><i style="background:#2563eb"></i>评论</span><span><i style="background:#64748b"></i>分析</span></div>
-              <div class="wr-essay" style="border-top:0;padding:4px 0 0">
-                <h3>${esc(d15.title)}</h3>
-                <p>${esc(d15.open)}</p>
-                ${d15.body.map(b => `<p><span class="wr1-c-claim">${esc(b.comment)}</span><span>${esc(b.analysis)}</span></p>`).join('')}
-                <p>${esc(d15.close)}</p>
+              <div class="wr-mh"><b>六段成文骨架（照卷面顺序写）</b></div>
+              <div class="wr-bp-sheet">
+                <div class="wr-bp-title">中心论点 + 「吗？」（居中，不超过 16 字）</div>
+                <p class="wr-bp-note">不用通用标题（如“似是而非的论证”）、不立论、不写成“是否应该”。</p>
+                <div class="wr-bp-sec">
+                  <div class="wr-bp-lbl">第 1 段 · 开头（二选一）</div>
+                  <p>${esc(bp.openShort)}</p>
+                  <p class="wr-bp-alt">${esc(bp.openLong)}</p>
+                </div>
+                <div class="wr-bp-sec">
+                  <div class="wr-bp-lbl">第 2–5 段 · 本论 4 段（首先 / 其次 / 再次 / 最后）</div>
+                  <p>${esc(bp.bodyRule)}</p>
+                  <div class="wr-bp-openers">${bp.commentStyles.map(c => `<div><b>${esc(c.k.split('（')[0])}：</b>${esc(c.v)}</div>`).join('')}</div>
+                </div>
+                <div class="wr-bp-sec">
+                  <div class="wr-bp-lbl">第 6 段 · 结尾</div>
+                  <p>${esc(bp.closeShort)}</p>
+                </div>
+                <p class="wr-bp-wording">${esc(bp.wording)}</p>
               </div>
             </section>`;
           } else if (tab === 'ls') {
             const S3 = D1.tab3Ls;
             const cur = S3.reverseAssoc.presets[scKey] || S3.reverseAssoc.presets.personal;
             inner = `<section class="wr-mcard">
-              <div class="wr-mh"><b>三步立意与 4 类题型</b></div>
-              <div class="wr-3steps" style="margin-bottom:10px">${S3.formula3.map(f => `<div class="wr-3step"><div class="wr-3sh"><span class="wr-3time">步 ${esc(f.no)}</span><b>${esc(f.title)}</b></div><p>${esc(f.desc)}</p></div>`).join('')}</div>
-              <div class="wr-4words">${S3.types4.map(t => `<div class="wr-4w"><div class="wr-tr-head"><b>${esc(t.name)}</b><span class="wr-tr-tag">${esc(t.freq)}</span></div><span>${esc(t.rule)}</span></div>`).join('')}</div>
+              <div class="wr-mh"><b>审题立意三步</b></div>
+              <div class="wr-lin-list">${S3.formula3.map(f => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><span class="wr-lin-ord">0${esc(f.no)}</span><b>${esc(f.title)}</b></div>
+                <p class="wr-lin-p">${esc(f.desc)}</p>
+              </div>`).join('')}</div>
             </section>
+
             <section class="wr-mcard">
-              <div class="wr-mh"><b>反向“联想法”</b></div>
-              <div class="wr-3steps" style="margin-bottom:10px">${S3.reverseAssoc.tiers.map(t => `<div class="wr-3step"><div class="wr-3sh"><b>${esc(t.k)}</b></div><p>${esc(t.v)}</p></div>`).join('')}</div>
-              <div class="wr1-pills">${Object.keys(S3.reverseAssoc.presets).map(k => `<button type="button" class="wr1-pill${scKey === k ? ' on' : ''}" data-sc="${k}">${esc(S3.reverseAssoc.presets[k].label)}</button>`).join('')}</div>
-              <div class="wr-iron-bar" style="margin-bottom:10px">${esc(cur.mapping)}</div>
-              ${legend4}
-              <div class="wr-mh" style="margin:6px 0 8px"><b>${esc(cur.demoTitle)}</b></div>
-              <div class="wr1-plist">${cur.paras.map(seg4).join('')}</div>
-              ${cur.demo2Paras ? `<div class="wr-mh" style="margin:14px 0 8px"><b>${esc(cur.demo2Title)}</b></div><div class="wr1-plist">${cur.demo2Paras.map(seg4).join('')}</div>` : ''}
+              <div class="wr-mh"><b>4 类题型判定</b></div>
+              <div class="wr-lin-list">${S3.types4.map(t => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><b>${esc(t.name)}</b><span class="wr-meta-tag">${esc(t.freq)}</span></div>
+                <p class="wr-lin-p">${esc(t.rule)}</p>
+              </div>`).join('')}</div>
             </section>
+
+            <section class="wr-mcard">
+              <div class="wr-mh"><b>反序构思法（先写客观现状，再推好处）</b></div>
+              <div class="wr-lin-list" style="margin-bottom:12px">${S3.reverseAssoc.tiers.map(t => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><b>${esc(t.k)}</b></div>
+                <p class="wr-lin-p">${esc(t.v)}</p>
+              </div>`).join('')}</div>
+              <div class="wr1-pills">${Object.keys(S3.reverseAssoc.presets).map(k => `<button type="button" class="wr1-pill${scKey === k ? ' on' : ''}" data-sc="${k}">${esc(S3.reverseAssoc.presets[k].label)}</button>`).join('')}</div>
+              <p class="wr-lin-ex" style="margin-bottom:10px">${esc(cur.mapping)}</p>
+              <div class="wr-sub-title">${esc(cur.demoTitle)}</div>
+              <div class="wr1-plist">${cur.paras.map(linearDemoPara).join('')}</div>
+              ${cur.demo2Paras ? `<div class="wr-sub-title" style="margin-top:14px">${esc(cur.demo2Title)}</div><div class="wr1-plist">${cur.demo2Paras.map(linearDemoPara).join('')}</div>` : ''}
+            </section>
+
             <section class="wr-mcard">
               <div class="wr-mh"><b>2013–2026 管综标准中心论点</b></div>
-              <div class="wr-tbl-wrap"><table class="wr-tbl">
-                <thead><tr><th>年份</th><th>题型</th><th>措施/品质</th><th>中心论点</th></tr></thead>
-                <tbody>${S3.thesisGz.map(r => `<tr><td class="mono">${r.y}</td><td>${esc(r.type)}</td><td>${esc(r.act)}</td><td>${esc(r.thesis)}</td></tr>`).join('')}</tbody>
-              </table></div>
-              <details class="wr-fold" style="margin-top:10px">
-                <summary><b>2021–2026 经综中心论点</b></summary>
-                <div class="wr-comp-in"><div class="wr-tbl-wrap"><table class="wr-tbl">
-                  <thead><tr><th>年份</th><th>措施/品质</th><th>中心论点</th></tr></thead>
-                  <tbody>${S3.thesisJz.map(r => `<tr><td class="mono">${r.y}</td><td>${esc(r.act)}</td><td>${esc(r.thesis)}</td></tr>`).join('')}</tbody>
-                </table></div></div>
+              <div class="wr-lin-list">${S3.thesisGz.map(r => `<div class="wr-lin-item">
+                <div class="wr-lin-h"><span class="wr-lin-ord">${r.y}</span><b>${esc(r.act)}</b><span class="wr-meta-tag">${esc(r.type)}</span></div>
+                <p class="wr-lin-p">${esc(r.thesis)}</p>
+              </div>`).join('')}</div>
+              <details class="wr-fold" style="margin-top:12px">
+                <summary><b>2021–2026 经综中心论点</b><span>6 篇</span></summary>
+                <div class="wr-comp-in wr-lin-list">${S3.thesisJz.map(r => `<div class="wr-lin-item">
+                  <div class="wr-lin-h"><span class="wr-lin-ord">${r.y}</span><b>${esc(r.act)}</b></div>
+                  <p class="wr-lin-p">${esc(r.thesis)}</p>
+                </div>`).join('')}</div>
               </details>
-              <div style="margin-top:10px;font-size:12px;color:var(--mute)">注：论说文成文结构与功能段模板当前${S3.lsEssayStructure === null ? '待补录' : esc(S3.lsEssayStructure)}。</div>
             </section>`;
           } else {
             const cLz = readChk('av.wr.chk.lz.v1');
@@ -1089,7 +1228,7 @@
           }
 
           box.innerHTML = `<div class="wr-kit-bar">
-            <div><b>写作方法</b><span>总分 65 · 55–60m · 论效 600–660 字 · 论说 700–780 字</span></div>
+            <div><b>写作方法</b><span>管综 65 分 · 55 分钟 · 论效 600–660 字 · 论说 700–780 字</span></div>
             <button type="button" class="wr-kit-print" id="wrGuidePrint">打印 A4</button>
           </div>
           <div class="wr1-pills" style="margin-bottom:12px">
@@ -1411,22 +1550,22 @@
           const preds = (window.AV_WR_PLUS.macro && window.AV_WR_PLUS.macro.predict2027) || [];
           inner = `<div class="wr-pack-list">
             ${preds.length ? `<section class="wr-mcard">
-              <div class="wr-mh"><b>2027 高仿真预测实战卡（${preds.length} 道）</b><span class="mono">直接套 M1–M5</span></div>
+              <div class="wr-mh"><b>2027 预测练笔题（${preds.length} 道）</b><span class="mono">直接套 M1–M5</span></div>
               ${preds.map(p => `<article class="wr-pack-card" style="margin-top:8px">
                 <div class="wr-pack-top"><span class="wr-kind ls">概率${esc(p.probability || '高')}</span><b>${esc(p.direction || '')}</b><span class="wp-meta">${esc((p.useModels || []).join('+'))}</span></div>
                 <p class="wr-pack-fact">${esc(p.mockPrompt || '')}</p>
-                <div class="wr-pack-para"><span>考场秒拆方案</span><p>${esc(p.quickPlan || '')}</p></div>
+                <div class="wr-pack-para"><span>考场破题思路</span><p>${esc(p.quickPlan || '')}</p></div>
               </article>`).join('')}
             </section>` : ''}
             ${cram.lsCram && cram.lsCram.superCases ? `<section class="wr-mcard">
-              <div class="wr-mh"><b>5 案通杀 M1–M5（告别死背 40 例）</b><span class="mono">一材多用</span></div>
+              <div class="wr-mh"><b>5 个通用案例（覆盖 M1–M5）</b><span class="mono">一材多用</span></div>
               <div class="wr-4words">${cram.lsCram.superCases.map(c => `<div class="wr-4w">
                 <div class="wr-tr-head"><b>${esc(c.name)}</b><span class="wp-meta">${esc((c.models || []).join('/'))}</span></div>
                 ${(c.angles || []).map(a => `<span>• ${esc(a)}</span>`).join('')}
               </div>`).join('')}</div>
             </section>` : ''}
             ${cram.lzCram && cram.lzCram.flawPhrases ? `<section class="wr-mcard">
-              <div class="wr-mh"><b>论效 F1–F6 卷面人话速抄</b><span class="mono">踩点满百字即停</span></div>
+              <div class="wr-mh"><b>论效 F1–F6 常用分析句</b><span class="mono">每处约 100 字</span></div>
               <div class="wr-7list">${cram.lzCram.flawPhrases.map(f => `<div class="wr-7row">
                 <span class="wr-7code">${esc(f.flawId)}</span>
                 <div class="wr-7body"><b>${esc(f.brainCue)}</b><p class="wr-7how">${esc(f.paperPhrase)}</p></div>
@@ -1466,7 +1605,7 @@
             <button type="button" class="${curPol === '反' ? 'on' : ''}" data-pol="反">反面</button>
           </div>
           <div class="wr-flt">
-            <button type="button" class="${curTheme === 'all' ? 'on' : ''}" data-th="all">全部母题</button>
+            <button type="button" class="${curTheme === 'all' ? 'on' : ''}" data-th="all">全部主题</button>
             ${themes.map(t => `<button type="button" class="${curTheme === t ? 'on' : ''}" data-th="${esc(t)}">${esc(t)}</button>`).join('')}
           </div>
           <div class="wr-pack-list">
@@ -1495,7 +1634,7 @@
           <button type="button" class="wr-kit-print" id="wrKitPrint">打印 A4 速记单</button>
         </div>
         <div class="seg wr-seg">
-          ${hasCram ? `<button type="button" class="${tab === 'cram' ? 'on' : ''}" data-kt="cram">考前急救包</button>` : ''}
+          ${hasCram ? `<button type="button" class="${tab === 'cram' ? 'on' : ''}" data-kt="cram">考前速查</button>` : ''}
           <button type="button" class="${tab === 'traps' ? 'on' : ''}" data-kt="traps">审题防偏 (20)</button>
           <button type="button" class="${tab === 'cases' ? 'on' : ''}" data-kt="cases">商业案例 (40)</button>
           <button type="button" class="${tab === 'templates' ? 'on' : ''}" data-kt="templates">功能句式 (32)</button>
@@ -1522,6 +1661,10 @@
   }
 
   window.addEventListener('hashchange', function () {
-    if ((location.hash || '').indexOf('#/writing') !== 0) { dropPg(); document.title = 'avanger'; }
+    if ((location.hash || '').indexOf('#/writing') !== 0) {
+      dropPg();
+      document.title = 'avanger';
+      try { sessionStorage.removeItem('av.wrOrigin'); sessionStorage.removeItem('av.wrOriginHash'); } catch {}
+    }
   });
 })();

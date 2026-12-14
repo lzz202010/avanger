@@ -1808,7 +1808,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121419';
+  const v = '?v=26121420';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1859,34 +1859,35 @@ function prefetchE2Slice() {
   else setTimeout(run, 400);
 }
 
+let _e2SliceLoadP = null;
 function loadE2Slice(cb) {
   const bv = (window.UFILES && window.UFILES.b) || '26120901';
   ensureStyleSheet('e2-slice.css');
-  const finish = () => {
-    if (window.renderE2Slice) { cb(); return; }
-    const t = document.createElement('script');
-    t.src = 'e2-slice.js?v=' + bv;
-    t.onload = cb;
-    t.onerror = () => toast('英语二切片引擎加载失败');
-    document.head.append(t);
-  };
-  if (window.E2_SLICES) { finish(); return; }
-  if (window.__QS && window.__QS.e2Ready) {
-    window.__QS.e2Ready.then(() => {
-      if (window.E2_SLICES) { finish(); return; }
-      const d = document.createElement('script');
-      d.src = 'patches/e2-slices.js?v=' + bv;
-      d.onload = finish;
-      d.onerror = () => toast('英语二切片数据加载失败');
-      document.head.append(d);
+  if (window.E2_SLICES && window.renderE2Slice) { if (cb) cb(); return; }
+  if (!_e2SliceLoadP) {
+    const loadOne = (src, errMsg) => new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(errMsg));
+      document.head.append(s);
     });
-    return;
+    const ensureData = () => {
+      if (window.E2_SLICES) return Promise.resolve();
+      if (window.__QS && window.__QS.e2Ready) {
+        return window.__QS.e2Ready.then(() => window.E2_SLICES ? undefined : loadOne('patches/e2-slices.js?v=' + bv, '英语二题库加载失败'));
+      }
+      return loadOne('patches/e2-slices.js?v=' + bv, '英语二题库加载失败');
+    };
+    _e2SliceLoadP = ensureData()
+      .then(() => window.renderE2Slice ? undefined : loadOne('e2-slice.js?v=' + bv, '英语二模块加载失败'))
+      .catch(err => {
+        _e2SliceLoadP = null;
+        toast(err && err.message ? err.message : '英语二模块加载失败');
+        throw err;
+      });
   }
-  const d = document.createElement('script');
-  d.src = 'patches/e2-slices.js?v=' + bv;
-  d.onload = finish;
-  d.onerror = () => toast('英语二切片数据加载失败');
-  document.head.append(d);
+  _e2SliceLoadP.then(() => { if (cb) cb(); }).catch(() => {});
 }
 function syncThemeColor() {
   const ds = document.documentElement.dataset;
@@ -1899,7 +1900,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121419';
+  t.src = 'data-math-formulas.js?v=26121420';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1907,7 +1908,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121419';
+  t.src = 'logic-notes-index.js?v=26121420';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2408,33 +2409,43 @@ function viewHomeWR() {
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
   const WR_STARTER = {
     lz: [
-      ['lz2026g', '2026 管综 · 先拆 4 大高频标杆漏洞'],
-      ['lz2023g', '2023 管综 · 概念漂移（紧盯关键词）'],
-      ['lz2020g', '2020 管综 · 绝对词找因素专练'],
-      ['lz2024g', '2024 管综 · 类比与主体反例专练'],
-      ['lz2025g', '2025 管综 · 近年新题综合校准']
+      ['lz2026g', '2026 管综 · 先拆 4 处典型漏洞'],
+      ['lz2023g', '2023 管综 · 概念偷换专练'],
+      ['lz2020g', '2020 管综 · 绝对词与他因专练'],
+      ['lz2024g', '2024 管综 · 类比与主体差异专练'],
+      ['lz2025g', '2025 管综 · 近年真题综合练']
     ],
     ls: [
-      ['ls2026g', '2026 管综 · 原词防偏 + 递进式标杆'],
+      ['ls2026g', '2026 管综 · 原词防偏 + 递进式写法'],
       ['ls2024g', '2024 管综 · 一元定向原词直出'],
-      ['ls2021g', '2021 管综 · 二元结合 A+B 式标杆'],
+      ['ls2021g', '2021 管综 · 二元结合 A+B 写法'],
       ['ls2017g', '2017 管综 · 二元二选一（绝不骑墙）'],
       ['ls2025g', '2025 管综 · 一元开放正反论证']
     ]
   };
   const starter = WR_STARTER[part];
-  let nextItem = starter.find(([id]) => !readMap[id]);
-  let stepNo = nextItem ? starter.indexOf(nextItem) + 1 : 0;
+  const allIds = gzYears.map(y => [part + y + 'g', y + ' 管综 · 历年真题精练'])
+    .concat(jzYears.map(y => [part + y + 'j', '经综 ' + y + ' · 拓展精练']))
+    .concat(mocks.map(([n, lbl]) => [part + 'm' + n, lbl + ' · 模拟实战']));
+  let nextItem = null;
+  let stepNo = 0;
+  let resumeLast = false;
+  if (lastId && lastId.indexOf(part) === 0 && !readMap[lastId]) {
+    const lastHit = starter.find(([id]) => id === lastId) || allIds.find(([id]) => id === lastId);
+    if (lastHit) { nextItem = lastHit; resumeLast = true; }
+  }
   if (!nextItem) {
-    const allIds = gzYears.map(y => [part + y + 'g', y + ' 管综 · 历年真题精校'])
-      .concat(jzYears.map(y => [part + y + 'j', '经综 ' + y + ' · 拓展精校']))
-      .concat(mocks.map(([n, lbl]) => [part + 'm' + n, lbl + ' · 模拟实战']));
+    nextItem = starter.find(([id]) => !readMap[id]);
+    stepNo = nextItem ? starter.indexOf(nextItem) + 1 : 0;
+  }
+  if (!nextItem) {
     nextItem = allIds.find(([id]) => !readMap[id]) || allIds[0];
   }
   const nextWrId = nextItem[0], nextWrDesc = nextItem[1];
   const rInfo = (wr.roam && wr.roam[part]) || { visited: [], cycle: 1 };
   const rTot = part === 'lz' ? 7 : 4;
   const rVis = Math.min(rTot, Array.isArray(rInfo.visited) ? rInfo.visited.length : 0);
+  const hasWrPending = !!(rInfo.pendingKey);
   const renderChip = (id, text) => {
     const done = !!readMap[id];
     const isLast = lastId === id;
@@ -2460,12 +2471,12 @@ function viewHomeWR() {
   </section>
   <div class="roam-bar wr-flow-bar">
     <div class="roam-info">
-      <div class="roam-t"><b>${stepNo ? `连续精练 · 第 ${stepNo} 站` : '下一步精练'}</b><span class="roam-pill mono">微练 ${rVis}/${rTot} 类</span></div>
+      <div class="roam-t"><b>${resumeLast ? '继续上次精练' : (stepNo ? `真题精练 · 第 ${stepNo} 篇` : '下一步精练')}</b><span class="roam-pill mono">小练 ${rVis}/${rTot} 类</span></div>
       <span class="roam-sub">${esc(nextWrDesc)}</span>
     </div>
     <div class="roam-acts">
       <a class="roam-sec-btn" href="#/writing/read/${nextWrId}">继续精练</a>
-      <a class="roam-go" href="#/writing/roam/${part}">随机一题 →</a>
+      <a class="roam-go" href="#/writing/roam/${part}">${hasWrPending ? '继续小练 →' : '小练一题 →'}</a>
     </div>
   </div>
   <div class="tp-mod">
@@ -2545,7 +2556,9 @@ function readE2Summary() {
   const dueV = vList.filter(x => !x.due || x.due <= now).length;
   const wrong = normalizeE2WrongMap();
   const transMap = load('e2.trans.v1', {}) || {};
-  const transN = Object.keys(transMap).filter(k => String(transMap[k] || '').trim()).length;
+  const transSkip = (window.AV_E2_TRANS_REF && Array.isArray(window.AV_E2_TRANS_REF.skip)) ? new Set(window.AV_E2_TRANS_REF.skip) : null;
+  const rawTransN = Object.keys(transMap).filter(k => (!transSkip || !transSkip.has(k)) && String(transMap[k] || '').trim()).length;
+  const transN = Math.min(133, rawTransN);
   let lastY = 0;
   try { lastY = +localStorage.getItem('e2.lastYear') || 0; } catch (e) {}
   if (lastY < 2010 || lastY > 2025) lastY = 0;
@@ -2563,6 +2576,13 @@ function readE2Summary() {
 function viewHomeE2() {
   const e2 = readE2Summary();
   const ansAll = load('e2.myans', {}) || {};
+  const sliceSt = load('e2.slice.v1', {}) || {};
+  const pendObj = (sliceSt.pending && typeof sliceSt.pending === 'object') ? sliceSt.pending : {};
+  let e2PendingSec = 'all', e2PendingId = '';
+  for (const sKey of ['all', 'reading', 'cloze', 'partb']) {
+    if (pendObj[sKey]) { e2PendingSec = sKey; e2PendingId = pendObj[sKey]; break; }
+  }
+  const e2RoamHref = e2PendingId && e2PendingSec !== 'all' ? `#/e2/roam/${e2PendingSec}` : '#/e2/roam';
   const years = [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010];
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
@@ -2577,19 +2597,19 @@ function viewHomeE2() {
   </section>
   <div class="roam-bar">
     <div class="roam-info">
-      <div class="roam-t"><b>随机刷题</b><span class="roam-pill mono">已刷 ${e2.doneQ}/720</span></div>
-      <span class="roam-sub">阅读 · 完形 · 新题型切片直刷，答错自动推同源题</span>
+      <div class="roam-t"><b>${e2PendingId ? '继续上一题' : '刷一题'}</b><span class="roam-pill mono">已刷 ${e2.doneQ}/720</span></div>
+      <span class="roam-sub">${e2PendingId ? '上次未做完 · 题号 ' + esc(e2PendingId) : '阅读 · 完形 · 新题型逐题练习，错题自动补同型'}</span>
     </div>
-    <a class="roam-go" href="#/e2/roam">开始刷题 →</a>
+    <a class="roam-go" href="${e2RoamHref}">${e2PendingId ? '继续 →' : '刷一题 →'}</a>
   </div>
   <div class="e2h-hero" style="margin-top:10px">
     <a class="e2h-hcard" href="#/e2/writing">
       <div class="e2h-htop"><b>英语二作文</b><span class="e2h-pts">25 分</span></div>
-      <p>2010–2025 真题图表练笔 · 模板句库 · 默写</p>
+      <p>大小作文通用骨架 · SMILE BAR · 16 年真题原图</p>
     </a>
     <a class="e2h-hcard" href="#/e2/trans">
       <div class="e2h-htop"><b>长难句精翻</b><span class="e2h-pts">15 分</span></div>
-      <p>171 句真题意群断句顺译${e2.transN ? ' · 已练 ' + e2.transN + ' 句' : ''}</p>
+      <p>133 句真题 · 意群断句与参考译文${e2.transN ? ' · 已掌握 ' + e2.transN + ' 句' : ''}</p>
     </a>
   </div>
   <div class="tp-mod">
@@ -2789,12 +2809,17 @@ function viewHome() {
     const totN = totOverride || st.tot || (subj === 'math' ? 50 : 23);
     const visN = Math.min(totN, (st.visited || []).length);
     const cyc = st.cycle || 1;
+    const hasPending = Array.isArray(st.pendingIds) && st.pendingIds.length > 0;
+    const pQ = hasPending && DATA[subj] && DATA[subj].byId ? DATA[subj].byId[st.pendingIds[0]] : null;
+    const pendingSub = pQ
+      ? `上次未做完 · ${pQ.src}${pQ.sub ? ' · ' + pQ.sub : ''}`
+      : (st.pendingDesc ? `上次未做完 · ${st.pendingDesc}` : '上次未做完，点此继续');
     rb.innerHTML = `<div class="roam-bar">
       <div class="roam-info">
-        <div class="roam-t"><b>随机一题</b><span class="roam-pill mono">遍历 ${visN}/${totN} 型${cyc > 1 ? ' · 第' + cyc + '轮' : ''}</span></div>
-        <span class="roam-sub">分层随机遍历全母型 · 答错自动推荐同源题</span>
+        <div class="roam-t"><b>${hasPending ? '继续上一题' : '刷一题'}</b><span class="roam-pill mono">${visN}/${totN} 型${cyc > 1 ? ' · 第' + cyc + '轮' : ''}</span></div>
+        <span class="roam-sub">${hasPending ? esc(pendingSub) : '按薄弱考点推进，做错自动补同型'}</span>
       </div>
-      <button type="button" class="roam-go" id="homeRoamBtn">随机一题 →</button>
+      <button type="button" class="roam-go" id="homeRoamBtn">${hasPending ? '继续 →' : '刷一题 →'}</button>
     </div>`;
     const btn = $('#homeRoamBtn');
     if (btn) btn.onclick = () => startRoam(subj);
@@ -3254,13 +3279,27 @@ const CONCEPT_GRAPH = {
 function roamStateOf(subj) {
   S.roam = S.roam || {};
   if (!S.roam[subj] || typeof S.roam[subj] !== 'object') {
-    S.roam[subj] = { cycle: 1, visited: [], recentIds: [], tot: subj === 'math' ? 50 : 23 };
+    S.roam[subj] = { cycle: 1, visited: [], recentIds: [], tot: subj === 'math' ? 50 : 23, pendingIds: [], pendingAns: {}, pendingRecTag: '', pendingDesc: '', hist: [] };
   }
   const st = S.roam[subj];
   if (!Array.isArray(st.visited)) st.visited = [];
   if (!Array.isArray(st.recentIds)) st.recentIds = [];
+  if (!Array.isArray(st.pendingIds)) st.pendingIds = [];
+  if (!st.pendingAns || typeof st.pendingAns !== 'object') st.pendingAns = {};
+  if (!Array.isArray(st.hist)) st.hist = [];
   if (!st.cycle || st.cycle < 1) st.cycle = 1;
   return st;
+}
+function pushRoamHistList(arr, ids) {
+  if (!Array.isArray(arr) || !Array.isArray(ids) || !ids.length) return arr || [];
+  const sig = ids.join(',');
+  const out = arr.filter(h => Array.isArray(h) && h.join(',') !== sig);
+  out.push(ids.slice());
+  return out.length > 20 ? out.slice(-20) : out;
+}
+function pushRoamHist(st, ids) {
+  if (!st || !Array.isArray(ids) || !ids.length) return;
+  st.hist = pushRoamHistList(st.hist || [], ids);
 }
 
 function markRoamVisited(subj, q) {
@@ -3271,7 +3310,7 @@ function markRoamVisited(subj, q) {
   if (st.tot && st.visited.length >= st.tot) {
     st.cycle = (st.cycle || 1) + 1;
     st.visited = [];
-    toast(`已完成第 ${st.cycle - 1} 轮全母型遍历，开启第 ${st.cycle} 轮！`);
+    toast(`已完成第 ${st.cycle - 1} 轮题型练习，开启第 ${st.cycle} 轮`);
   }
   st.recentIds = [q.id].concat(st.recentIds.filter(x => x !== q.id)).slice(0, 40);
 }
@@ -3288,6 +3327,31 @@ function pickRoamQuestion(d, subj, opts) {
     pool = d.qs.filter(q => !q.skip && (!opts.tid || q.t === opts.tid) && (!opts.sub || (q.sub || q.t) === opts.sub));
   }
   if (!pool.length) return null;
+
+  const now = Date.now();
+  if (!opts.tid && !opts.sub) {
+    const recent5 = new Set((st.recentIds || []).slice(0, 5));
+    if (opts.excludeId) recent5.add(opts.excludeId);
+    const dueReview = pool.filter(q => {
+      if (recent5.has(q.id) || q.grp) return false;
+      const c = S.cards[q.id];
+      return c && (isWrongC(c) || fsrsRecall(c, now) < 0.82);
+    });
+    if (dueReview.length && Math.random() < 0.30) {
+      dueReview.sort((a, b) => {
+        const ca = S.cards[a.id], cb = S.cards[b.id];
+        const sa = (isWrongC(ca) ? 2 : 0) + (1 - fsrsRecall(ca, now));
+        const sb = (isWrongC(cb) ? 2 : 0) + (1 - fsrsRecall(cb, now));
+        return sb - sa;
+      });
+      const topK = dueReview.slice(0, Math.min(4, dueReview.length));
+      const revPick = topK[Math.floor(Math.random() * topK.length)];
+      if (revPick) {
+        st.recentIds = [revPick.id].concat(st.recentIds.filter(x => x !== revPick.id)).slice(0, 40);
+        return revPick;
+      }
+    }
+  }
 
   const buckets = new Map();
   pool.forEach(q => {
@@ -3311,15 +3375,23 @@ function pickRoamQuestion(d, subj, opts) {
     unvisited = keys;
   }
 
+  const recentTids = new Set();
   const lastQ = opts.excludeId ? d.byId[opts.excludeId] : null;
-  const lastTid = lastQ ? lastQ.t : '';
-  const now = Date.now();
+  if (lastQ && lastQ.t) recentTids.add(lastQ.t);
+  (st.recentIds || []).slice(0, 2).forEach(rid => {
+    const rq = d.byId[rid];
+    if (rq && rq.t) recentTids.add(rq.t);
+  });
   const weights = unvisited.map(k => {
     const qs = buckets.get(k);
+    const stSub = subStat(subj, k);
     let w = 1.0;
+    if (stSub.n > 0) w += (1 - stSub.acc) * 1.4;
     if (qs.some(q => S.cards[q.id] && (isWrongC(S.cards[q.id]) || (S.cards[q.id].due && S.cards[q.id].due <= now)))) w += 1.5;
     if (qs.every(q => !S.cards[q.id])) w += 0.9;
-    if (qs[0] && qs[0].t === lastTid && unvisited.length > 2) w *= 0.18;
+    const realRatio = qs.filter(q => q.real).length / Math.max(1, qs.length);
+    w += realRatio * 0.4;
+    if (qs[0] && recentTids.has(qs[0].t) && unvisited.length > 2) w *= 0.22;
     return w;
   });
 
@@ -3338,12 +3410,14 @@ function pickRoamQuestion(d, subj, opts) {
   if (fresh.length) cands = fresh;
   else if (opts.excludeId && cands.length > 1) cands = cands.filter(q => q.id !== opts.excludeId);
 
+  const biasAns = subj === 'math' ? dsBiasAns() : null;
   const scored = cands.map(q => {
     const c = S.cards[q.id];
     let sc = 0;
     if (c && (isWrongC(c) || (c.due && c.due <= now))) sc += 3.0;
     else if (!c) sc += 2.2;
     if (q.real) sc += 0.8;
+    if (biasAns && q.kind === 'cond' && q.ans === biasAns) sc += 0.7;
     sc -= Math.abs(pWin(subj, q) - 0.62) * 1.1;
     sc += Math.random() * 0.5;
     return { q, sc };
@@ -3372,9 +3446,11 @@ function findHomologousNext(d, subj, q, excludeSet) {
   const singles = cands.filter(x => !x.grp);
   const list = singles.length ? singles : cands;
   if (!list.length) return null;
+  const preferReal = S.realOnly !== false;
   list.sort((a, b) => {
     const scoreOf = x => {
       let sc = (x.sub === q.sub ? 10 : 0) + (x.kind === q.kind ? 2 : 0);
+      if (preferReal && x.real) sc += 1.5;
       if (q._toks && x._toks) q._toks.forEach(t => { if (x._toks.has(t)) sc += 2; });
       const c = S.cards[x.id];
       if (!c || isWrongC(c)) sc += 2.5;
@@ -3428,27 +3504,67 @@ function pickRoamWithMacEngine(d, subj, opts) {
 function startRoam(subj, opts) {
   opts = opts || {};
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => pickRoamWithMacEngine(d, subj, opts).then(({ q, recTag }) => {
-      if (!q) { toast('暂无可抽题目'); return; }
-      const ids = [];
-      pushQ({ ids }, d, q);
-      startSession({
-        mode: 'roam',
-        subj: subj,
-        tid: opts.tid || '',
-        ids: ids,
-        recTag: recTag || '',
-        roamChain: 0,
-        seenInRun: ids.slice(),
-        title: opts.tid ? (topicName(subj, opts.tid).split(' · ')[0] + ' · 随机一题') : '随机一题'
+    .then(([d]) => {
+      const st = roamStateOf(subj);
+      if (!opts.tid && !opts.sub && !opts.forceNew && st.pendingIds.length && st.pendingIds.every(x => d.byId[x])) {
+        const ids = st.pendingIds.slice();
+        const savedAns = Object.assign({}, st.pendingAns || {});
+        startSession({
+          mode: 'roam',
+          subj: subj,
+          tid: '',
+          ids: ids,
+          ans: savedAns,
+          recTag: st.pendingRecTag || '',
+          roamChain: 0,
+          roamFwd: [],
+          roamSnap: {},
+          tidHist: [],
+          seenInRun: ids.slice(),
+          title: '刷一题'
+        });
+        return;
+      }
+      return pickRoamWithMacEngine(d, subj, opts).then(({ q, recTag }) => {
+        if (!q) { toast('暂无可抽题目'); return; }
+        const ids = [];
+        pushQ({ ids }, d, q);
+        if (!opts.tid && !opts.sub) {
+          st.pendingIds = ids.slice();
+          st.pendingAns = {};
+          st.pendingRecTag = recTag || '';
+          st.pendingDesc = q.src + (q.sub ? ' · ' + q.sub : '');
+          save();
+        }
+        startSession({
+          mode: 'roam',
+          subj: subj,
+          tid: opts.tid || '',
+          ids: ids,
+          recTag: recTag || '',
+          roamChain: 0,
+          roamFwd: [],
+          roamSnap: {},
+          tidHist: [],
+          seenInRun: ids.slice(),
+          title: opts.tid ? (topicName(subj, opts.tid).split(' · ')[0] + ' · 刷一题') : '刷一题'
+        });
       });
-    }));
+    });
 }
 
 function roamSwapTo(nextQ, chainDelta, recTag) {
   const cur = S.cur;
   if (!cur || !nextQ) return;
   const d = DATA[cur.subj];
+  const st = roamStateOf(cur.subj);
+  cur.roamSnap = cur.roamSnap || {};
+  if (cur.ids && cur.ids.length) {
+    if (cur.ans && Object.keys(cur.ans).length) cur.roamSnap[cur.ids.join(',')] = Object.assign({}, cur.ans);
+    if (cur.tid) cur.tidHist = pushRoamHistList(cur.tidHist || [], cur.ids);
+    else pushRoamHist(st, cur.ids);
+  }
+  cur.roamFwd = [];
   const ids = [];
   pushQ({ ids }, d, nextQ);
   cur.ids = ids;
@@ -3459,6 +3575,45 @@ function roamSwapTo(nextQ, chainDelta, recTag) {
   cur.recTag = recTag || '';
   cur.roamChain = chainDelta > 0 ? ((cur.roamChain || 0) + chainDelta) : 0;
   cur.seenInRun = (cur.seenInRun || []).concat(ids).slice(-25);
+  if (!cur.tid) {
+    st.pendingIds = ids.slice();
+    st.pendingAns = {};
+    st.pendingRecTag = cur.recTag;
+    st.pendingDesc = nextQ.src + (nextQ.sub ? ' · ' + nextQ.sub : '');
+  }
+  save();
+  viewSession();
+}
+
+function roamGoPrev() {
+  const cur = S.cur;
+  if (!cur || cur.mode !== 'roam') return;
+  const d = DATA[cur.subj];
+  const st = roamStateOf(cur.subj);
+  const histArr = cur.tid ? (cur.tidHist = cur.tidHist || []) : st.hist;
+  const curSig = (cur.ids || []).join(',');
+  let prevIds = null;
+  while (histArr.length) {
+    const cand = histArr.pop();
+    if (Array.isArray(cand) && cand.length && cand.every(x => d.byId[x]) && cand.join(',') !== curSig) {
+      prevIds = cand;
+      break;
+    }
+  }
+  if (!prevIds) { toast('没有上一题记录'); return; }
+  cur.roamSnap = cur.roamSnap || {};
+  cur.roamFwd = cur.roamFwd || [];
+  if (cur.ids && cur.ids.length) {
+    if (cur.ans && Object.keys(cur.ans).length) cur.roamSnap[curSig] = Object.assign({}, cur.ans);
+    if (!cur.roamFwd.length || cur.roamFwd[cur.roamFwd.length - 1].join(',') !== curSig) cur.roamFwd.push(cur.ids.slice());
+  }
+  cur.ids = prevIds.slice();
+  cur.i = 0;
+  cur.ans = Object.assign({}, cur.roamSnap[prevIds.join(',')] || {});
+  cur.elim = {};
+  cur.qt = Object.keys(cur.ans).length ? 0 : Date.now();
+  cur.recTag = '';
+  cur.roamChain = 0;
   save();
   viewSession();
 }
@@ -5069,9 +5224,9 @@ function viewSession() {
     const head = isRoam
       ? `<div class="qhead is-roam">
           <a class="x" href="#" id="quit" title="返回">✕</a>
-          <span class="roam-head-pill mono">随机一题 · ${rVis}/${rTot} 型</span>
-          ${cur.roamChain ? `<span class="qtag hot">同源追击 #${cur.roamChain}</span>` : ''}
-          <button type="button" class="roam-swap-btn" id="roamSwapTop" title="刷新随机新题">↻ 换一题</button>
+          <span class="roam-head-pill mono">刷一题 · ${rVis}/${rTot}</span>
+          ${cur.roamChain ? `<span class="qtag hot">同型加练 #${cur.roamChain}</span>` : ''}
+          <button type="button" class="roam-swap-btn" id="roamSwapTop" title="换一题">换一题</button>
           <span class="clock mono" id="clock"></span>
         </div>`
       : `<div class="qhead">
@@ -5128,7 +5283,7 @@ function viewSession() {
       const sibQ = (isRoam && !ax.ok) ? findHomologousNext(d, cur.subj, qx, new Set(cur.seenInRun || [x])) : null;
       const roamRemHtml = sibQ ? `<div class="roam-rem-card">
         <div class="roam-rem-main">
-          <span class="roam-rem-tag">错题同源追击</span>
+          <span class="roam-rem-tag">同型加练</span>
           <b>${esc(qx.sub || topicName(cur.subj, qx.t).split(' · ')[0])} · ${esc(sibQ.src)}</b>
           <small>${richPreviewHtml(sibQ, 54, false)}</small>
         </div>
@@ -5152,7 +5307,7 @@ function viewSession() {
     let bodyL, bodyR;
     const canSwap = !!cur.dyn && !multi && !reveal && ['paper', 'review', 'redo', 'speed', 'one'].indexOf(cur.mode) < 0;
     if (!multi) {
-      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${isRoam && cur.recTag ? `<span class="rec-tag">${esc(cur.recTag)}</span>` : ''}${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
+      bodyL = `<div class="meta"><span>${esc(q.src)}</span>${lvBadge(q)}${reveal ? subBadge(q) : ''}<a href="#" class="cp" data-cpimg="1" title="复制白纸卷面图(X)">复制图</a>${canSwap ? `<a href="#" class="cp swap" data-swap="${id}">换题</a>` : ''}${tools(id)}</div>
       <div class="stem">${q.stem}</div>
       ${q.fig ? `<img class="fig" src="${q.fig}" alt="">` : ''}
       ${q.kind === 'cond' ? `<div class="conds"><p>(1) ${q.c1}</p><p>(2) ${q.c2}</p></div>` : ''}
@@ -5174,15 +5329,18 @@ function viewSession() {
     viewSession._k = sk;
     const sl = same ? [($('.qleft') || {}).scrollTop || 0, ($('.qright') || {}).scrollTop || 0] : [0, 0];
 
+    const roamHistArr = cur.tid ? (cur.tidHist || []) : ((rSt && rSt.hist) || []);
+    const curSigStr = (cur.ids || []).join(',');
+    const roamHasHist = isRoam && Array.isArray(roamHistArr) && roamHistArr.some(h => Array.isArray(h) && h.length && h.join(',') !== curSigStr);
     const roamFootSib = (isRoam && pageDone && pids.some(x => cur.ans[x] && !cur.ans[x].ok))
       ? findHomologousNext(d, cur.subj, q, new Set(cur.seenInRun || pids))
       : null;
     const footHtml = isRoam
-      ? (!pageDone
-          ? `<button class="ghost" id="giveUpBtn">放弃</button><button class="go sm" id="roamSwapFoot">↻ 随机换一题</button>`
+      ? `<button class="ghost" id="roamPrevBtn" ${roamHasHist ? '' : 'disabled'}>‹ 上一题</button>` + (!pageDone
+          ? `<button class="ghost" id="giveUpBtn">放弃</button><button class="go sm" id="roamSwapFoot">下一题 →</button>`
           : roamFootSib
-            ? `<button class="ghost" id="roamNextBtn">↻ 换随机新题</button><button class="go sm" data-roam-to="${roamFootSib.id}">⚡ 练同型推荐题</button>`
-            : `<button class="go sm" id="roamNextBtn">↻ 随机下一题</button>`)
+            ? `<button class="ghost" id="roamNextBtn">下一题</button><button class="go sm" data-roam-to="${roamFootSib.id}">练同型题 →</button>`
+            : `<button class="go sm" id="roamNextBtn">下一题 →</button>`)
       : `<button class="ghost" id="prev" ${ps ? '' : 'disabled'}>‹</button>
       ${cur.mode !== 'paper' && !cur.done && !pageDone ? '<button class="ghost" id="giveUpBtn">放弃</button>' : ''}
       ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
@@ -5452,6 +5610,12 @@ function viewSession() {
       clearAutoNext(); clearDsTimers();
       const secs = (Date.now() - (cur.qt || Date.now())) / 1000;
       pids.forEach(x => { if (!cur.ans[x]) cur.ans[x] = { p: '', ok: false, t: secs, skip: 1 }; });
+      if (cur.mode === 'roam') {
+        const rst = roamStateOf(cur.subj);
+        cur.roamSnap = cur.roamSnap || {};
+        cur.roamSnap[(cur.ids || []).join(',')] = Object.assign({}, cur.ans);
+        if (!cur.tid) { rst.pendingIds = []; rst.pendingAns = {}; rst.pendingRecTag = ''; rst.pendingDesc = ''; }
+      }
       cur.qt = 0;
       save(); viewSession();
     };
@@ -5459,11 +5623,41 @@ function viewSession() {
     if (nextBtn) nextBtn.onclick = () => { clearAutoNext(); clearDsTimers(); next(); };
     const doRoamNext = (opts) => {
       clearAutoNext(); clearDsTimers();
+      if (!opts && Array.isArray(cur.roamFwd) && cur.roamFwd.length) {
+        const curSig = (cur.ids || []).join(',');
+        let fwdIds = null;
+        while (cur.roamFwd.length) {
+          const cand = cur.roamFwd.pop();
+          if (Array.isArray(cand) && cand.length && cand.every(x => d.byId[x]) && cand.join(',') !== curSig) {
+            fwdIds = cand;
+            break;
+          }
+        }
+        if (fwdIds) {
+          const stR = roamStateOf(cur.subj);
+          cur.roamSnap = cur.roamSnap || {};
+          if (cur.ids && cur.ids.length) {
+            if (cur.ans && Object.keys(cur.ans).length) cur.roamSnap[curSig] = Object.assign({}, cur.ans);
+            if (cur.tid) cur.tidHist = pushRoamHistList(cur.tidHist || [], cur.ids);
+            else pushRoamHist(stR, cur.ids);
+          }
+          cur.ids = fwdIds.slice();
+          cur.i = 0;
+          cur.ans = Object.assign({}, cur.roamSnap[fwdIds.join(',')] || {});
+          cur.elim = {};
+          cur.qt = Object.keys(cur.ans).length ? 0 : Date.now();
+          save();
+          viewSession();
+          return;
+        }
+      }
       pickRoamWithMacEngine(d, cur.subj, Object.assign({ tid: cur.tid || '', excludeId: id }, opts || {})).then(({ q: nq, recTag }) => {
         if (!nq) { toast('当前范围暂无更多新题'); return; }
         roamSwapTo(nq, 0, recTag);
       });
     };
+    const rPrevBtn = $('#roamPrevBtn');
+    if (rPrevBtn) rPrevBtn.onclick = () => { clearAutoNext(); clearDsTimers(); roamGoPrev(); };
     const rSwapTop = $('#roamSwapTop'), rSwapFoot = $('#roamSwapFoot'), rNextBtn = $('#roamNextBtn');
     if (rSwapTop) rSwapTop.onclick = () => doRoamNext();
     if (rSwapFoot) rSwapFoot.onclick = () => doRoamNext();
@@ -5473,7 +5667,7 @@ function viewSession() {
       const targetQ = d.byId[btn.dataset.roamTo];
       if (!targetQ) return;
       if (isRoam) roamSwapTo(targetQ, 1);
-      else startSession({ mode: 'roam', subj: cur.subj, ids: [targetQ.id], roamChain: 1, seenInRun: [id, targetQ.id], title: '同源追击' });
+      else startSession({ mode: 'roam', subj: cur.subj, ids: [targetQ.id], roamChain: 1, roamFwd: [], roamSnap: {}, tidHist: [], seenInRun: [id, targetQ.id], title: '同型加练' });
     });
     app.querySelectorAll('[data-roam-tid]').forEach(btn => btn.onclick = () => {
       clearAutoNext(); clearDsTimers();
@@ -5481,7 +5675,7 @@ function viewSession() {
       const nq = pickRoamQuestion(d, cur.subj, { tid: tid, excludeId: id });
       if (!nq) { location.hash = '#/t/' + cur.subj + '/' + tid; return; }
       if (isRoam) { cur.tid = ''; roamSwapTo(nq, 0); }
-      else startSession({ mode: 'roam', subj: cur.subj, ids: [nq.id], roamChain: 0, seenInRun: [nq.id], title: '关联考点 · 随机一题' });
+      else startSession({ mode: 'roam', subj: cur.subj, ids: [nq.id], roamChain: 0, seenInRun: [nq.id], title: '关联考点' });
     });
     app.querySelectorAll('[data-roam-sub]').forEach(btn => btn.onclick = () => {
       clearAutoNext(); clearDsTimers();
@@ -5550,8 +5744,18 @@ function answer(p, id) {
     if (S.extreme) cur.killLoop = 1;
   }
   if (cur.mode === 'roam') {
-    markRoamVisited(cur.subj, q);
-    if (r.ok && cur.roamChain > 0) toast('✓ 同型漏洞已闭环');
+    if (r.ok) markRoamVisited(cur.subj, q);
+    cur.roamSnap = cur.roamSnap || {};
+    cur.roamSnap[(cur.ids || []).join(',')] = Object.assign({}, cur.ans);
+    const rst = roamStateOf(cur.subj);
+    if (!cur.tid) {
+      if (rest > 0) {
+        rst.pendingAns = Object.assign({}, cur.ans);
+      } else {
+        rst.pendingIds = []; rst.pendingAns = {}; rst.pendingRecTag = ''; rst.pendingDesc = '';
+      }
+    }
+    if (r.ok && cur.roamChain > 0) toast('✓ 同型漏洞已攻克');
   }
   const pageIds = cur.ids.slice(pr[0], pr[1] + 1);
   const allPageRight = !rest && pageIds.every(x => cur.ans[x] && cur.ans[x].ok);
@@ -6511,7 +6715,7 @@ function viewMe() {
     </a>
     <a href="#/writing/roam/lz" class="me-ov-card" data-me-jump="wr">
       <div class="me-ov-top"><b>写作</b><span class="mono">${wrDoneN} 篇</span></div>
-      <div class="me-ov-sub">论效 · 论说微练</div>
+      <div class="me-ov-sub">论效 · 论说小练</div>
     </a>
   </section>
 
@@ -6825,7 +7029,7 @@ async function bkFolder(askUser) {
   }
   return root.name === BK_DIR ? root : root.getDirectoryHandle(BK_DIR, { create: true });
 }
-const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.notes.v1', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1', 'e2.wrong.v1', 'e2.slice.v1', 'e2.trans.v1', 'e2.wr2.drafts'];
+const E2_BK_KEYS = ['e2.myans', 'e2.vocab.v1', 'e2.manual', 'e2.lastYear', 'e2.yearIdx.v1', 'e2.notes.v1', 'e2.wr2.practice.v1', 'e2.wr2.grade.v1', 'e2.wr2.drill.v1', 'e2.wrong.v1', 'e2.slice.v1', 'e2.trans.v1', 'e2.trans.lastId', 'e2.trans.notes.v1', 'e2.wr.real.v1', 'e2.wr2.drafts', 'av.wr.chk.lz.v1', 'av.wr.chk.ls.v1'];
 function packE2() {
   const out = {};
   let has = false;
@@ -7230,7 +7434,10 @@ function route() {
     const d0 = routeDepth(prevHash), d1 = routeDepth(hFull);
     navAnimDir = d1 > d0 ? 'nav-fwd' : d1 < d0 ? 'nav-back' : 'nav-tab';
   }
-  if (!prevHash.startsWith('#/e2') && hFull.startsWith('#/e2')) window.__e2Origin = (prevHash === '#/me' ? '#/me' : '#/');
+  if (!prevHash.startsWith('#/e2') && hFull.startsWith('#/e2')) {
+    window.__e2Origin = (prevHash === '#/me' ? '#/me' : '#/');
+    try { sessionStorage.setItem('av.navOrigin', window.__e2Origin); } catch {}
+  }
   if (hFull === '#/' || hFull === '#/papers' || hFull === '#/search') lastBrowseOrigin = hFull;
   prevHash = hFull;
   curScrollKey = routeScrollKey(hFull);
@@ -7296,9 +7503,9 @@ document.addEventListener('keydown', function (ev) {
   const k = ev.key.toUpperCase();
   const idx = LET.indexOf(k) >= 0 ? LET.indexOf(k) : '12345'.indexOf(k);
   if (idx >= 0) { const b = app.querySelectorAll('.opt')[idx]; if (b && !b.disabled) b.click(); }
-  else if (ev.key === 'Enter' || ev.key === 'ArrowRight') { const n = $('#next'); if (n) n.click(); }
+  else if (ev.key === 'Enter' || ev.key === 'ArrowRight') { const n = $('#next, #roamNextBtn, #roamSwapFoot'); if (n && !n.disabled) n.click(); }
   else if (k === 'X') { const a = app.querySelector('[data-cpimg]'); if (a) a.click(); }
-  else if (ev.key === 'ArrowLeft') { const p = $('#prev'); if (p && !p.disabled) p.click(); }
+  else if (ev.key === 'ArrowLeft') { const p = $('#prev, #roamPrevBtn'); if (p && !p.disabled) p.click(); }
 });
 
 let sw = null;
@@ -7312,7 +7519,7 @@ app.addEventListener('touchend', function (e) {
   const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 600;
   sw = null;
   if (!quick || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-  const b = dx < 0 ? $('#next') : $('#prev');
+  const b = dx < 0 ? $('#next, #roamNextBtn, #roamSwapFoot') : $('#prev, #roamPrevBtn');
   if (b && !b.disabled) b.click();
 }, { passive: true });
 
@@ -7349,7 +7556,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     const h = location.hash || '#/';
     if (h === '#/' || h === '#' || h === '') { edgeSw = null; return; }
     const t = e.touches[0];
-    if (t.clientX <= 26 && !e.target.closest('input, textarea, select, .bk-chips, .katex-display, table, .sp-rail')) {
+    if (t.clientX <= 26 && !e.target.closest('input, textarea, select, .bk-chips, .katex-display, table, .sp-rail, .e2s-sec-tabs, .e2s-rail, .e2s-subbar, .tp-year-bar, .lv-flt, .or-row, .wr-tbl-wrap, .seg')) {
       edgeSw = { x: t.clientX, y: t.clientY, t: Date.now() };
     } else {
       edgeSw = null;
@@ -7367,7 +7574,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
       } else if (h.startsWith('#/e2/wrong/drill')) {
         location.replace('#/e2/wrong');
       } else if (h.startsWith('#/e2')) {
-        if (window.__e2Origin === '#/me') location.replace('#/me');
+        let navOrig = window.__e2Origin || '';
+        if (!navOrig) { try { navOrig = sessionStorage.getItem('av.navOrigin') || ''; } catch {} }
+        if (navOrig === '#/me') location.replace('#/me');
         else goE2Home();
       } else if (h.startsWith('#/writing')) {
         window.goWritingHome();
@@ -7391,8 +7600,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     rs.setProperty('--vvh', Math.round(h) + 'px');
     rs.setProperty('--vvt', Math.round(top) + 'px');
     const tb = document.querySelector('.top');
-    if (tb && window.innerWidth > 700) rs.setProperty('--toph', Math.round(tb.getBoundingClientRect().height) + 'px');
-    if (tb) rs.setProperty('--hdr', Math.round(tb.getBoundingClientRect().height) + 'px');
+    const hTop = tb ? Math.round(tb.getBoundingClientRect().height) : 0;
+    if (hTop > 0 && window.innerWidth > 700) rs.setProperty('--toph', hTop + 'px');
+    if (hTop > 0) rs.setProperty('--hdr', hTop + 'px');
   };
   if (vv) { vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV); }
   window.addEventListener('resize', onVV);

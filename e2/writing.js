@@ -34,11 +34,11 @@
      句库哪一组出现在哪篇范文 → 用挖空句的答案做文本匹配(78% 可命中,
      其余是改写句,不硬凑)。 */
   const YEAR_MIN = 2010, YEAR_MAX = 2025;
-  /* 来源只有两类:八哥原文(含校订)与本站按八哥句式仿写。
+  /* 来源只有两类:标准范文(含校订)与仿写示范。
      仿写不冒充原文,范文头、列表卡、年份页都带来源徽标。 */
-  const sampleSrc = sid => /按八哥句式/.test(W.samples[sid].title) ? 'site' : 'bage';
-  const sampleTitle = sid => W.samples[sid].title.replace(/\(按八哥句式[^)]*\)/g, '').trim();
-  const srcBadge = sid => `<span class="ws-src ${sampleSrc(sid)}">${sampleSrc(sid) === 'site' ? '本站仿写' : '八哥原文'}</span>`;
+  const sampleSrc = sid => /按核心句式|高分范文/.test(W.samples[sid].title) ? 'site' : 'bage';
+  const sampleTitle = sid => W.samples[sid].title.replace(/\((?:按核心句式|高分范文)[^)]*\)/g, '').trim();
+  const srcBadge = sid => `<span class="ws-src ${sampleSrc(sid)}">${sampleSrc(sid) === 'site' ? '仿写示范' : '标准范文'}</span>`;
   function sampleYear(sid) {
     const m = (W.samples[sid].title.match(/(20\d{2})/) || [])[1];
     const y = +m;
@@ -272,7 +272,7 @@
         `</div></section>` : '') +
       `<section class="wsec"><h2>练与测<span class="cnt">句库 / 练习 / 批改 / 打印</span></h2><div class="wcards">` +
       `<a class="wcard red" href="#/core"><span class="no">句库</span>` +
-      `<span class="tt"><b>核心句库</b><i>八哥背诵句 12 组 · 全部题型共用一套句</i>` +
+      `<span class="tt"><b>核心句库</b><i>核心背诵句 12 组 · 全部题型共用一套句</i>` +
       `<span class="wprog"><b style="width:${Math.round(ds.mastered / ds.total * 100)}%;background:var(--red)"></b></span></span>` +
       `<span class="tg">默写 ${ds.mastered}/${ds.total}</span><span class="ar">›</span></a>` +
       `<a class="wcard blue" href="#/practice"><span class="no">练习</span>` +
@@ -300,7 +300,7 @@
     const big = W.core.filter(c => +c.id.slice(1) > 8);
     MAIN.innerHTML =
       `<a class="wback" href="#/">‹ 返回目录</a>` +
-      `<div class="whero-sm"><h1>核心句库</h1><p>八哥背诵句 12 组 · 全部题型共用:小作文素材包、大作文获益句是同一套。点开逐句背,背完去默写。</p></div>` +
+      `<div class="whero-sm"><h1>核心句库</h1><p>核心背诵句 12 组 · 全部题型共用:小作文素材包、大作文获益句是同一套。点开逐句背,背完去默写。</p></div>` +
       `<a class="drillcta" href="#/drill">句子循环练 · 挖空默写<span>已掌握 ${ds.mastered}/${ds.total} · 写错的句自动回队,直到全对</span><b>去默写 ›</b></a>` +
       `<section class="wsec"><h2>小作文 · 素材包<span class="cnt">8 组 · 首段尾段到各类信件</span></h2><div class="wcards">` +
       small.map(coreCard).join('') + `</div></section>` +
@@ -437,7 +437,7 @@
       `<button class="wback wback-btn" id="sBack" type="button">‹ 返回</button>` +
       `<div class="wd-hd"><h1>${sampleTitle(sid)} ${srcBadge(sid)}</h1>` +
       `<span class="tag">${y ? y + ' 年真题 · 第' + (sid.charAt(0) === 'l' ? 47 : 48) + ' 题' : '预测 / 原创范文'}</span>` +
-      `<p class="wd-meta">${wc(s.en)} 词 · 来自八哥体系</p></div>` +
+      `<p class="wd-meta">${wc(s.en)} 词 · 核心写作体系</p></div>` +
       `<div class="wdetail"><div class="wsample">${sampleHtml(sid, '#/s/' + sid)}</div>` +
       (gs.length
         ? `<section class="wrel"><h3>这篇用到的句库<span class="cnt">${gs.length} 组</span></h3>` +
@@ -496,7 +496,7 @@
       `<a class="wback" href="#/">‹ 返回目录</a>` +
       `<div class="whero-sm"><h1>作文课后练习</h1><p>${W.practice.sub}</p></div>` +
       `<div class="wprogbar"><div class="bar"><b style="width:${Math.round(pd / total * 100)}%;background:var(--red)"></b></div><span>${pd}/${total} 完成</span></div>` +
-      `<p class="wnote">写完点开范文对照;勾完全部自查项才算这次完成。范文都是八哥带练原文,里面的句子和句库一模一样。</p>` +
+      `<p class="wnote">写完点开范文对照;勾完全部自查项才算这次完成。范文中的表达与核心句库保持一致。</p>` +
       `<ul class="wsess">` + W.practice.sessions.map(s => sessionItem(s, openN)).join('') + `</ul>`;
     MAIN.querySelectorAll('[data-sample]').forEach(el => {
       el.classList.add('wsample');
@@ -642,7 +642,7 @@
       (list.length
         ? `<section class="wsec"><h2>范文<span class="cnt">${list.length} 篇</span></h2>` +
           (list.some(k => sampleSrc(k) === 'site')
-            ? `<p class="wnote">其中 ${list.filter(k => sampleSrc(k) === 'site').length} 篇为本站按八哥句式仿写,其余为八哥原文。</p>`
+            ? `<p class="wnote">其中 ${list.filter(k => sampleSrc(k) === 'site').length} 篇为仿写示范,其余为标准范文。</p>`
             : '') +
           `<div class="schips">${list.map(sampleChips).join('')}</div></section>`
         : `<section class="wsec"><h2>这一年还没有收录范文</h2>` +

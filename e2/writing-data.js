@@ -1,5 +1,5 @@
-/* e2 作文模版 · 内容数据(window.WR2) · 八哥smile 英语二写作体系
-   数据源:资料/e2/writing-sources/(八哥大作文预测/小作文终极预测/7次带练汇总/图表漫画方法)
+/* e2 作文模版 · 内容数据(window.WR2) · SMILE BAR 英语二写作体系
+   数据源:资料/e2/writing-sources/(大作文/小作文/图表漫画方法汇总)
    核心思路:全部题型共用一套背诵句 —— 核心句在 句库(core)→模版(big/small)→范文(samples)
    →练习(practice)→挖空(drill) 五处反复复现,考场直接默写。 */
 (function () {
@@ -54,7 +54,7 @@
     '倒装句主谓一致、数据单位和自己最易错的句再检查一遍'
   ];
 
-  /* ═══════════ 核心句库(八哥背诵句,全站复现的母本) ═══════════ */
+  /* ═══════════ 核心句库(核心背诵句,全站复现的母本) ═══════════ */
   const sent = (en, zh, use) =>
     `<li><span class="en">${en}</span><span class="zh">${zh}${use ? `<b class="use-tag">${use}</b>` : ''}</span></li>`;
 
@@ -96,7 +96,7 @@
     <div class="wbox"><h4>去练这组</h4><p><a href="#/drill/c1" class="golink">挖空默写「小作文骨架」›</a></p></div>` },
 
   { id: 'c2', no: '句库 02', title: '活动三句', tag: '题干有活动/事件就能用:邀请·告示·备忘录·介绍·欢迎', html: `
-    <p class="wlead">八哥体系的<b>第一素材包</b>:只要题干出现会议/比赛/夏令营/文化节/义卖/毕业典礼,中间段就写这三句(+被邀人重要性一句)。时间地点从题干抄,目的和流程用短语库填。</p>
+    <p class="wlead">本体系的<b>第一素材包</b>:只要题干出现会议/比赛/夏令营/文化节/义卖/毕业典礼,中间段就写这三句(+被邀人重要性一句)。时间地点从题干抄,目的和流程用短语库填。</p>
     <h3>① 时间地点(被动固定句)</h3>
     <ul class="wsent">
       ${sent('<i>The ceremony</i> is to be held by our university <i>on the playground</i> at <i>8 a.m. on June 15th</i>.', '活动名 is to be held by 主办方 + 地点 + 时间,全部照题干替换。', '邀请/告示/备忘录')}
@@ -165,7 +165,7 @@
       ${sent('Although nowadays many people talk about the need to be unselfish and to help others, we see very few people practice what they preach.', '升华句(80+ 再背):说别人光说不做。', '冲高分')}
       ${sent('But you showed by your actions that you are an exception.', '升华句下半:用行动证明你是例外。', '冲高分')}
     </ul>
-    <p class="wnote">感谢+邀请是八哥点名的预测组合:感谢之后接 I want to invite you to visit the Great Wall. It is quite famous, enjoying a great reputation in the world.(事物优点句复现)</p>
+    <p class="wnote">感谢+邀请是高频复合组合:感谢之后接 I want to invite you to visit the Great Wall. It is quite famous, enjoying a great reputation in the world.(事物优点句复现)</p>
     <div class="wbox"><h4>去练这组</h4><p><a href="#/drill/c6" class="golink">挖空默写「感谢四句」›</a></p></div>` },
 
   { id: 'c7', no: '句库 07', title: '人物优点 + 志愿者', tag: '申请信(我)·推荐人(他)·告示志愿者(他们)', html: `
@@ -336,9 +336,9 @@
     <ul class="wsent">
       ${sent('With due consideration of all these factors, we may make a rational prediction: <i>主题</i> is projected to show an upward trend.', '万能收尾,一句话写完。')}
     </ul>
-    <h3>范文 · 2024 真题(劳动实践课 · 八哥原文)</h3>
+    <h3>范文 · 2024 真题(劳动实践课)</h3>
     <div class="wsample" data-sample="s-labor"></div>
-    <h3>范文 · 2021 真题图(居民锻炼方式 · 按八哥句式写)</h3>
+    <h3>范文 · 2021 真题图(居民锻炼方式)</h3>
     <figure class="wfig"><img src="figs/2021-w48-p14.webp" alt="2021 真题柱状图:某市居民体育锻炼方式调查" loading="lazy"><figcaption>真题原图:独自锻炼 54.3% · 和朋友 47.7% · 和家人 23.9% · 团体活动 15.8%</figcaption></figure>
     <div class="wsample" data-sample="s-ex2021"></div>` },
 
@@ -365,9 +365,9 @@
       ${sent('First and foremost, from <i>主题词</i>, we can benefit a lot, such as learning more things, acquiring unique experience and acquiring a higher platform.', '获益句漫画版。')}
       ${sent('In addition, studies from Harvard University have found that college students—those who <i>主题词</i>—excel other students on a range of education and career achievement factors.', '哈佛研究句,冲分利器。')}
     </ul>
-    <h3>范文 · 组合题(电动车 · 八哥句式)</h3>
+    <h3>范文 · 组合题(电动车)</h3>
     <div class="wsample" data-sample="s-ev-combo"></div>
-    <h3>范文 · 纯漫画(坚持梦想 · 八哥原文 155 词)</h3>
+    <h3>范文 · 纯漫画(坚持梦想 · 155 词)</h3>
     <div class="wsample" data-sample="s-dream"></div>` }
   ];
 
@@ -395,11 +395,11 @@
       <tr><td>申请(预测 牛津)</td><td><a href="#/t/c7" class="golink">人物优点四句</a></td><td>课后练习第 1 次</td></tr>
       <tr><td>介绍/回复(2017 中国文化演讲)</td><td>事物优点 + 活动三句</td><td>课后练习第 5 次</td></tr>
     </table>
-    <h3>范文一 · 邀请信(2018 真题 · 八哥原文)</h3>
+    <h3>范文一 · 邀请信(2018 真题)</h3>
     <div class="wsample" data-sample="l-invite2018"></div>
-    <h3>范文二 · 推荐信(2017 真题 · 八哥原文)</h3>
+    <h3>范文二 · 推荐信(2017 真题)</h3>
     <div class="wsample" data-sample="l-reco2017"></div>
-    <h3>范文三 · 投诉信(2012 真题 · 八哥原文)</h3>
+    <h3>范文三 · 投诉信(2012 真题)</h3>
     <div class="wsample" data-sample="l-complaint2012"></div>` },
 
   { id: 'x2', no: '02', title: '告示', tag: '次高频 · 活动三句+志愿者句 · 2020真题', html: `
@@ -417,12 +417,12 @@
       ${sent('Those who are interested in being part of it call 12345678 for further information.', '联系方式句。', '告示倒数第 2 句')}
       ${sent('Come on and join us now!', '口号收尾。', '告示最后一句')}
     </ul>
-    <h3>范文 · 2020 真题(唱歌比赛 · 八哥原文)</h3>
+    <h3>范文 · 2020 真题(唱歌比赛)</h3>
     <div class="wsample" data-sample="l-notice2020"></div>` },
 
   { id: 'x3', no: '03', title: '纪要', tag: '大纲新增 · sdlpt 顶格 · 活动句复用', html: `
     <p class="wlead">纪要=把一场会讲清楚:<b>主题+时间+地点+出席者+至少 3 个要点</b>。格式口诀 sdlpt(Subject/date/location/present/the minutes),全部<b>靠左顶格</b>;要点直接复用活动三句。</p>
-    <h3>格式(八哥 sdlpt)</h3>
+    <h3>格式(SDLPT 格式)</h3>
     <div class="wfmt">
       <p>Subject: <i>主题(题干找)</i></p>
       <p>Date: May 1st, 2023</p>
@@ -431,7 +431,7 @@
       <p>The minutes are as follows:</p>
       <p>1. 流程:It includes a variety of parts, such as…<br>2. 目的:It aims to do A, do B and do C, which would be beneficial to…<br>3. 自由要点(按题干)</p>
     </div>
-    <h3>范文 · 八哥原创预测(慈善义卖)</h3>
+    <h3>范文 · 考前预测(慈善义卖)</h3>
     <div class="wsample" data-sample="l-minutes"></div>` },
 
   { id: 'x4', no: '04', title: '备忘录', tag: '大纲题型 · To/From/Date/Subject · 活动三句复用', html: `
@@ -444,14 +444,14 @@
       <p>Subject: Creating Green Culture and Building Low-Carbon Campus</p>
       <p>正文:宣布活动(We are going to hold…)+ 活动三句 + Those who are interested… + Come on and join us now!</p>
     </div>
-    <h3>范文 · 八哥原创预测(低碳校园)</h3>
+    <h3>范文 · 考前预测(低碳校园)</h3>
     <div class="wsample" data-sample="l-memo"></div>` }
   ];
 
-  /* ═══════════ 范文库(八哥原文 + 中文对照) ═══════════ */
+  /* ═══════════ 范文库(参考范文 + 中文对照) ═══════════ */
   const SAMPLES = {
     's-labor': {
-      title: '2024 真题 · 劳动实践课的收获(八哥原文)',
+      title: '2024 真题 · 劳动实践课的收获',
       en: `The bar chart reflects the main gains of the students of the laboring practice courses in a certain university. From the chart, we can clearly see that the percentage of studying related knowledge gets the lion's share, occupying 91.3% and the proportion of improving practical ability takes the second largest part, with 84.8%. By contrast, that of enhancing cooperative ability and feeling relaxed only accounts for 32.6% and 54.4% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from laboring practice courses, we can get numerous benefits, such as acquiring unique experience, enriching our campus life and broadening our horizons, which would explain what appears in the chart. It is universally acknowledged that the government is sparing no effort to encourage students to combine theory with practice through taking laboring practice courses.
@@ -464,7 +464,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:上劳动实践课的比例预计将呈上升趋势。`
     },
     's-ex2021': {
-      title: '2021 真题 · 居民锻炼方式(按八哥句式写)',
+      title: '2021 真题 · 居民锻炼方式(高分范文)',
       en: `The bar chart reflects the survey of the ways of physical exercise for the residents in a certain city. From the chart, we can clearly see that the proportion of exercising alone gets the lion's share, occupying 54.3% and the percentage of working out with friends takes up the second largest part, with 47.7%. By contrast, that of exercising with family and joining group activities only accounts for 23.9% and 15.8% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from exercising alone, we can get numerous benefits, such as making full use of fragmented time, relieving the pressure after work and keeping regular habits, which would explain what appears in the chart. In addition, nowadays, it is difficult for many residents to join group activities because their schedules vary greatly.
@@ -477,7 +477,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:独自锻炼的比例预计将呈上升趋势。`
     },
     's-ev': {
-      title: '预测 · 新能源汽车产销量(八哥原文 · 网站校订)',
+      title: '预测 · 新能源汽车产销量(校订版)',
       en: `From the chart, we can clearly see that great changes have taken place in the sales of traditional fuel-based vehicles, decreasing dramatically from 28.01 million in 2018 to 16.81 million in 2021. On the contrary, a remarkable rise was witnessed in the sales of electric vehicles, rising from 0.77 million to 4.2 million during the same period.
 
 Actually, there are a host of complicated driving factors that may contribute to this phenomenon, and the two most noteworthy ones could be summarized as follows. First and foremost, from using electric vehicles, we can get numerous benefits, such as saving money greatly, acquiring unique experience and making our own contributions to environmental protection, which would explain what appears in the chart. In addition, with the advancement in science and technology, the Chinese battery industry has been enjoying a rapid development, thus providing people with more long-endurance batteries, such as the Qilin battery.
@@ -490,7 +490,7 @@ With due consideration of all these contributors, we may make a rational predict
 充分考虑这些因素后,我们可以做出合理预测:电动汽车销量预计将呈上升趋势。`
     },
     's-grad2019': {
-      title: '2019 真题 · 毕业生去向(八哥原文 · 网站校订)',
+      title: '2019 真题 · 毕业生去向(校订版)',
       en: `The bar chart reflects the changes of the choices of graduates in a certain university from 2013 to 2018. From the chart, we can clearly see that great changes have taken place in the percentage of looking for a job, decreasing from 68.1% to 60.7%. On the contrary, a rise was witnessed in the proportion of pursuing a master's degree, rising from 26.3% to 34% during the same period. And the percentage of starting a business doubled during the same period.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from pursuing a master's degree, we can get numerous benefits, such as acquiring a higher platform, learning more things and broadening our horizons, which would explain what appears in the chart. In addition, it is difficult for many graduates to look for a job because job opportunities are limited.
@@ -503,7 +503,7 @@ With due consideration of all these contributors, we may make a rational predict
 充分考虑这些因素后,我们可以做出合理预测:继续深造的比例预计将呈上升趋势。`
     },
     's-diet': {
-      title: '预测 · 居民饮食结构(八哥原文 · 网站校订)',
+      title: '预测 · 居民饮食结构(校订版)',
       en: `The table chart reflects the changes of the survey of the dietary structure of the residents in a certain city from 2016 to 2019. From the chart, we can clearly see that great changes have taken place in the percentage of grain, decreasing from 49% to 39%. On the contrary, a rise was witnessed in the proportion of fruit and vegetables, rising from 15% to 28% during the same period. And there was a climb in the percentage of meat, ranging from 8% to 20%.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from eating more meat, we can get numerous benefits, such as improving our living standards, absorbing more nutrition and maintaining a balanced diet, which would explain what appears in the chart. In addition, in recent years, China has been characterized by the increase in people's income and the rapid development in economy, which enabled people to possess extra money to buy more meat.
@@ -516,7 +516,7 @@ With due consideration of all these contributors, we may make a rational predict
 充分考虑这些因素后,我们可以做出合理预测:多吃肉的比例预计将呈上升趋势。`
     },
     's-pay': {
-      title: '预测 · 居民支付方式(八哥原文)',
+      title: '预测 · 居民支付方式',
       en: `The pie chart reflects the survey of the payment ways of the residents in a certain city in 2019. From the chart, we can clearly see that the proportion of mobile payment gets the lion's share, occupying 50% and the percentage of credit card takes up the second largest part, with 25%. By contrast, that of cash and others only accounts for 17% and 8% respectively.
 
 Actually, there are a host of complicated driving factors that may contribute to this phenomenon, and the two most noteworthy ones could be summarized as follows. First and foremost, from using mobile payment, we can get numerous benefits, such as improving the work efficiency, making our life more convenient and saving our time greatly, which would explain what appears in the chart. In addition, with the advancement in science and technology, the Internet industry has been enjoying a rapid development, thus providing people with more choices.
@@ -529,7 +529,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:移动支付的比例预计将呈上升趋势。`
     },
     's-commute': {
-      title: '预测 · 居民出行方式(八哥原文)',
+      title: '预测 · 居民出行方式',
       en: `The pie chart reflects the survey of the ways to commute for the residents in a certain city in 2020. From the chart, we can clearly see that the proportion of using public transportation gets the lion's share, occupying 60% and the percentage of private cars takes up the second largest part, with 20%. By contrast, that of shared bicycles and walking only accounts for 12% and 8% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from using public transportation, we can get numerous benefits, such as saving money and time greatly, making our life more convenient and leading a low-carbon lifestyle, which would explain what appears in the chart. In addition, with the advancement in science and technology, the construction of urban traffic facilities has been enjoying a rapid development, thus providing people with more choices.
@@ -542,7 +542,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:乘坐公共交通的比例预计将呈上升趋势。`
     },
     's-onlineedu': {
-      title: '预测 · 在线教育(八哥原文 · 网站校订)',
+      title: '预测 · 在线教育(校订版)',
       en: `From the chart, we can clearly see that great changes have taken place in the number of online education users, increasing dramatically from 0.11 billion in 2015 to 0.423 billion in 2020. Meanwhile, a steady rise was witnessed in the Internet penetration rate, rising from 50.3% to 64.5% during the same period.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from using online education, we can get numerous benefits, such as acquiring more advanced knowledge and better educational resources, making the study more convenient, improving the study efficiency and making full use of fragmented time to study, which would explain what appears in the chart. In addition, with the advancement in science and technology, the Internet industry has been enjoying a rapid development, thus providing people with more choices.
@@ -555,7 +555,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:在线教育用户数预计将呈上升趋势。`
     },
     's-news': {
-      title: '预测 · 大学生获取新闻方式(八哥原文)',
+      title: '预测 · 大学生获取新闻方式',
       en: `The pie chart reflects the survey of the ways of acquiring news for the students in a certain university. From the chart, we can clearly see that the proportion of smart phones gets the lion's share, occupying 52% and the percentage of computers takes up the second largest part, with 21%. By contrast, that of television and radio, newspapers and magazines and others only accounts for 11%, 12% and 4% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from getting news by smart phones, we can get numerous benefits, such as making full use of fragmented time, improving the study efficiency and broadening our horizons, which would explain what appears in the chart. In addition, with the advancement in science and technology, the cellphone industry has been enjoying a rapid development, thus providing students with more choices.
@@ -568,7 +568,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:用手机获取新闻的比例预计将呈上升趋势。`
     },
     's-dining': {
-      title: '预测 · 上班族就餐选择(八哥原文)',
+      title: '预测 · 上班族就餐选择',
       en: `The pie chart reflects the survey of the dining choices of the commuters in a certain city on weekdays. From the chart, we can clearly see that the proportion of ordering the food delivery gets the lion's share, occupying 61.3% and the percentage of dining in a restaurant takes up the second largest part, with 17.5%. By contrast, that of cooking their own foods, eating in a canteen and others only accounts for 16%, 4.2% and 1% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from ordering the food delivery, we can get numerous benefits, such as making our life more convenient, saving time greatly and acquiring more choices, which would explain what appears in the chart. In addition, nowadays, it is difficult for many people to cook their own foods because they are so busy with their work.
@@ -581,7 +581,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:点外卖的比例预计将呈上升趋势。`
     },
     's-ev-combo': {
-      title: '预测 · 图表+漫画:电动车(第一段为八哥原句)',
+      title: '预测 · 图表+漫画:电动车(第一段标准示范)',
       en: `As is shown above, at the right side of the cartoon is a car owner who is saying, "Electric vehicle helps me save a lot of money." Meanwhile, there is a chart which shows that the sales of electric vehicles increased from 4.5 million in 2021 to 9.5 million in 2024.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from using electric vehicles, we can get numerous benefits, such as saving money greatly, making our life more convenient and making our own contributions to environmental protection, which would explain what appears in the chart. In addition, with the advancement in science and technology, the Chinese battery industry has been enjoying a rapid development, thus providing people with more choices.
@@ -594,7 +594,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:电动汽车销量预计将呈上升趋势。`
     },
     's-hsr-combo': {
-      title: '预测 · 图表+漫画:高铁(第一段为八哥原句)',
+      title: '预测 · 图表+漫画:高铁(第一段标准示范)',
       en: `As is shown above, on a high-speed train is a passenger who is saying, "It is so fast and convenient!" Meanwhile, there is a chart which shows that the total length of high-speed railways increased from 120km in 2008 to 45000km in 2024.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from taking high-speed trains, we can get numerous benefits, such as saving time greatly, improving the travel efficiency and making our life more convenient, which would explain what appears in the chart. In addition, it is universally acknowledged that the government is sparing no effort to develop the railway network, thus providing people with more choices.
@@ -607,7 +607,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:高铁客运量预计将呈上升趋势。`
     },
     's-dream': {
-      title: '纯漫画 · 坚持梦想(八哥原文 155 词)',
+      title: '纯漫画 · 坚持梦想(155 词)',
       en: `As is shown above, at the right side of the picture is a man who is saying, "I am tired and I don't want to climb." Meanwhile, there is another man who is saying, "Have a rest and continue to climb."
 
 Actually, there are a host of complicated driving factors that may explain the importance of insisting on dreams, and the two most noteworthy ones could be summarized as follows. First and foremost, from insisting on our dreams, we can get numerous benefits, such as learning more things, acquiring unique experience and acquiring a higher platform. In addition, studies from Harvard University have found that college students—those who insist on their dreams—excel other students on a range of education and career achievement factors.
@@ -620,7 +620,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:坚持梦想的重要性预计将呈上升趋势。`
     },
     'l-invite2018': {
-      title: '2018 真题 · 邀请专家参加毕业典礼(八哥原文)',
+      title: '2018 真题 · 邀请专家参加毕业典礼',
       en: `Dear experts,
 
 As the president of the Student Union, I am writing this email to invite you to attend the graduation ceremony that will leave a deep impression on you.
@@ -642,7 +642,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-reco2017': {
-      title: '2017 真题 · 推荐长城和故宫(八哥原文)',
+      title: '2017 真题 · 推荐长城和故宫',
       en: `Dear Professor Cook,
 
 As a student who has lived in Beijing for many years, I am writing this email to recommend you two scenic spots—the Great Wall and the Palace Museum.
@@ -664,7 +664,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-complaint2012': {
-      title: '2012 真题 · 投诉电子词典(八哥原文)',
+      title: '2012 真题 · 投诉电子词典',
       en: `Dear Sir or Madam,
 
 As one of the loyal customers of your online store, I am writing this email to make a complaint about the electronic dictionary that I bought two weeks ago.
@@ -686,7 +686,7 @@ Zhang Wei`,
 张伟 谨上`
     },
     'l-sugg2009': {
-      title: '2009 真题 · 禁塑令建议信(八哥原文)',
+      title: '2009 真题 · 禁塑令建议信',
       en: `Dear Sir or Madam,
 
 As a die-hard fan of your newspaper, I am writing this letter to express my views that "White pollution" is harmful to environment.
@@ -708,7 +708,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-apply': {
-      title: '预测 · 申请牛津大学(八哥原文)',
+      title: '预测 · 申请牛津大学',
       en: `Dear Sir or Madam,
 
 As a student who wants to learn more things, I am writing this email to apply for admission to Oxford University that is quite famous, enjoying a great reputation in the world.
@@ -730,7 +730,7 @@ Zhang Wei`,
 张伟 谨上`
     },
     'l-apolog2008': {
-      title: '2008 真题 · 忘还音乐 CD 道歉信(八哥原文)',
+      title: '2008 真题 · 忘还音乐 CD 道歉信',
       en: `Dear Bob,
 
 As a student who received a lot of help from you, I am writing this letter to express my sincere apology to you because I forgot to return to you the music CD that is very precious to you.
@@ -752,7 +752,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-notice2020': {
-      title: '2020 真题 · 唱歌比赛告示(八哥原文)',
+      title: '2020 真题 · 唱歌比赛告示',
       en: `Notice
 
 May 1st, 2023
@@ -777,7 +777,7 @@ The Student Union`,
 学生会`
     },
     'l-minutes': {
-      title: '八哥原创预测 · 慈善义卖纪要(原文)',
+      title: '预测 · 慈善义卖纪要(原文)',
       en: `Subject: A Charity Sale
 Date: May 1st, 2023
 Location: No.3 Meeting Hall
@@ -796,7 +796,7 @@ The minutes are as follows:
 3. 本次义卖需要若干志愿者:应热心、耐心、自信,最重要的是善于沟通且英语熟练。`
     },
     'l-memo': {
-      title: '八哥原创预测 · 低碳校园备忘录(原文)',
+      title: '预测 · 低碳校园备忘录(原文)',
       en: `To: All club members
 From: Li Ming
 Date: May 1st, 2022
@@ -819,7 +819,7 @@ Those who are interested in being part of it call 12345678 for further informati
 有意参加者请致电 12345678 了解详情。快来加入我们吧!`
     },
     'l-thanks2010': {
-      title: '2010 真题 · 感谢+邀请(八哥原文)',
+      title: '2010 真题 · 感谢+邀请',
       en: `Dear Paul,
 
 As one who participated in the "Bridge" Sino-American cultural exchange program, I am writing this letter to express my sincere gratitude to you for your warm reception that left a deep impression on me.
@@ -841,7 +841,7 @@ Zhang Wei`,
 张伟 谨上`
     },
     'l-reply2016': {
-      title: '2016 真题 · 翻译建议回复信(八哥原文)',
+      title: '2016 真题 · 翻译建议回复信',
       en: `Dear Jack,
 
 As a student who just won a translation contest, I am writing this reply to express my sincere gratitude for your congratulations. I heard that you are interested in translation.
@@ -863,7 +863,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-inquire': {
-      title: '预测 · 询问演唱会信息(八哥原文)',
+      title: '预测 · 询问演唱会信息',
       en: `Dear Sir or Madam,
 
 As a student who has liked Eason Chan for many years, I am writing this email to ask for some relevant information about his concert that is quite famous, enjoying a great reputation in the world.
@@ -885,7 +885,7 @@ Zhang Wei`,
 张伟 谨上`
     },
     'l-survey2024': {
-      title: '2024 真题 · 古建筑调查建议+询问(八哥原文)',
+      title: '2024 真题 · 古建筑调查建议+询问',
       en: `Dear Jack,
 
 As one who is going to do this survey with you next week, I am writing this email to tell you my suggestions.
@@ -907,7 +907,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-intro2017': {
-      title: '2017 真题 · 中国文化演讲回复(八哥原文 · 网站校订)',
+      title: '2017 真题 · 中国文化演讲回复(校订版)',
       en: `Dear Professor Williams,
 
 As a student who is filled with respect for you, I am writing this email to accept your invitation to give a presentation about Chinese culture to a host of foreign students.
@@ -929,7 +929,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-debate2019': {
-      title: '2019 真题 · 低碳辩论主题与安排(八哥原文)',
+      title: '2019 真题 · 低碳辩论主题与安排',
       en: `Dear Professor Smith,
 
 As the president of the Student Union, I am writing this email to suggest a topic for the debate—A Low-Carbon Lifestyle.
@@ -951,7 +951,7 @@ Zhang Wei`,
 张伟 谨上`
     },
     'l-reco2023': {
-      title: '2023 真题 · 机器人展推荐信(八哥原文)',
+      title: '2023 真题 · 机器人展推荐信',
       en: `Dear David,
 
 As one who has taken part in some robot shows, I am writing this email to recommend you the "Hope" robot show.
@@ -973,7 +973,7 @@ Li Ming`,
 李明 谨上`
     },
     'l-con2011': {
-      title: "2011 真题 · 祝贺升学并给建议(按八哥句式仿写)",
+      title: "2011 真题 · 祝贺升学并给建议(按核心句式仿写)",
       en: `Dear Li Ming,
 
 As one who has just finished the first year in college, I am writing this email to congratulate you on your admission to Peking University and give you some suggestions on university life.
@@ -995,7 +995,7 @@ Li Ming`,
 李明 谨上`
     },
     's-car2011': {
-      title: "2011 真题 · 轿车品牌市场份额(按八哥句式仿写)",
+      title: "2011 真题 · 轿车品牌市场份额(按核心句式仿写)",
       en: `The bar chart reflects the changes of the market shares of some brands in the domestic car market from 2008 to 2009. From the chart, we can clearly see that great changes have taken place in the percentage of domestic brands, increasing from 25% to 31%. On the contrary, a remarkable decrease was witnessed in that of Japanese brands, falling from 35% to 26% during the same period. And the share of American brands rose slightly, ranging from 12% to 13%.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from buying domestic cars, we can get numerous benefits, such as lower prices, convenient after-sales service and a strong sense of national pride, which would explain what appears in the chart. In addition, with the advancement in science and technology, the Chinese auto industry has been enjoying a rapid development, thus providing people with more choices.
@@ -1008,7 +1008,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:国产品牌的市场份额预计将呈上升趋势。`
     },
     'l-sale2013': {
-      title: "2013 真题 · 慈善义卖邮件(按八哥句式仿写)",
+      title: "2013 真题 · 慈善义卖邮件(按核心句式仿写)",
       en: `Dear classmates,
 
 As the president of the Student Union, I am writing this email to inform you of a charity sale for kids in need of help and encourage you to participate.
@@ -1030,7 +1030,7 @@ Li Ming`,
 李明 谨上`
     },
     's-parttime2013': {
-      title: "2013 真题 · 学生兼职情况(按八哥句式仿写)",
+      title: "2013 真题 · 学生兼职情况(按核心句式仿写)",
       en: `The bar chart reflects the survey of the part-time jobs of the students in a certain university. From the chart, we can clearly see that the percentage of freshmen who take part-time jobs is 67.77%, and that of sophomores and juniors takes up 71.13% and 71.93% respectively. By contrast, the proportion of seniors gets the lion's share, occupying 88.24%.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from doing part-time jobs, we can get numerous benefits, such as earning extra money, accumulating social experience and improving our communication skills, which would explain what appears in the chart. In addition, with the approach of graduation, it is difficult for many seniors to find a satisfying job, so they are eager to gain more experience before leaving campus.
@@ -1043,7 +1043,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:学生兼职比例预计将呈上升趋势。`
     },
     'l-flat2014': {
-      title: "2014 真题 · 与室友同住的生活习惯(按八哥句式仿写)",
+      title: "2014 真题 · 与室友同住的生活习惯(按核心句式仿写)",
       en: `Dear John,
 
 As a student who is going to study abroad and share an apartment with you, I am writing this email to tell you about my living habits and ask for some advice.
@@ -1065,7 +1065,7 @@ Li Ming`,
 李明 谨上`
     },
     's-pop2014': {
-      title: "2014 真题 · 城乡人口变化(按八哥句式仿写)",
+      title: "2014 真题 · 城乡人口变化(按核心句式仿写)",
       en: `The bar chart reflects the changes of the urban and rural population in China from 1990 to 2010. From the chart, we can clearly see that great changes have taken place in the urban population, increasing dramatically from 300 million to 666 million. On the contrary, a remarkable decrease was witnessed in the rural population, falling from 834 million to 674 million during the same period. And in 2010 the urban population surpassed the rural one for the first time.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from living in cities, people can get numerous benefits, such as better education, more job opportunities and convenient medical service, which would explain what appears in the chart. In addition, with the rapid development of economy, the government has been sparing no effort to promote urbanization.
@@ -1078,7 +1078,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:城镇人口预计将呈上升趋势。`
     },
     'l-camp2015': {
-      title: "2015 真题 · 夏令营招募志愿者告示(按八哥句式仿写)",
+      title: "2015 真题 · 夏令营招募志愿者告示(按核心句式仿写)",
       en: `Notice
 
 June 10th, 2015
@@ -1103,7 +1103,7 @@ The Student Union`,
 学生会`
     },
     's-spring2015': {
-      title: "2015 真题 · 春节假期花销比例(按八哥句式仿写)",
+      title: "2015 真题 · 春节假期花销比例(按核心句式仿写)",
       en: `The pie chart reflects the survey of the holiday spending of the residents in a certain city during the Spring Festival. From the chart, we can clearly see that the proportion of buying New Year gifts gets the lion's share, occupying 40%. The percentage of having dinner parties and that of transportation both take up 20%. By contrast, other spending only accounts for 20%.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from buying gifts, people can get numerous benefits, such as expressing their love, strengthening family ties and enjoying the festive atmosphere, which would explain what appears in the chart. In addition, in recent years, China has been characterized by the increase in people's income, which enabled them to spend more on the festival.
@@ -1116,7 +1116,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:春节期间的总花销预计将呈上升趋势。`
     },
     'l-food2022': {
-      title: "2022 真题 · 校园美食节邀请(按八哥句式仿写)",
+      title: "2022 真题 · 校园美食节邀请(按核心句式仿写)",
       en: `Dear international students,
 
 As a student who is planning a campus food festival, I am writing this email to introduce it to you and invite you to participate.
@@ -1138,7 +1138,7 @@ Li Ming`,
 李明 谨上`
     },
     's-express2022': {
-      title: "2022 真题 · 快递业务量变化(按八哥句式仿写)",
+      title: "2022 真题 · 快递业务量变化(按核心句式仿写)",
       en: `The bar chart reflects the changes of the express delivery volume in China from 2018 to 2020. From the chart, we can clearly see that great changes have taken place in the total volume, increasing dramatically from 51 billion to 83 billion. Meanwhile, a remarkable rise was witnessed in the rural volume, climbing from 12 billion to 30 billion during the same period.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from ordering goods online, people can get numerous benefits, such as saving time greatly, enjoying lower prices and acquiring more choices, which would explain what appears in the chart. In addition, with the advancement in science and technology, the express delivery industry has been enjoying a rapid development, thus providing people with better service.
@@ -1151,7 +1151,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 充分考虑这些因素后,我们可以做出合理预测:快递业务量预计将呈上升趋势。`
     },
     'l-play2025': {
-      title: "2025 真题 · 名著短剧邀请(按八哥句式仿写)",
+      title: "2025 真题 · 名著短剧邀请(按核心句式仿写)",
       en: `Dear John,
 
 As a student who is planning a short play based on a classic Chinese novel, I am writing this email to introduce it to you and invite you to take part in it.
@@ -1173,7 +1173,7 @@ Li Ming`,
 李明 谨上`
     },
     's-elder2025': {
-      title: "2025 真题 · 老年人休闲活动调查(按八哥句式仿写)",
+      title: "2025 真题 · 老年人休闲活动调查(按核心句式仿写)",
       en: `The bar chart reflects the survey of the main daily leisure activities of the elderly in a certain community. From the chart, we can clearly see that the proportion of watching TV gets the lion's share, occupying 90.8%. The percentage of taking a walk takes up the second largest part, with 68.3%. By contrast, that of growing flowers, reading and playing chess only accounts for 34.7%, 31.8% and 18.4% respectively.
 
 Actually, there are two noteworthy factors that may contribute to this phenomenon. First and foremost, from watching TV and taking a walk, the elderly can get numerous benefits, such as relaxing themselves, killing time and keeping healthy, which would explain what appears in the chart. In addition, with the improvement of living standards and medical care, more elderly people are able to enjoy a longer and healthier life.
@@ -1189,7 +1189,7 @@ With due consideration of all these factors, we may make a rational prediction: 
 
   /* ═══════════ 课后练习:11 次 · 22 天(全部来自 7 次带练真题) ═══════════ */
   const practice = {
-    sub: '11 次 · 22 天 · 真题带练(八哥 7 次带练 + 组合/漫画 + 复盘 + 模考)',
+    sub: '11 次 · 22 天 · 真题带练(核心 7 次带练 + 组合/漫画 + 复盘 + 模考)',
     sessions: [
       { n: 1, days: '第 1–2 天', kind: '小作文', type: '建议+申请+道歉', title: '三信连写(2009 禁塑令 / 牛津申请 / 2008 CD)',
         cn: '三封真题信一次写完:① 2009 给编辑写禁塑令建议信;② 申请牛津,说明自己为何够格;③ 2008 忘记归还房东 Bob 的音乐 CD,道歉并提解决方案。',
@@ -1237,7 +1237,7 @@ With due consideration of all these factors, we may make a rational prediction: 
         time: '第 17 天 30 分钟写完;第 18 天对照范文,把第二段两句抄到能默写',
         sarr: ['s-dream'], link: 'c12', checks: CHECK_BIG },
       { n: 10, days: '第 19–20 天', kind: '复盘', type: '终极预测话题串讲', title: '大学生+居民 17 话题 · 每题口述两句原因',
-        cn: '过一遍八哥 17 个预测话题的词汇与思路:选修课/课余时间/图书借阅/阅读媒介/获取知识/缓解压力/择业因素 | 支付/出行/新能源车/高铁/用餐/饮食结构/观影/入境游客/AI 市场/在线教育/志愿者。每个话题口述:获益三短语 + 一个原因二。',
+        cn: '过一遍核心 17 个预测话题的词汇与思路:选修课/课余时间/图书借阅/阅读媒介/获取知识/缓解压力/择业因素 | 支付/出行/新能源车/高铁/用餐/饮食结构/观影/入境游客/AI 市场/在线教育/志愿者。每个话题口述:获益三短语 + 一个原因二。',
         en: '不写全文,只练审题:给每个话题配 3 个获益短语和 1 个原因二(行业/政策/收入/反面)。',
         time: '第 19 天大学生 7 题;第 20 天居民 10 题;每题 2 分钟',
         link: 'c11', linkext: '', checks: ['17 个话题全部过了一遍', '每个话题都能立刻说出 3 个获益短语', '每个话题都能立刻说出 1 个原因二', '生词(如 ridership / penetration / filmgoer)抄了一遍'] },
@@ -1308,7 +1308,7 @@ With due consideration of all these factors, we may make a rational prediction: 
     { id: 'p6', no: '预测六', title: '感谢+邀请', kind: '小作文', type: '书信', sample: 'l-thanks2010',
       cn: '你刚结束中美文化交流项目回国,写信感谢美国同事 Paul 的热情接待,并邀请他适时来华。',
       dir: 'You have just come back from the U.S. as a member of a Sino-American cultural exchange program. Write a letter to your American colleague to 1) express your thanks for his/her warm reception, and 2) welcome him/her to visit China in due course. Use "Zhang Wei" instead.',
-      think: ['八哥点名的预测组合:感谢四句 + 邀请(长城=事物优点句)。', '反面假设句的三个后果按题干想:提高口语 / 找到公寓 / 交到朋友。', '邀请部分两句话够了:I want to invite you to visit the Great Wall. + 有名句。'],
+      think: ['高频复合组合:感谢四句 + 邀请(长城=事物优点句)。', '反面假设句的三个后果按题干想:提高口语 / 找到公寓 / 交到朋友。', '邀请部分两句话够了:I want to invite you to visit the Great Wall. + 有名句。'],
       outline: ['P1 As one who participated in…, express my sincere gratitude', 'P2 If I had not got your assistance… + 邀请长城 + 有名句', 'P3 hope + looking forward'],
       sents: [
         ['If I had not got your assistance, I fear that I might not have improved my spoken English, found a nice apartment and made more friends.', '★反面假设句,虚拟语气原样背。'],
