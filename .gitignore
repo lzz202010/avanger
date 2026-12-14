@@ -5,3 +5,6 @@
 /.workbuddy/
 /.workbuddy-ai/
 /启动avanger.command
+
+# 仅用于本地实时预览
+/Live-Preview.command
