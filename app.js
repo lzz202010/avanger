@@ -1808,7 +1808,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121420';
+  const v = '?v=26121421';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1900,7 +1900,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121420';
+  t.src = 'data-math-formulas.js?v=26121421';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1908,7 +1908,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121420';
+  t.src = 'logic-notes-index.js?v=26121421';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -3582,7 +3582,7 @@ function roamSwapTo(nextQ, chainDelta, recTag) {
     st.pendingDesc = nextQ.src + (nextQ.sub ? ' · ' + nextQ.sub : '');
   }
   save();
-  viewSession();
+  viewSession('next');
 }
 
 function roamGoPrev() {
@@ -3615,7 +3615,7 @@ function roamGoPrev() {
   cur.recTag = '';
   cur.roamChain = 0;
   save();
-  viewSession();
+  viewSession('prev');
 }
 
 function renderKnowledgeBridge(d, subj, q) {
@@ -5191,7 +5191,7 @@ function formatSol(subj, q, ax) {
 
 let tick = null, autoNextTm = 0;
 function clearAutoNext() { if (autoNextTm) { clearTimeout(autoNextTm); autoNextTm = 0; } }
-function viewSession() {
+function viewSession(roamDirection) {
   const cur = S.cur;
   if (!cur) { location.replace('#/'); return; }
   Promise.all([loadData(cur.subj), cur.subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
@@ -5346,8 +5346,10 @@ function viewSession() {
       ${cur.mode === 'paper' && !cur.done ? `<span class="left mono"><span id="left"></span><span class="dim"> · ${cur.ids.filter(x => cur.ans[x]).length}/${cur.ids.length}</span></span>` : ''}
       <button class="go sm" id="next">${nextLabel(cur)}</button>`;
 
+    // 刷一题只在切题时滑入，同题重绘时保持题面稳定。
+    const motion = isRoam && !same && roamDirection ? ' roam-' + roamDirection : isRoam && same ? ' roam-still' : '';
     html(`${head}
-    <article class="q ${isBoss ? 'isboss' : ''}${multi ? ' multi' : ''}" style="--qsplit:${pct}%">
+    <article class="q${motion} ${isBoss ? 'isboss' : ''}${multi ? ' multi' : ''}" style="--qsplit:${pct}%">
       <div class="qleft">${bodyL}</div><div class="qdiv" title="拖动调整分屏宽度,双击恢复"></div><div class="qright">${bodyR}</div>
     </article>
     <footer class="qfoot">${footHtml}</footer>`);
@@ -5647,7 +5649,7 @@ function viewSession() {
           cur.elim = {};
           cur.qt = Object.keys(cur.ans).length ? 0 : Date.now();
           save();
-          viewSession();
+          viewSession('next');
           return;
         }
       }
