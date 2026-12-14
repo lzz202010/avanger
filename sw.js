@@ -1,12 +1,13 @@
 /* avanger 离线缓存（极简壳层预缓存 + 导航/静态资源 SWR 瞬开，消除网络 TTFB 白屏） */
-const CACHE = 'avanger-26121422';
+const CACHE = 'avanger-26121427';
 const SHELL = [
   './',
   'index.html',
   'manifest.json?v=26120414',
-  'style.css?v=26121422',
-  'files.js?v=26121422',
-  'app.js?v=26121422',
+  'style.css?v=26121427',
+  'files.js?v=26121427',
+  'focus.js?v=26121427',
+  'app.js?v=26121427',
   'vendor/katex/katex.min.css',
   'icon-192.png?v=26120414'
 ];
@@ -30,8 +31,10 @@ self.addEventListener('fetch', function (e) {
   if (r.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(function (c) {
     return c.match(r, { ignoreSearch: r.mode === 'navigate' }).then(function (hit) {
+      // 带版本戳的本地资源在发版时统一失效，复访无需重拉题库。
+      if (hit && r.mode !== 'navigate' && u.searchParams.has('v')) return hit;
       const net = fetch(r.mode === 'navigate' ? new Request(u.href, { cache: 'no-cache', credentials: 'same-origin' }) : r).then(function (res) {
-        if (res.ok && res.type === 'basic') c.put(r, res.clone());
+        if (res.ok && res.type === 'basic') e.waitUntil(c.put(r, res.clone()).catch(() => {}));
         return res;
       }).catch(function () { return hit || Response.error(); });
       if (hit) { e.waitUntil(net); return hit; }

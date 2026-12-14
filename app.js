@@ -49,7 +49,8 @@ function fresh() {
   };
 }
 let S;
-try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = fresh(); }
+try { S = Object.assign(fresh(), window.__avStart || JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = fresh(); }
+delete window.__avStart;
 if (S.sprint === undefined) S.sprint = true;
 if (S.realOnly === undefined) S.realOnly = true;
 S.target = Object.assign({ math: SUBJ.math.tgt, logic: SUBJ.logic.tgt, gk: SUBJ.gk.tgt }, S.target);
@@ -204,6 +205,11 @@ function loadPatchBundle(subj, d) {
       : scriptInject(plusSrc)).catch(function () {})
     : Promise.resolve();
   Promise.all([mainP, extraP, plusP]).then(apply).catch(function () { d.__bundleLoading = 0; });
+}
+function showBankRetry(box) {
+  if (!box?.isConnected) return;
+  box.innerHTML = '<button type="button" class="ghost">题库加载失败，点此重试</button>';
+  $('button', box).onclick = route;
 }
 function loadData(subj) {
   if (DATA[subj] && DATA[subj].byId) return Promise.resolve(DATA[subj]);
@@ -1671,38 +1677,55 @@ function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); retur
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 隐私模式 */ } }
 function themeToggle() { return document.createTextNode(''); }
 const STYLES = [['swiss', '瑞士蓝'], ['forest', '松林绿'], ['ink', '宣纸墨']];
-const STYLE_TC = { swiss: ['#f7f8fa', '#111317'], forest: ['#f4f7f5', '#101614'], ink: ['#f4f1ea', '#141413'] };
+const STYLE_TC = { nailong: ['#fff8e5', '#201b14'], swiss: ['#f7f8fa', '#111317'], forest: ['#f4f7f5', '#101614'], ink: ['#f4f1ea', '#141413'] };
 function curStyleId() {
   let id = 'swiss';
   try { id = localStorage.getItem('next.style') || 'swiss'; } catch (e) { /* 隐私模式 */ }
   return STYLES.some(x => x[0] === id) ? id : 'swiss';
 }
 function styleName(id) {
+  if (id === 'nailong') return '奶龙黄';
   const hit = STYLES.find(x => x[0] === (id || curStyleId()));
   return hit ? hit[1] : STYLES[0][1];
 }
+// 彩蛋只覆盖外观，next.style 始终保留用户上一次选择的常规主题。
+let dragonMode = document.documentElement.dataset.style === 'nailong';
+let styleClicks = 0, styleTimer = 0;
 function applyStyle(id) {
-  const st = STYLES.some(x => x[0] === id) ? id : 'swiss';
+  const st = dragonMode ? 'nailong' : id;
   document.documentElement.dataset.style = st;
-  const tc = STYLE_TC[st];
-  if (tc) {
-    const ml = document.querySelector('meta[name="theme-color"][media*="light"]');
-    const md = document.querySelector('meta[name="theme-color"][media*="dark"]');
-    if (ml) ml.content = tc[0];
-    if (md) md.content = tc[1];
-  }
+  syncThemeColor();
   const sp = $('#styleTog span');
   if (sp) sp.textContent = styleName(st);
-  return st;
+  document.querySelectorAll('[data-set-style]').forEach(b => b.classList.toggle('on', b.dataset.setStyle === st));
 }
-function cycleStyle() {
-  const cur = curStyleId();
-  const idx = STYLES.findIndex(x => x[0] === cur);
-  const next = STYLES[(idx + 1) % STYLES.length];
-  try { localStorage.setItem('next.style', next[0]); } catch (e) { /* 隐私模式 */ }
-  applyStyle(next[0]);
-  toast('已切换风格：' + next[1]);
-  return next[0];
+function setDragonMode(on) {
+  dragonMode = on;
+  try {
+    if (on) localStorage.setItem('next.nailong', '1');
+    else localStorage.removeItem('next.nailong');
+  } catch (e) {}
+}
+function onStyleTap() {
+  clearTimeout(styleTimer);
+  if (++styleClicks === 5) {
+    styleClicks = 0;
+    setDragonMode(!dragonMode);
+    applyStyle(curStyleId());
+    toast(dragonMode ? '奶龙来啦 · 再连点 5 次可切回' : '已恢复' + styleName());
+    return;
+  }
+  // 等连击结束再应用普通主题，避免短时间内多次全屏闪色。
+  styleTimer = setTimeout(() => {
+    const n = styleClicks;
+    styleClicks = 0;
+    if (dragonMode) { toast('快速连点 5 次，恢复' + styleName()); return; }
+    const idx = STYLES.findIndex(x => x[0] === curStyleId());
+    const next = STYLES[(idx + n) % STYLES.length];
+    try { localStorage.setItem('next.style', next[0]); } catch (e) {}
+    applyStyle(next[0]);
+    toast('已切换至' + next[1]);
+  }, 360);
 }
 function mountStyleBtn() {
   const top = document.querySelector('header.top');
@@ -1712,8 +1735,8 @@ function mountStyleBtn() {
   btn.className = 'theme-btn';
   btn.id = 'styleTog';
   btn.title = '一键切换视觉风格';
-  btn.innerHTML = '<i></i><span>' + esc(styleName()) + '</span>';
-  btn.onclick = () => { cycleStyle(); if (location.hash === '#/me') viewMe(); };
+  btn.innerHTML = '<i></i><span>' + esc(styleName(document.documentElement.dataset.style)) + '</span>';
+  btn.onclick = onStyleTap;
   top.append(btn);
 }
 applyStyle(curStyleId());
@@ -1808,7 +1831,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121422';
+  const v = '?v=26121427';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1891,16 +1914,16 @@ function loadE2Slice(cb) {
 }
 function syncThemeColor() {
   const ds = document.documentElement.dataset;
-  const light = ds.style === 'sage' ? '#f2f5f2' : ds.style === 'ink' ? '#f4f1ea' : '#f5f6f8';
+  const colors = STYLE_TC[ds.style] || STYLE_TC.swiss;
   const dark = ds.theme ? ds.theme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
-    m.content = (m.media ? /dark/.test(m.media) : dark) ? '#0e1015' : light;
+    m.content = (m.media ? /dark/.test(m.media) : dark) ? colors[1] : colors[0];
   });
 }
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121422';
+  t.src = 'data-math-formulas.js?v=26121427';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1908,7 +1931,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121422';
+  t.src = 'logic-notes-index.js?v=26121427';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2130,7 +2153,8 @@ function syncSegThumbs(root) {
 window.addEventListener('resize', () => syncSegThumbs(app));
 
 function html(s, opt) {
-  app.innerHTML = s; typeset(app);
+  app.innerHTML = s;
+  if (s.includes('$') || s.includes('\\(') || s.includes('\\[')) typeset(app);
   syncSegThumbs(app);
   if (navAnimDir && !(opt && opt.keepScroll)) {
     const dir = navAnimDir;
@@ -2409,14 +2433,14 @@ function viewHomeWR() {
   const part = wr.homePart === 'ls' ? 'ls' : 'lz';
   const WR_STARTER = {
     lz: [
-      ['lz2026g', '2026 管综 · 先拆 4 处典型漏洞'],
+      ['lz2026g', '2026 管综 · 找出 4 处漏洞，选一处写反驳'],
       ['lz2023g', '2023 管综 · 概念偷换专练'],
       ['lz2020g', '2020 管综 · 绝对词与他因专练'],
       ['lz2024g', '2024 管综 · 类比与主体差异专练'],
       ['lz2025g', '2025 管综 · 近年真题综合练']
     ],
     ls: [
-      ['ls2026g', '2026 管综 · 原词防偏 + 递进式写法'],
+      ['ls2026g', '2026 管综 · 圈出关键词，写一句中心论点'],
       ['ls2024g', '2024 管综 · 一元定向原词直出'],
       ['ls2021g', '2021 管综 · 二元结合 A+B 写法'],
       ['ls2017g', '2017 管综 · 二元二选一（绝不骑墙）'],
@@ -2428,7 +2452,6 @@ function viewHomeWR() {
     .concat(jzYears.map(y => [part + y + 'j', '经综 ' + y + ' · 拓展精练']))
     .concat(mocks.map(([n, lbl]) => [part + 'm' + n, lbl + ' · 模拟实战']));
   let nextItem = null;
-  let stepNo = 0;
   let resumeLast = false;
   if (lastId && lastId.indexOf(part) === 0 && !readMap[lastId]) {
     const lastHit = starter.find(([id]) => id === lastId) || allIds.find(([id]) => id === lastId);
@@ -2436,16 +2459,13 @@ function viewHomeWR() {
   }
   if (!nextItem) {
     nextItem = starter.find(([id]) => !readMap[id]);
-    stepNo = nextItem ? starter.indexOf(nextItem) + 1 : 0;
   }
   if (!nextItem) {
     nextItem = allIds.find(([id]) => !readMap[id]) || allIds[0];
   }
-  const nextWrId = nextItem[0], nextWrDesc = nextItem[1];
-  const rInfo = (wr.roam && wr.roam[part]) || { visited: [], cycle: 1 };
-  const rTot = part === 'lz' ? 7 : 4;
-  const rVis = Math.min(rTot, Array.isArray(rInfo.visited) ? rInfo.visited.length : 0);
-  const hasWrPending = !!(rInfo.pendingKey);
+  const [nextWrId, nextWrDesc] = nextItem;
+  const [source, task] = nextWrDesc.split(' · ');
+  const reviewing = !!readMap[nextWrId];
   const renderChip = (id, text) => {
     const done = !!readMap[id];
     const isLast = lastId === id;
@@ -2458,12 +2478,13 @@ function viewHomeWR() {
 
   html(`<section class="slim tp-home-h">
     ${subjSwitch('home', true)}
-    <div class="tp-toolbar">
+    <div class="tp-toolbar wr-home-tools">
       <div class="seg sm2 tp-sw" role="tablist" aria-label="写作题型">
         <button type="button" class="${part === 'lz' ? 'on' : ''}" data-wrp="lz">论证有效</button>
         <button type="button" class="${part === 'ls' ? 'on' : ''}" data-wrp="ls">论说文</button>
       </div>
       <div class="tp-qlinks">
+        <a class="tp-qpill" href="#/writing/roam/${part}">小练</a>
         <a class="tp-qpill" href="#/writing/guide/${part}">方法</a>
         <a class="tp-qpill has" href="#/writing/kit">素材</a>
       </div>
@@ -2471,13 +2492,10 @@ function viewHomeWR() {
   </section>
   <div class="roam-bar wr-flow-bar">
     <div class="roam-info">
-      <div class="roam-t"><b>${resumeLast ? '继续上次精练' : (stepNo ? `真题精练 · 第 ${stepNo} 篇` : '下一步精练')}</b><span class="roam-pill mono">小练 ${rVis}/${rTot} 类</span></div>
-      <span class="roam-sub">${esc(nextWrDesc)}</span>
+      <div class="roam-t"><b>${reviewing ? '回顾' : '精练'} · ${esc(source)}</b></div>
+      <span class="roam-sub">${esc(task)}</span>
     </div>
-    <div class="roam-acts">
-      <a class="roam-sec-btn" href="#/writing/read/${nextWrId}">继续精练</a>
-      <a class="roam-go" href="#/writing/roam/${part}">${hasWrPending ? '继续小练 →' : '小练一题 →'}</a>
-    </div>
+    <a class="roam-go" href="#/writing/read/${nextWrId}">${resumeLast ? '继续' : reviewing ? '重温' : '开始'} →</a>
   </div>
   <div class="tp-mod">
     <div class="tp-mod-h">
@@ -2836,31 +2854,11 @@ function viewHome() {
   <div id="tpMods"></div>
   <div id="tpPredict"></div>
   <div id="tpMockPapers"></div>
-  <p class="ai-note">designed by gpt6.3astra</p>`, { async: true });
+  <p class="ai-note site-credit">Made with Gemini&nbsp;Carbon, GPT-6.3&nbsp;Astra, and Optus&nbsp;5.5</p>`, { async: true });
 
-  const paintRoamBar = (totOverride) => {
-    const rb = $('#tpRoamBar');
-    if (!rb) return;
-    const st = roamStateOf(subj);
-    const totN = totOverride || st.tot || (subj === 'math' ? 50 : 23);
-    const visN = Math.min(totN, (st.visited || []).length);
-    const cyc = st.cycle || 1;
-    const hasPending = Array.isArray(st.pendingIds) && st.pendingIds.length > 0;
-    const pQ = hasPending && DATA[subj] && DATA[subj].byId ? DATA[subj].byId[st.pendingIds[0]] : null;
-    const pendingSub = pQ
-      ? `上次未做完 · ${pQ.src}${pQ.sub ? ' · ' + pQ.sub : ''}`
-      : (st.pendingDesc ? `上次未做完 · ${st.pendingDesc}` : '上次未做完，点此继续');
-    rb.innerHTML = `<div class="roam-bar">
-      <div class="roam-info">
-        <div class="roam-t"><b>${hasPending ? '继续上一题' : '刷一题'}</b><span class="roam-pill mono">${visN}/${totN} 型${cyc > 1 ? ' · 第' + cyc + '轮' : ''}</span></div>
-        <span class="roam-sub">${hasPending ? esc(pendingSub) : '按薄弱考点推进，做错自动补同型'}</span>
-      </div>
-      <button type="button" class="roam-go" id="homeRoamBtn">${hasPending ? '继续 →' : '刷一题 →'}</button>
-    </div>`;
-    const btn = $('#homeRoamBtn');
-    if (btn) btn.onclick = () => startRoam(subj);
-  };
-  paintRoamBar();
+  const homeBar = $('#tpRoamBar');
+  if (!S.focusTrial?.[subj]?.done) paintFocusTrial(homeBar, subj);
+  else homeBar.innerHTML = '<div class="focus-home focus-pending" role="status">正在准备下一组真题…</div>';
 
   app.querySelectorAll('[data-ro]').forEach(btn => btn.onclick = () => {
     const want = btn.dataset.ro === '1';
@@ -2870,12 +2868,23 @@ function viewHome() {
     viewHome();
   });
 
+  {
+    const favCnt = favIds(subj).length, wrCnt = wrongIds(subj, []).length;
+    const qLinksEl = $('#tpQLinks');
+    if (qLinksEl) {
+      qLinksEl.innerHTML = `<button type="button" class="tp-qpill${favCnt ? ' has' : ''}" id="homeFav">★ 收藏${favCnt ? ' ' + favCnt : ''}</button>` +
+        `<button type="button" class="tp-qpill${wrCnt ? ' is-wr' : ''}" id="homeWr">错题${wrCnt ? ' ' + wrCnt : ''}</button>` +
+        `${subj === 'math' ? '<button type="button" class="tp-qpill" id="homeFm">公式</button>' : ''}`;
+      const hfFav = $('#homeFav'), hfWr = $('#homeWr'), hfFm = $('#homeFm');
+      if (hfFav) hfFav.onclick = () => openQuickCollectionDrawer(subj, 'fav');
+      if (hfWr) hfWr.onclick = () => openQuickCollectionDrawer(subj, 'gap');
+      if (hfFm) hfFm.onclick = () => openFormulaDrawer((S.lastTopic && S.lastTopic.math) || 'm-ratio');
+    }
+
+  }
   // 0ms 瞬时首帧直出：利用 2KB window.UMETA 立即渲染完整年份墙与考点墙，不等 1MB 题库下载
   if (!(DATA[subj] && DATA[subj].byId) && META && META[subj]) {
-    const qLinksEl0 = $('#tpQLinks'), realEl0 = $('#tpRealPapers'), modsEl0 = $('#tpMods');
-    if (qLinksEl0) {
-      qLinksEl0.innerHTML = `<button type="button" class="tp-qpill" id="homeFav">★ 收藏</button><button type="button" class="tp-qpill" id="homeWr">错题</button>${subj === 'math' ? '<button type="button" class="tp-qpill" id="homeFm">公式</button>' : ''}`;
-    }
+    const realEl0 = $('#tpRealPapers'), modsEl0 = $('#tpMods');
     const metaPapers = (META[subj].papers || []).filter(p => p.y > 0);
     if (realEl0 && metaPapers.length) {
       realEl0.innerHTML = `<div class="tp-mod"><div class="tp-mod-h"><span class="tp-mod-l"><b>历年真题</b></span><span class="tp-mod-r"><span class="mono">${metaPapers.length} 套</span></span></div><div class="tp-pgrid">${metaPapers.map(p => {
@@ -2894,11 +2903,11 @@ function viewHome() {
     }
   }
 
-  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => {
-    const qLinksEl = $('#tpQLinks'), realPapersEl = $('#tpRealPapers'), modsEl = $('#tpMods');
+  loadData(subj).then(d => {
+    if (!homeBar.isConnected) return;
+    const realPapersEl = $('#tpRealPapers'), modsEl = $('#tpMods');
     const predEl = $('#tpPredict'), mockPapersEl = $('#tpMockPapers');
-    if (!modsEl) return;
+    if (!modsEl || S.subj !== subj || S.homeTab || onlyReal !== (S.realOnly !== false)) return;
 
     const ts = topicsOf(subj);
     const activeSubs = new Set(d.qs.filter(q => !q.skip && (!onlyReal || q.real)).map(q => q.sub || q.t));
@@ -2906,29 +2915,20 @@ function viewHome() {
       const rst = roamStateOf(subj);
       rst.tot = activeSubs.size;
       rst.visited = (rst.visited || []).filter(k => activeSubs.has(k));
-      paintRoamBar(activeSubs.size);
+      if (!$('#focusStart', homeBar) || S.focusTrial?.[subj]?.ids.some(id => !d.byId[id])) {
+        paintFocusTrial(homeBar, subj, d);
+      }
     }
     const statsByT = {};
     ts.forEach(t => {
-      const scoped = orderTopicQs(d.qs.filter(q => q.t === t.id && (!onlyReal || q.real)));
+      const scoped = d.qs.filter(q => q.t === t.id && (!onlyReal || q.real));
       let done = 0, wr = 0;
       scoped.forEach(q => {
         const c = S.cards[q.id];
         if (c) { done++; if (isWrongC(c)) wr++; }
       });
-      statsByT[t.id] = { t, scoped, tot: scoped.length, done, wr, undone: scoped.filter(q => !S.cards[q.id]) };
+      statsByT[t.id] = { t, tot: scoped.length, done, wr };
     });
-
-    const favCnt = favIds(subj).length, wrCnt = wrongIds(subj, []).length;
-    if (qLinksEl) {
-      qLinksEl.innerHTML = `<button type="button" class="tp-qpill${favCnt ? ' has' : ''}" id="homeFav">★ 收藏${favCnt ? ' ' + favCnt : ''}</button>` +
-        `<button type="button" class="tp-qpill${wrCnt ? ' is-wr' : ''}" id="homeWr">错题${wrCnt ? ' ' + wrCnt : ''}</button>` +
-        `${subj === 'math' ? '<button type="button" class="tp-qpill" id="homeFm">公式</button>' : ''}`;
-      const hfFav = $('#homeFav'), hfWr = $('#homeWr'), hfFm = $('#homeFm');
-      if (hfFav) hfFav.onclick = () => openQuickCollectionDrawer(subj, 'fav');
-      if (hfWr) hfWr.onclick = () => openQuickCollectionDrawer(subj, 'gap');
-      if (hfFm) hfFm.onclick = () => openFormulaDrawer((S.lastTopic && S.lastTopic.math) || 'm-ratio');
-    }
 
     // 识别正在进行中的考点或套卷，直接在对应卡片上标记
     let activeTid = '', activePid = '';
@@ -3055,8 +3055,8 @@ function viewHome() {
       bindResumeBadges(realPapersEl);
     }
 
-    if (predEl) {
-      const gPred = ps.filter(p => p.predict).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const drawPredictions = () => {
+      const gPred = (d.allPapers || d.papers || []).filter(p => p.predict).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (gPred.length) {
         const cn = ['一', '二', '三', '四', '五'];
         predEl.innerHTML = `<div class="tp-mod tp-pred-mod">
@@ -3093,19 +3093,24 @@ function viewHome() {
       }
     }
 
+    if (predEl) {
+      drawPredictions();
+      if (!d.__bundle) predEl.addEventListener('bankready', drawPredictions, { once:true });
+    }
     if (mockPapersEl) {
       mockPapersEl.innerHTML = renderPGroup('全真模拟', gMock, true);
       bindResumeBadges(mockPapersEl);
     }
 
     commitScroll(true);
-  });
+  }, () => showBankRetry(homeBar));
 }
 
 /* ───────────── 考点详情页 (#/t/:subj/:tid · 零冗余，母型收拢为筛选条直达题目) ───────────── */
 function viewTopic(subj, tid) {
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
     .then(([d]) => {
+    if (location.hash.split('?')[0] !== '#/t/' + subj + '/' + tid) return;
     const t = d.topic[tid];
     if (!t) { location.replace('#/'); return; }
     const onlyReal = S.realOnly !== false;
@@ -5230,8 +5235,10 @@ function clearAutoNext() { if (autoNextTm) { clearTimeout(autoNextTm); autoNextT
 function viewSession(roamDirection) {
   const cur = S.cur;
   if (!cur) { location.replace('#/'); return; }
+  if (!DATA[cur.subj]?.byId) html('<p class="dim" id="sessionLoading" role="status">正在加载真题…</p>');
   Promise.all([loadData(cur.subj), cur.subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
     .then(([d]) => {
+    if (S.cur !== cur || location.hash !== '#/s') return;
     if (cur.mode === 'paper' && !cur.done && Date.now() > cur.dl) { submitPaper(); return; }
     const rg = pageRange(cur, d, cur.i), ps = rg[0], pe = rg[1];
     cur.i = ps;
@@ -5334,6 +5341,7 @@ function viewSession(roamDirection) {
       </div>
       ${wrongNote ? `<div class="wrong-pin"><b>你误选的 ${esc(ax.p)} 项为什么错</b><div>${wrongNote}</div></div>` : ''}
       ${roamRemHtml}
+      ${focusLinksHtml(qx, ax)}
       <div class="sol">${solHtml}</div>
       ${renderKnowledgeBridge(d, cur.subj, qx)}
       ${renderLogicNotesHtml(cur.subj, x)}
@@ -5655,6 +5663,7 @@ function viewSession(roamDirection) {
         if (!cur.tid) { rst.pendingIds = []; rst.pendingAns = {}; rst.pendingRecTag = ''; rst.pendingDesc = ''; }
       }
       cur.qt = 0;
+      saveFocusTrial(cur);
       save(); viewSession();
     };
     const nextBtn = $('#next');
@@ -5747,6 +5756,8 @@ function viewSession(roamDirection) {
       el.className = 'clock mono' + (s > std * 1.25 ? ' over' : '');
     };
     upd(); tick = setInterval(upd, 1000);
+  }, () => {
+    if (location.hash === '#/s' && S.cur === cur) showBankRetry($('#sessionLoading'));
   });
 }
 
@@ -5798,11 +5809,12 @@ function answer(p, id) {
   const pageIds = cur.ids.slice(pr[0], pr[1] + 1);
   const allPageRight = !rest && pageIds.every(x => cur.ans[x] && cur.ans[x].ok);
   cur.qt = rest ? Date.now() : 0;
+  saveFocusTrial(cur);
   save(); viewSession();
-  if (allPageRight && cur.mode !== 'one' && cur.mode !== 'roam' && cur.mode !== 'review') {
+  if (allPageRight && !cur.focusDay && cur.mode !== 'one' && cur.mode !== 'roam' && cur.mode !== 'review') {
     autoNextTm = setTimeout(() => {
       autoNextTm = 0;
-      if (S.cur === cur && location.hash.indexOf('#/s') === 0) next();
+      if (S.cur === cur && location.hash === '#/s') next();
     }, 220);
   }
 }
@@ -5898,6 +5910,8 @@ function finish() {
     d0: sum.est0, d1: sum.est1, at: sum.at, mode: cur.mode
   });
   S.hist = S.hist.slice(0, 200);
+  saveFocusTrial(cur, true);
+  if (cur.focusDay) sum.focusDay = cur.focusDay;
   sum.from = cur.from;
   S.last = sum; S.cur = null; save();
   autoSnap();
@@ -5909,6 +5923,7 @@ function viewSum() {
   const s = S.last;
   if (!s) { location.replace('#/'); return; }
   loadData(s.subj).then(function (d) {
+    if (location.hash !== '#/sum' || s !== S.last) return;
     const n = s.ids.length, ok = s.ids.filter(id => (s.ans[id] || {}).ok).length, delta = s.est1 - s.est0;
     const pts = SUBJ[s.subj].pts;
     const wrongs = s.ids.filter(id => { const a = s.ans[id]; return a && !a.ok && !a.skip; });
@@ -5972,6 +5987,9 @@ function viewSum() {
     }
 
     // 计算连续刷题下一批（同考点/同母型/同题源的剩余未做题）
+    const plan = S.focusTrial?.[s.subj];
+    const follow = plan?.done && (plan.day === s.focusDay || s.title?.startsWith('今天先练 · ')) && sameFocusGroup(plan, s)
+      ? nextFocusGroup(s.subj, d, plan) : null;
     let nextBatch = [], topicProgTxt = '';
     if (s.tid) {
       const onlyR = s.realOnly !== undefined ? !!s.realOnly : (S.realOnly !== false);
@@ -5993,8 +6011,10 @@ function viewSum() {
         <div class="sum-topics">${tRows}</div>
         ${dsDiag ? `<div class="ds-diag">${esc(dsDiag)}</div>` : ''}
       </div>
-      <button class="go" id="again">${nextBatch.length ? `下一组（${Math.min(20, nextBatch.length)} 题）` : s.tid ? '返回考点' : (s.from === '#/search' ? '返回搜题' : '返回主页')}</button>
+      ${follow ? `<p class="focus-preview">${esc(follow.why)}</p>` : ''}
+      <button class="go" id="again">${follow ? `下一组 · ${esc(follow.title)} →` : nextBatch.length ? `下一组（${Math.min(20, nextBatch.length)} 题）` : s.tid ? '返回考点' : (s.from === '#/search' ? '返回搜题' : '返回主页')}</button>
       <div class="mode-pills">
+        ${follow ? '<a href="#/" id="sumHome">返回主页</a>' : ''}
         ${nextBatch.length && s.tid ? `<a href="#/t/${s.subj}/${s.tid}" id="sumBackTp">返回考点</a>` : ''}
         <a href="#" id="rv">逐题回看</a>
         ${wrongs.length ? `<a href="#" id="redoW" class="hot">重做错题 (${wrongs.length})</a>` : ''}
@@ -6006,6 +6026,7 @@ function viewSum() {
     const sbt = $('#sumBackTp');
     if (sbt) sbt.onclick = ev => { ev.preventDefault(); location.replace('#/t/' + s.subj + '/' + s.tid); };
     $('#again').onclick = () => {
+      if (follow) return startFocusGroup(s.subj, follow);
       if (nextBatch.length && s.tid) {
         const ids = [];
         nextBatch.slice(0, 20).forEach(q => { if (ids.indexOf(q.id) < 0) pushQ({ ids }, d, q); });
@@ -6184,13 +6205,14 @@ function logicYearMapHtml(subj, p) {
     </div>
   </details>`;
 }
-function viewPaperLookup(subj, pid) {
+function viewPaperLookup(subj, pid, showStepsId) {
   if (!SUBJ[subj] || OFFLINE_MODS[subj]) { location.replace('#/'); return; }
   html(`<div class="pk-top"><a class="back" href="#/" id="pkBack">← 考点</a></div>
   <p class="dim sm">加载套卷…</p>`, { async: true });
 
   Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
     .then(([d]) => {
+    if (location.hash.split('/').slice(0,4).join('/') !== '#/paper/' + subj + '/' + pid) return;
     const ps = d.allPapers || d.papers || [];
     const p = ps.find(x => x.id === pid);
     if (!p) { location.replace('#/'); return; }
@@ -6231,6 +6253,7 @@ function viewPaperLookup(subj, pid) {
             <span class="pk-mask-r">${isRevealed ? '隐藏答案 ▴' : '点击显示 ▾'}</span>
           </button>
           <div class="pk-ans-panel"${isRevealed ? '' : ' hidden'}>
+            ${focusLinksHtml(q)}
             <div class="sol">${solHtml}</div>
             ${renderLogicNotesHtml(subj, q.id)}
           </div>
@@ -6386,6 +6409,16 @@ function viewPaperLookup(subj, pid) {
     $('#pkPrint').onclick = ev => { ev.preventDefault(); printAsk(subj, p.ids, p.name, false); };
     typeset($('#pkList'), true);
     commitScroll(true);
+    if (showStepsId) {
+      const det = allDets[qs.findIndex(q => q.id === showStepsId)];
+      if (!det) return;
+      det.open = true;
+      hydrateDetails(det);
+      applyRevealToDet(det, true);
+      const steps = det.querySelector('.focus-links');
+      if (steps) steps.open = true;
+      requestAnimationFrame(() => (steps || det).scrollIntoView({ block: 'start' }));
+    }
   });
 }
 
@@ -6401,11 +6434,9 @@ function viewSearch() {
   <div id="bankBody"><p class="dim sm">加载题库…</p></div>
   <p class="ai-note">AI 生成，请谨慎核对</p>`, { async: true });
 
-  Promise.all([loadData(subj), subj === 'logic' ? new Promise(r => loadLogicNotes(r)) : Promise.resolve()])
-    .then(([d]) => {
-    const box = $('#bankBody');
-    if (!box) return;
-
+  const box = $('#bankBody');
+  loadData(subj).then(d => {
+    if (!box.isConnected || S.subj !== subj) return;
     const bs = S.bankState = S.bankState || {};
     const curB = bs[subj] = Object.assign({ src: 'all', q: '', year: '0', topic: '', flag: '' }, bs[subj] || {});
 
@@ -6414,17 +6445,21 @@ function viewSearch() {
 
     box.innerHTML = `<div class="bk-sbox">
         <svg class="bk-sico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7"/><path d="M13.6 13.6L17.2 17.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-        <input id="bkQ" class="dlg-in bk-sin" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="搜题干、解析、考点或题号（如 2026 14 / 十字交叉）" value="${esc(curB.q || '')}">
+        <input id="bkQ" class="dlg-in bk-sin" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="搜题干、解析、考点或题号" placeholder="搜题干、解析、考点或题号" value="${esc(curB.q || '')}">
         <button type="button" class="bk-clr" id="bkClr" aria-label="清空" ${curB.q ? '' : 'hidden'}>×</button>
       </div>
       <div class="bk-chips" id="bkChips">
-        <button type="button" class="bk-chip${curB.src === 'all' ? ' on' : ''}" data-bsrc="all">全部</button>
-        <button type="button" class="bk-chip${curB.src === 'real' ? ' on' : ''}" data-bsrc="real">仅真题</button>
-        <button type="button" class="bk-chip${curB.src === 'mock' ? ' on' : ''}" data-bsrc="mock">仅模拟</button>
-        <span class="bk-csep" aria-hidden="true"></span>
-        <button type="button" class="bk-chip${curB.flag === 'wr' ? ' on' : ''}" data-bflg="wr">仅错题</button>
-        <button type="button" class="bk-chip${curB.flag === 'fav' ? ' on' : ''}" data-bflg="fav">仅收藏</button>
-        ${subj === 'math' ? `<button type="button" class="bk-chip${curB.flag === 'cond' ? ' on' : ''}" data-bflg="cond">仅条充</button>` : ''}
+        <div class="bk-sources" role="group" aria-label="题源">
+          <button type="button" data-bsrc="all">全部</button>
+          <button type="button" data-bsrc="real">真题</button>
+          <button type="button" data-bsrc="mock">模拟</button>
+        </div>
+        <div class="bk-flags" role="group" aria-label="快捷筛选">
+          <button type="button" data-bflg="wr">错题</button>
+          <button type="button" data-bflg="fav">收藏</button>
+          ${subj === 'math' ? '<button type="button" data-bflg="cond">条充</button>' : ''}
+        </div>
+        <div class="bk-scope">
         <select id="bkYear" class="bk-csel" aria-label="按年份筛选">
           <option value="0">全部年份</option>
           ${years.map(y => `<option value="${y}"${String(curB.year) === String(y) ? ' selected' : ''}>${y} 年</option>`).join('')}
@@ -6433,6 +6468,8 @@ function viewSearch() {
           <option value="">全部考点</option>
           ${ts.map(t => `<option value="${esc(t.id)}"${curB.topic === t.id ? ' selected' : ''}>${esc(t.name.split(' · ')[0])}</option>`).join('')}
         </select>
+        <button type="button" id="bkReset" aria-label="重置筛选">重置</button>
+        </div>
       </div>
       <div class="bk-sbar" id="bkSbar"></div>
       <div class="bk-cards" id="bkRes"></div>
@@ -6442,7 +6479,7 @@ function viewSearch() {
     const barBox = $('#bkSbar'), resBox = $('#bkRes'), moreWrap = $('#bkMoreWrap');
     const yrSel = $('#bkYear'), tpSel = $('#bkTopic');
 
-    ensureSearchIdx(d, subj);
+    const reset = $('#bkReset');
 
     // 预建「真题本体指纹集」，过滤「真题精炼」冗余副本
     if (!d._dedupSet) {
@@ -6464,7 +6501,15 @@ function viewSearch() {
 
     let pageLimit = 30, debTimer = null;
     const drawSearch = function (resetLimit) {
+      if (!box.isConnected) return;
       if (resetLimit) pageLimit = 30;
+      box.querySelectorAll('[data-bsrc], [data-bflg]').forEach(b => {
+        const on = b.dataset.bsrc ? curB.src === b.dataset.bsrc : curB.flag === b.dataset.bflg;
+        b.setAttribute('aria-pressed', String(on));
+      });
+      yrSel.classList.toggle('on', curB.year !== '0');
+      tpSel.classList.toggle('on', !!curB.topic);
+      reset.disabled = curB.src === 'all' && !curB.flag && curB.year === '0' && !curB.topic;
       curB.q = inp.value;
       if (clrBtn) clrBtn.hidden = !curB.q;
       save();
@@ -6510,7 +6555,7 @@ function viewSearch() {
 
       const launchFromPool = (pool, startIdx, title) => {
         const ids = [];
-        const end = Math.min(pool.length, startIdx + 25);
+        const end = Math.min(pool.length, startIdx + 20);
         for (let i = startIdx; i < end; i++) {
           if (ids.indexOf(pool[i].id) < 0) pushQ({ ids }, d, pool[i]);
         }
@@ -6522,7 +6567,7 @@ function viewSearch() {
       if (goBtn) goBtn.onclick = ev => { ev.preventDefault(); launchFromPool(batchPool, 0, scopeTag); };
       if (prBtn) prBtn.onclick = ev => { ev.preventDefault(); printAsk(subj, hits.slice(0, 40).map(q => q.id), SUBJ[subj].name + ' · ' + scopeTag, false); };
 
-      const showLim = !kwTrim && !wantY && !wantT && !curB.flag ? Math.min(pageLimit, 25) : pageLimit;
+      const showLim = pageLimit;
       const slice = scoredHits.slice(0, showLim);
       resBox.innerHTML = slice.length ? slice.map(function (it, idx) {
         const q = it.q, c = S.cards[q.id];
@@ -6548,7 +6593,7 @@ function viewSearch() {
         const showAlt = (ad) => {
           const altHits = searchBank(altSubj, ad, kwTrim);
           const er = $('#bkEmptyRow');
-          if (!er || !altHits.length || inp.value.trim() !== kwTrim) return;
+          if (!box.isConnected || !er || !altHits.length || inp.value.trim() !== kwTrim) return;
           er.innerHTML = `当前科目无命中 · <a href="#" class="hot" id="bkJumpAlt">在「${esc(SUBJ[altSubj].name)}」中找到 ${altHits.length} 题 →</a>`;
           const ja = $('#bkJumpAlt');
           if (ja) ja.onclick = ev => {
@@ -6579,14 +6624,19 @@ function viewSearch() {
 
     box.querySelectorAll('[data-bsrc]').forEach(b => b.onclick = () => {
       curB.src = b.dataset.bsrc;
-      box.querySelectorAll('[data-bsrc]').forEach(x => x.classList.toggle('on', x.dataset.bsrc === curB.src));
       drawSearch(true);
     });
     box.querySelectorAll('[data-bflg]').forEach(b => b.onclick = () => {
       curB.flag = curB.flag === b.dataset.bflg ? '' : b.dataset.bflg;
-      box.querySelectorAll('[data-bflg]').forEach(x => x.classList.toggle('on', x.dataset.bflg === curB.flag));
       drawSearch(true);
     });
+    reset.onclick = () => {
+      curB.src = 'all';
+      curB.flag = '';
+      curB.year = yrSel.value = '0';
+      curB.topic = tpSel.value = '';
+      drawSearch(true);
+    };
     if (yrSel) yrSel.onchange = () => { curB.year = yrSel.value; drawSearch(true); };
     if (tpSel) tpSel.onchange = () => { curB.topic = tpSel.value; drawSearch(true); };
 
@@ -6594,9 +6644,10 @@ function viewSearch() {
     inp.onkeydown = ev => { if (ev.key === 'Enter') { clearTimeout(debTimer); drawSearch(true); inp.blur(); } };
     if (clrBtn) clrBtn.onclick = () => { inp.value = ''; drawSearch(true); inp.focus(); };
 
+    if (!d.__bundle) box.addEventListener('bankready', () => drawSearch(false), { once:true });
     drawSearch(true);
     commitScroll(true);
-  });
+  }, () => showBankRetry(box));
 }
 
 function startPaper(subj, pid) {
@@ -6691,7 +6742,7 @@ function viewMe() {
   const needBk = totalActivity >= 10 && (!S.lastBackup || (now - S.lastBackup > 7 * DAY));
   const bkVal = S.lastBackup ? (needBk ? '建议备份 · ' + ago(S.lastBackup) : ago(S.lastBackup)) : (totalActivity >= 10 ? '建议首次备份' : '尚未备份');
 
-  const curSty = curStyleId();
+  const curSty = document.documentElement.dataset.style;
   const curFnt = curPref('next.font', FONTS, 'sans');
   const curSiz = curPref('next.size', SIZES, 'md');
 
@@ -6843,6 +6894,9 @@ function viewMe() {
     save(); viewMe();
   });
   app.querySelectorAll('[data-set-style]').forEach(b => b.onclick = () => {
+    clearTimeout(styleTimer);
+    styleClicks = 0;
+    setDragonMode(false);
     const v = b.dataset.setStyle;
     try { localStorage.setItem('next.style', v); } catch (e) {}
     applyStyle(v);
@@ -7490,7 +7544,7 @@ function route() {
   if ((r === 'learn' || r === 'or') && OFFLINE_MODS.or) { location.replace('#/'); return; }
   if ((r === 't' || r === 'paper') && OFFLINE_MODS[h[1]]) { location.replace('#/'); return; }
   if (r === 't') viewTopic(h[1], h[2]);
-  else if (r === 'paper') viewPaperLookup(h[1], h[2]);
+  else if (r === 'paper') viewPaperLookup(h[1], h[2], h[4] === 'steps' ? h[3] : '');
   else if (r === 'papers') viewPapers();
   else if (r === 'search' || r === 'bank') viewSearch();
   else if (r === 'me' || r === 'wrongs') viewMe();
@@ -7537,7 +7591,7 @@ document.addEventListener('click', function (ev) {
   save(); route();
 });
 document.addEventListener('keydown', function (ev) {
-  if (!document.body.classList.contains('playing') || ev.metaKey || ev.ctrlKey || /INPUT|SELECT/.test(ev.target.tagName)) return;
+  if (ev.target.closest('.focus-links') || !document.body.classList.contains('playing') || ev.metaKey || ev.ctrlKey || /INPUT|SELECT/.test(ev.target.tagName)) return;
   const k = ev.key.toUpperCase();
   const idx = LET.indexOf(k) >= 0 ? LET.indexOf(k) : '12345'.indexOf(k);
   if (idx >= 0) { const b = app.querySelectorAll('.opt')[idx]; if (b && !b.disabled) b.click(); }
@@ -7550,7 +7604,7 @@ let sw = null;
 app.addEventListener('touchstart', function (e) {
   if (!document.body.classList.contains('playing') || e.touches.length > 1 || window.matchMedia('(orientation: landscape) and (min-width: 700px)').matches) { sw = null; return; }
   const t = e.touches[0];
-  sw = t.clientX < 24 || e.target.closest('.katex-display, table, .opt') ? null : { x: t.clientX, y: t.clientY, t: Date.now() };
+  sw = t.clientX < 24 || e.target.closest('.katex-display, table, .opt, .focus-links') ? null : { x: t.clientX, y: t.clientY, t: Date.now() };
 }, { passive: true });
 app.addEventListener('touchend', function (e) {
   if (!sw) return;
@@ -7564,7 +7618,7 @@ app.addEventListener('touchend', function (e) {
 let navCount = 0;
 window.addEventListener('hashchange', () => { navCount++; layerMark = false; while (LAYERS.length) LAYERS[0].close(true); route(); });
 document.addEventListener('visibilitychange', () => {
-  if (!S.cur || S.cur.done || location.hash.indexOf('#/s') !== 0) return;
+  if (!S.cur || S.cur.done || location.hash !== '#/s') return;
   if (document.hidden) {
     if (S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
   } else if (S.cur.away) {
@@ -7575,11 +7629,16 @@ document.addEventListener('visibilitychange', () => {
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setTimeout(autoSnap, 1500);
-document.addEventListener('av:bundle', function () {
-  try {
-    const pred = document.getElementById('tpPredict');
-    if (document.querySelector('.q, #pkList') || (pred && !pred.innerHTML.trim())) route();
-  } catch (e) {}
+document.addEventListener('av:bundle', event => {
+  const subj = event.detail.subj;
+  if (location.hash === '#/s') {
+    if (S.cur?.subj === subj && $('.q .verdict')) viewSession();
+  } else if (location.hash.startsWith('#/paper/' + subj + '/')) {
+    if ($('#pkList')) route();
+  } else if (S.subj === subj) {
+    const target = $('#tpPredict, #bankBody');
+    if (target) target.dispatchEvent(new Event('bankready'));
+  }
 });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
 

@@ -17,7 +17,7 @@ function bumpFile(rel, fn) {
 }
 
 bumpFile('index.html', s =>
-  s.replace(/\b(writing\.css|e2-native\.css|style\.css|files\.js|app\.js|data-math\.js)\?v=\d+/g, `$1?v=${tag}`)
+  s.replace(/\b(writing\.css|e2-native\.css|style\.css|files\.js|focus\.js|app\.js|data-math\.js)\?v=\d+/g, `$1?v=${tag}`)
 );
 bumpFile('files.js', s =>
   s.replace(/"(data-(?:math|logic|gk)\.js)\?v=\d+"/g, `"$1?v=${tag}"`)
@@ -30,7 +30,7 @@ bumpFile('app.js', s =>
 );
 bumpFile('sw.js', s =>
   s.replace(/const CACHE = 'avanger-\d+';/, `const CACHE = 'avanger-${tag}';`)
-    .replace(/\b(style\.css|files\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
+    .replace(/\b(style\.css|files\.js|focus\.js|app\.js)\?v=\d+/g, `$1?v=${tag}`)
 );
 bumpFile('version.json', s => {
   const obj = JSON.parse(s);
