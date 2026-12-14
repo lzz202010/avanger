@@ -1808,7 +1808,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121416';
+  const v = '?v=26121418';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1888,67 +1888,18 @@ function loadE2Slice(cb) {
   d.onerror = () => toast('英语二切片数据加载失败');
   document.head.append(d);
 }
-let _sparkLoadP = null;
-function loadSpark(cb) {
-  const bv = (window.UFILES && window.UFILES.b) || '26121420';
-  const cssP = ensureStyleSheet('spark.css');
-  window.AV_HOST = {
-    loadData, loadPatchBundle, mergePatchBundle, loadWriting, loadE2Slice,
-    typeset, esc, toast, formatSol, TOPIC_EDGES, CONCEPT_GRAPH,
-    syncAnswer(subj, q, pick, secs) {
-      if ((subj !== 'math' && subj !== 'logic') || !q) return null;
-      const before = est(subj);
-      const res = record(subj, q, pick, secs);
-      save();
-      const after = est(subj);
-      return { ok: res.ok, before: +before.toFixed(2), after: +after.toFixed(2), delta: +(after - before).toFixed(2) };
-    },
-    getOuterStats() {
-      const mDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'math').length;
-      const lDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'logic').length;
-      return {
-        math: { est: +est('math').toFixed(1), max: 75, done: mDone },
-        logic: { est: +est('logic').toFixed(1), max: 60, done: lDone }
-      };
-    }
-  };
-  if (!_sparkLoadP) {
-    _sparkLoadP = window.renderSpark ? Promise.resolve() : new Promise((res, rej) => {
-      const t = document.createElement('script');
-      t.src = 'spark.js?v=' + bv;
-      t.async = true;
-      t.onload = res;
-      t.onerror = () => { _sparkLoadP = null; rej(new Error('spark')); };
-      document.head.append(t);
-    });
-  }
-  return Promise.all([cssP, _sparkLoadP]).then(() => { if (cb) cb(); }).catch(() => toast('火种计划加载失败'));
-}
-function syncThemeColor(isSpark) {
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
-  if (!metas.length) return;
+function syncThemeColor() {
   const ds = document.documentElement.dataset;
-  let col = '#0b0d13';
-  if (isSpark) {
-    try { if (localStorage.getItem('av.spark.theme') === 'light') col = '#f5f6f8'; } catch (e) {}
-  } else {
-    const dark = ds.theme ? ds.theme === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    col = dark ? '#0e1015' : (ds.style === 'sage' ? '#f2f5f2' : ds.style === 'ink' ? '#f4f1ea' : '#f5f6f8');
-  }
-  metas.forEach(m => {
-    if (m.dataset.origMedia === undefined) m.dataset.origMedia = m.getAttribute('media') || '';
-    if (isSpark) { m.removeAttribute('media'); m.content = col; }
-    else {
-      if (m.dataset.origMedia) m.setAttribute('media', m.dataset.origMedia);
-      const dk = /dark/.test(m.dataset.origMedia);
-      m.content = m.dataset.origMedia ? (dk ? '#0e1015' : (ds.style === 'sage' ? '#f2f5f2' : ds.style === 'ink' ? '#f4f1ea' : '#f5f6f8')) : col;
-    }
+  const light = ds.style === 'sage' ? '#f2f5f2' : ds.style === 'ink' ? '#f4f1ea' : '#f5f6f8';
+  const dark = ds.theme ? ds.theme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+    m.content = (m.media ? /dark/.test(m.media) : dark) ? '#0e1015' : light;
   });
 }
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121416';
+  t.src = 'data-math-formulas.js?v=26121418';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1956,7 +1907,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121416';
+  t.src = 'logic-notes-index.js?v=26121418';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2104,7 +2055,6 @@ function routeDepth(hStr) {
   const h = String(hStr || '#/').split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   const r = h[0] || 'home';
   if (r === 's' || r === 'sum') return 2;
-  if (r === 'spark') return h.length >= 3 ? 2 : (h.length === 2 ? 1 : 0);
   if (r === 'or' && h[1] === 'q' && h.length >= 3) return 2;
   if (r === 't' || r === 'paper' || (r === 'or' && h.length >= 2) || (r === 'writing' && h.length >= 2) || (r === 'e2' && h.length >= 2)) return 1;
   return 0;
@@ -7139,9 +7089,8 @@ function viewE2(h) {
 function syncNav(r) {
   const nav = $('#nav');
   if (!nav) return;
-  const links = [['#/', '考点'], ['#/spark', '火种'], ['#/search', '搜题'], ['#/me', '我的']];
-  const activeHref = r === 'spark' ? '#/spark'
-    : (r === 'search' || r === 'bank') ? '#/search'
+  const links = [['#/', '考点'], ['#/search', '搜题'], ['#/me', '我的']];
+  const activeHref = (r === 'search' || r === 'bank') ? '#/search'
     : (r === 'wrongs' || r === 'me') ? '#/me'
     : '#/';
   nav.innerHTML = links.map(([href, lbl]) =>
@@ -7257,6 +7206,7 @@ function route() {
   clearInterval(tick);
   document.title = 'avanger';
   const hFull = location.hash || '#/';
+  if (/^#\/spark(?:[/?]|$)/.test(hFull)) { location.replace('#/'); return; }
   if (prevHash && prevHash !== hFull) {
     if (window.scrollY > 0) saveCurScroll();
     const d0 = routeDepth(prevHash), d1 = routeDepth(hFull), nxKey = routeScrollKey(hFull);
@@ -7286,10 +7236,8 @@ function route() {
   curScrollKey = routeScrollKey(hFull);
   syncNav(r, h);
   if (r !== 's' && S.cur && S.cur.qt && !S.cur.away) { S.cur.away = Date.now(); save(); }
-  document.documentElement.classList.toggle('in-spark', r === 'spark');
-  syncThemeColor(r === 'spark');
+  syncThemeColor();
   document.body.classList.toggle('playing', r === 's');
-  document.body.classList.toggle('spark-play', r === 'spark' && !!h[1]);
   document.body.classList.toggle('reading', /^#\/writing\/./.test(location.hash));
   document.body.classList.toggle('e2mode', false);
   document.body.classList.toggle('in-e2', r === 'e2');
@@ -7299,7 +7247,6 @@ function route() {
   if (r === 't') viewTopic(h[1], h[2]);
   else if (r === 'paper') viewPaperLookup(h[1], h[2]);
   else if (r === 'papers') viewPapers();
-  else if (r === 'spark') loadSpark(() => { if ((location.hash || '').indexOf('#/spark') === 0 && window.renderSpark) window.renderSpark(h); });
   else if (r === 'search' || r === 'bank') viewSearch();
   else if (r === 'me' || r === 'wrongs') viewMe();
   else if (r === 's') viewSession();
@@ -7383,18 +7330,6 @@ document.addEventListener('visibilitychange', () => {
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setTimeout(autoSnap, 1500);
-(function () {
-  const nav = document.getElementById('nav');
-  if (nav) {
-    const warm = e => { if (e.target.closest && e.target.closest('a[href="#/spark"]')) loadSpark(); };
-    nav.addEventListener('pointerdown', warm, { passive: true });
-    nav.addEventListener('touchstart', warm, { passive: true });
-  }
-  const conn = navigator.connection;
-  if (!(conn && conn.saveData)) {
-    setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => loadSpark(), { timeout: 3000 }), 900);
-  }
-})();
 document.addEventListener('av:bundle', function () {
   try {
     const pred = document.getElementById('tpPredict');
@@ -7429,8 +7364,6 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
       if (h === '#/s' || h.startsWith('#/s/')) {
         const qBtn = document.getElementById('quit');
         if (qBtn) qBtn.click(); else leaveSession(false);
-      } else if (h.startsWith('#/spark/')) {
-        location.replace('#/spark');
       } else if (h.startsWith('#/e2/wrong/drill')) {
         location.replace('#/e2/wrong');
       } else if (h.startsWith('#/e2')) {
