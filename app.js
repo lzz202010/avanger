@@ -1808,7 +1808,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26122030';
+  const v = '?v=26122031';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1892,7 +1892,23 @@ function loadSpark(cb) {
   const cssP = ensureStyleSheet('spark.css');
   window.AV_HOST = {
     loadData, loadPatchBundle, mergePatchBundle, loadWriting, loadE2Slice,
-    typeset, esc, toast, formatSol, TOPIC_EDGES, CONCEPT_GRAPH
+    typeset, esc, toast, formatSol, TOPIC_EDGES, CONCEPT_GRAPH,
+    syncAnswer(subj, q, pick, secs) {
+      if ((subj !== 'math' && subj !== 'logic') || !q) return null;
+      const before = est(subj);
+      const res = record(subj, q, pick, secs);
+      save();
+      const after = est(subj);
+      return { ok: res.ok, before: +before.toFixed(2), after: +after.toFixed(2), delta: +(after - before).toFixed(2) };
+    },
+    getOuterStats() {
+      const mDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'math').length;
+      const lDone = Object.keys(S.cards).filter(id => S.cards[id].s === 'logic').length;
+      return {
+        math: { est: +est('math').toFixed(1), max: 75, done: mDone },
+        logic: { est: +est('logic').toFixed(1), max: 60, done: lDone }
+      };
+    }
   };
   if (!_sparkLoadP) {
     _sparkLoadP = window.renderSpark ? Promise.resolve() : new Promise((res, rej) => {
@@ -1911,7 +1927,9 @@ function syncThemeColor(isSpark) {
   if (!metas.length) return;
   const ds = document.documentElement.dataset;
   let col = '#0b0d13';
-  if (!isSpark) {
+  if (isSpark) {
+    try { if (localStorage.getItem('av.spark.theme') === 'light') col = '#f5f6f8'; } catch (e) {}
+  } else {
     const dark = ds.theme ? ds.theme === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     col = dark ? '#0e1015' : (ds.style === 'sage' ? '#f2f5f2' : ds.style === 'ink' ? '#f4f1ea' : '#f5f6f8');
   }
@@ -1928,7 +1946,7 @@ function syncThemeColor(isSpark) {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26122030';
+  t.src = 'data-math-formulas.js?v=26122031';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1936,7 +1954,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26122030';
+  t.src = 'logic-notes-index.js?v=26122031';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
