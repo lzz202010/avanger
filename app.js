@@ -1838,7 +1838,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121503';
+  const v = '?v=26121504';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1930,7 +1930,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121503';
+  t.src = 'data-math-formulas.js?v=26121504';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1938,7 +1938,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121503';
+  t.src = 'logic-notes-index.js?v=26121504';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -7683,7 +7683,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   document.addEventListener('touchstart', function (e) {
     if (!isStandalone || e.touches.length !== 1) { edgeSw = null; return; }
     const h = location.hash || '#/';
-    if (h === '#/' || h === '#' || h === '') { edgeSw = null; return; }
+    if (dragonMode ? !$('#bookRoot [data-do="home"]') : (h === '#/' || h === '#' || h === '')) {
+      edgeSw = null; return;
+    }
     const t = e.touches[0];
     if (t.clientX <= 26 && !e.target.closest('input, textarea, select, .bk-chips, .katex-display, table, .sp-rail, .e2s-sec-tabs, .e2s-rail, .e2s-subbar, .tp-year-bar, .lv-flt, .or-row, .wr-tbl-wrap, .seg')) {
       edgeSw = { x: t.clientX, y: t.clientY, t: Date.now() };
@@ -7696,6 +7698,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     const t = e.changedTouches[0], dx = t.clientX - edgeSw.x, dy = t.clientY - edgeSw.y, dt = Date.now() - edgeSw.t;
     edgeSw = null;
     if (dt < 550 && dx >= 65 && Math.abs(dy) < dx * 0.55) {
+      if (dragonMode) { $('#bookRoot [data-do="home"]')?.click(); return; }
       const h = location.hash || '#/';
       if (h === '#/s' || h.startsWith('#/s/')) {
         const qBtn = document.getElementById('quit');
@@ -7723,19 +7726,43 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     }
   }, { passive: true });
 
-  const vv = window.visualViewport, rs = document.documentElement.style;
-  const onVV = function () {
-    const h = vv ? vv.height : window.innerHeight, top = vv ? vv.offsetTop : 0;
-    rs.setProperty('--vvh', Math.round(h) + 'px');
-    rs.setProperty('--vvt', Math.round(top) + 'px');
-    const tb = document.querySelector('.top');
-    const hTop = tb ? Math.round(tb.getBoundingClientRect().height) : 0;
-    if (hTop > 0 && window.innerWidth > 700) rs.setProperty('--toph', hTop + 'px');
-    if (hTop > 0) rs.setProperty('--hdr', hTop + 'px');
-  };
-  if (vv) { vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV); }
-  window.addEventListener('resize', onVV);
-  onVV();
+  document.addEventListener('touchcancel', () => { edgeSw = null; }, { passive:true });
+
+  // 顶栏会随主题切换、横竖屏与安全区改变高度，避免每次滚动都测量布局。
+  const topBar = document.querySelector('header.top');
+  function measureHeader() {
+    const height = Math.ceil(topBar.getBoundingClientRect().height);
+    if (!height) return;
+    const rs = document.documentElement.style;
+    rs.setProperty('--hdr', height + 'px');
+    rs.setProperty('--toph', height + 'px');
+  }
+  if (window.ResizeObserver) new ResizeObserver(measureHeader).observe(topBar, {box:'border-box'});
+  else window.addEventListener('resize', measureHeader);
+  measureHeader();
+
+  const vv = window.visualViewport;
+  if (isStandalone && vv) {
+    let frame;
+    const syncKeyboard = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        const active = field?.matches('input[type="search"]') && vv.scale === 1 &&
+          window.innerHeight - vv.height > 100;
+        document.body.classList.toggle('search-keyboard', !!active);
+        if (!active) return;
+        const rect = field.getBoundingClientRect();
+        const top = vv.offsetTop + topBar.getBoundingClientRect().height + 8;
+        const bottom = vv.offsetTop + vv.height;
+        if (rect.top < top || rect.bottom > bottom - 72)
+          window.scrollBy(0, rect.top - top);
+      });
+    };
+    vv.addEventListener('resize', syncKeyboard);
+    document.addEventListener('focusin', syncKeyboard);
+    document.addEventListener('focusout', syncKeyboard);
+  }
 })();
 
 if ('serviceWorker' in navigator) {

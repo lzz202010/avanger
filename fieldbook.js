@@ -26,7 +26,7 @@ window.Fieldbook = (() => {
     <p>${esc(next.cue)}</p>
     <div class="fb-actions">${button('read','读这道母题 →','fb-go',next.rep.id)}${button('test','混合盲测 · 3 题','fb-alt')}</div></div>
     <div class="fb-line"><h2>按题型查方法</h2><span>${book.methods.length} 种方法 · ${book.eligible.length} 道真题</span></div>
-    <input id="fbSearch" type="search" aria-label="查找题型" placeholder="搜方法、考点或题号" value="${esc(query)}">
+    <input id="fbSearch" type="search" enterkeyhint="search" autocomplete="off" aria-label="查找题型" placeholder="搜方法、考点或题号" value="${esc(query)}">
     <div id="fbList"></div><p class="fb-note">题库共 ${book.total} 道真题，排除 ${book.total-book.eligible.length} 道标记跳过或答案待核的题。每种方法精讲一题，配一道对照题，其余按考点归档。</p>`,false);
     list();
     typeset($('.fb-feature',root));
@@ -193,6 +193,9 @@ window.Fieldbook = (() => {
   function mount(node) {
     root=node;
     root.onclick=click;
+    root.onkeydown=e=>{
+      if(e.target.type==='search' && e.key==='Enter' && !e.isComposing) e.target.blur();
+    };
     root.oninput=e=>{if(e.target.id==='fbSearch'){query=e.target.value.trim();list();}};
     open(subject);
   }

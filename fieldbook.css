@@ -78,3 +78,21 @@ body.has-fieldbook .top{position:sticky;top:0}
   #bookRoot .fb-summary button{font-size:13px;padding:6px 8px}
   #bookRoot .fb-summary small{font-size:12px}
 }
+
+/* 主屏模式沿用系统安全区，题干和选项保留可读行宽。 */
+html.is-standalone #bookRoot{
+  padding:8px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+}
+html.is-standalone #bookRoot :is(.fb-go,.fb-alt,.fb-link,.fb-option,summary,.fb-cells button){min-height:44px}
+html.is-standalone #bookRoot .fb-tabs button{min-height:40px;padding-inline:24px}
+html.is-standalone #bookRoot .fb-link{font-size:15px}
+@media(min-width:400px) and (max-width:700px){
+  html.is-standalone #bookRoot{font-size:16px}
+  html.is-standalone #bookRoot .fb-preview{font-size:15.5px}
+  html.is-standalone #bookRoot .fb-row{min-height:54px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  html.is-standalone #bookRoot{max-width:840px;padding-top:2px}
+  html.is-standalone #bookRoot .fb-line{margin-bottom:4px}
+  html.is-standalone #bookRoot .fb-sheet{padding:14px 18px}
+}

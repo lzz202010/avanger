@@ -3916,21 +3916,48 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
   .top {
     padding-top: calc(10px + env(safe-area-inset-top, 0px));
   }
-  .nav {
-    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-  }
   .wr-bar, .e2p-bar {
     padding-top: calc(10px + env(safe-area-inset-top, 0px));
   }
 }
-html.is-standalone main {
-  padding-top: calc(58px + env(safe-area-inset-top, 0px));
-  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+/* 主屏模式只让实际贴边的控件占用安全区。横屏顶栏已在文档流中。 */
+html.is-standalone body { padding-bottom:0; }
+html.is-standalone {
+  scroll-padding-top:calc(var(--hdr, 48px) + 8px);
 }
-html.is-standalone body.reading main,
-html.is-standalone body.playing main {
-  padding-top: 0;
+html.is-standalone body.reading #app {
+  padding-top:0;
+  padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));
 }
+@media (max-width:700px) {
+  html.is-standalone body:not(.playing):not(.reading) #app {
+    padding-top:calc(var(--hdr, calc(48px + env(safe-area-inset-top, 0px))) + 4px);
+    padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  html.is-standalone #app > .back { top:var(--hdr, calc(48px + env(safe-area-inset-top, 0px))); }
+  html.is-standalone .nav {
+    padding-bottom:max(6px, env(safe-area-inset-bottom, 0px));
+    background:var(--bg);
+  }
+  html.is-standalone .nav a { min-height:46px; display:grid; place-items:center; font-size:14px; }
+  html.is-standalone body.playing #app {padding-top:0; padding-bottom:calc(84px + env(safe-area-inset-bottom, 0px))}
+  html.is-standalone body.playing .qfoot {background:var(--bg)}
+  html.is-standalone .tp-pcell, html.is-standalone .tp-cell, html.is-standalone .tp-pred-cell { min-height:44px }
+}
+@media (min-width:400px) and (max-width:700px) {
+  html.is-standalone .bk-card .bk-iprev {font-size:15px;line-height:1.65}
+  html.is-standalone .tp-cell .tp-cname,html.is-standalone .tp-pcell .tp-cname {font-size:14px}
+}
+@media (min-width:701px) and (max-height:520px) {
+  html.is-standalone .top {padding-block:calc(4px + env(safe-area-inset-top, 0px)) 4px}
+  html.is-standalone .nav a {display:grid;place-items:center;min-height:40px}
+  html.is-standalone body:not(.playing):not(.reading) #app {
+    padding-top:4px;
+    padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+html.is-standalone .search-keyboard #nav {visibility:hidden}
+html.is-standalone :is(input[type="search"],.bk-csel) {font-size:16px}
 @media (max-width: 700px) {
   input, textarea, select { font-size: 16px; }
   .e2p-bar {
@@ -4263,9 +4290,7 @@ a, button, summary, [role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-html.is-standalone .top {
-  padding-top: calc(10px + env(safe-area-inset-top, 0px));
-}
+
 .me-ov-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
