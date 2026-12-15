@@ -1,0 +1,181 @@
+// Run from the repository root with node scripts/check-fieldbook-lessons.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const YEARS = Array.from({length: 16}, (_, i) => 2010 + i);
+const readingIds = year => [1, 2, 3, 4].map(n => `${year}-r${n}`);
+const questionRange = unitId => {
+  const r = Number(unitId.split('-r')[1]);
+  return Array.from({length: 5}, (_, i) => 21 + (r - 1) * 5 + i);
+};
+const nonEmpty = v => typeof v === 'string' && v.trim().length > 0;
+
+// 1. 英语二：16 年 × 4 篇阅读
+const e2 = vm.createContext({window: {}});
+for (const year of YEARS) {
+  const file = `e2/d/${year}.js`;
+  vm.runInContext(fs.readFileSync(file, 'utf8'), e2, {filename: file});
+}
+const E2DATA = e2.window.E2DATA;
+assert(E2DATA && typeof E2DATA === 'object', 'window.E2DATA missing');
+
+let texts = 0;
+let questions = 0;
+for (const year of YEARS) {
+  const data = E2DATA[year];
+  assert(data, `missing E2DATA[${year}]`);
+  const units = data.units || [];
+  const reading = units.filter(u => readingIds(year).includes(u.id));
+  assert.equal(reading.length, 4, `${year}: expected 4 reading units`);
+  for (const id of readingIds(year)) {
+    const unit = reading.find(u => u.id === id);
+    assert(unit, `${id}: missing`);
+    texts += 1;
+    const passage = unit.passage;
+    assert(Array.isArray(passage), `${id}: passage must be array`);
+    assert(passage.length >= 4 && passage.length <= 10, `${id}: passage length ${passage.length}`);
+    for (const p of passage) assert(nonEmpty(p), `${id}: empty passage paragraph`);
+    const qs = unit.qs;
+    assert(Array.isArray(qs) && qs.length === 5, `${id}: expected 5 questions`);
+    const expectedNs = questionRange(id);
+    assert.equal(qs.map(q => q.n).join(','), expectedNs.join(','), `${id}: question numbers`);
+    for (const q of qs) {
+      const tag = `${id} q${q.n}`;
+      questions += 1;
+      assert(nonEmpty(q.stem), `${tag}: empty stem`);
+      assert(Array.isArray(q.opts) && q.opts.length === 4, `${tag}: opts must have 4 items`);
+      q.opts.forEach((opt, i) => {
+        assert(nonEmpty(opt), `${tag}: empty opt`);
+        assert.equal(opt.trim()[0], 'ABCD'[i], `${tag}: opt ${i} must start with ${'ABCD'[i]}`);
+      });
+      const note = q.note;
+      assert(note && typeof note === 'object', `${tag}: missing note`);
+      assert(typeof note.a === 'string' && /^[A-D]$/.test(note.a), `${tag}: note.a invalid`);
+      assert(nonEmpty(note.key), `${tag}: note.key empty`);
+      assert(note.w && typeof note.w === 'object' && !Array.isArray(note.w), `${tag}: note.w must be object`);
+      assert(typeof note.loc === 'string' && note.loc.trim(), `${tag}: note.loc empty`);
+      const paras = [...note.loc.matchAll(/¶(\d+)/g)].map(m => Number(m[1]));
+      if (paras.length) {
+        for (const p of paras) {
+          assert(p >= 1 && p <= passage.length, `${tag}: note.loc ¶${p} > passage ${passage.length}`);
+        }
+      } else {
+        assert(note.loc.includes('全文'), `${tag}: note.loc without ¶ must allow 全文`);
+      }
+    }
+  }
+}
+assert.equal(texts, 64, 'expected 64 reading texts');
+assert.equal(questions, 320, 'expected 320 reading questions');
+
+// 2. 2025 精讲
+const engScope = vm.createContext({window: {}});
+vm.runInContext(fs.readFileSync('fieldbook-english.js', 'utf8'), engScope, {filename: 'fieldbook-english.js'});
+const FieldEnglish = engScope.window.FieldEnglish;
+assert(FieldEnglish && typeof FieldEnglish === 'object', 'window.FieldEnglish missing');
+const englishKeys = Object.keys(FieldEnglish).map(Number).sort((a, b) => a - b);
+const expected2025 = Array.from({length: 20}, (_, i) => 21 + i);
+assert.deepEqual(englishKeys, expected2025, 'FieldEnglish must cover exactly 21..40');
+const y2025 = E2DATA[2025];
+for (const n of expected2025) {
+  const entry = FieldEnglish[n];
+  const tag = `FieldEnglish[${n}]`;
+  assert(entry && typeof entry === 'object', `${tag}: missing`);
+  for (const field of ['skill', 'quote', 'why', 'trap']) {
+    assert(nonEmpty(entry[field]), `${tag}: ${field} empty`);
+  }
+  const unit = y2025.units.find(u => u.id === `2025-r${Math.floor((n - 21) / 5) + 1}`);
+  assert(unit, `${tag}: matching 2025 unit missing`);
+  assert(
+    unit.passage.some(p => p.includes(entry.quote)),
+    `${tag}: quote not found verbatim in 2025 reading passage`
+  );
+}
+
+// 3. 管综写作：WR 真题 + WR_METHOD 方法 + 万能理由
+const wrScope = vm.createContext({window: {}});
+for (const f of ['writing-data.js', 'writing-method-data.js', 'fieldbook-writing.js', 'fieldbook-guanzong.js']) {
+  vm.runInContext(fs.readFileSync(f, 'utf8'), wrScope, {filename: f});
+}
+const {WR, WR_METHOD, FieldWriting, FieldGuanzong} = wrScope.window;
+assert(WR && Array.isArray(WR.items), 'window.WR.items missing');
+assert(WR_METHOD && WR_METHOD.lz && WR_METHOD.ls, 'window.WR_METHOD missing');
+assert(FieldWriting && FieldWriting.reasons && Array.isArray(FieldWriting.reasons.groups), 'FieldWriting.reasons missing');
+assert(FieldWriting.reasons.groups.length > 0, 'FieldWriting.reasons.groups empty');
+for (const g of FieldWriting.reasons.groups) {
+  assert(nonEmpty(g.name), 'reasons group name empty');
+  assert(Array.isArray(g.rows) && g.rows.length > 0, `reasons ${g.name}: rows empty`);
+  for (const r of g.rows) assert(Array.isArray(r) && r.length === 2 && nonEmpty(r[0]) && nonEmpty(r[1]), `reasons ${g.name}: invalid row`);
+}
+assert(FieldGuanzong && ['homeHtml', 'lessonHtml', 'methodHtml'].every(k => typeof FieldGuanzong[k] === 'function'), 'FieldGuanzong API incomplete');
+const wrById = new Map(WR.items.map(item => [item.id, item]));
+assert.equal(wrById.size, WR.items.length, 'duplicate WR item ids');
+for (const it of WR.items) {
+  const tag = `WR.${it.id}`;
+  assert(['lz', 'ls'].includes(it.part), `${tag}: invalid part`);
+  assert(['管综', '经综', '模拟'].includes(it.kind), `${tag}: invalid kind`);
+  assert(nonEmpty(it.title), `${tag}: empty title`);
+  assert(Array.isArray(it.material) && it.material.length > 0, `${tag}: material empty`);
+  for (const p of it.material) assert(nonEmpty(p), `${tag}: empty material paragraph`);
+  assert(it.essay && nonEmpty(it.essay.title), `${tag}: essay.title empty`);
+  assert(Array.isArray(it.essay.paras) && it.essay.paras.length > 0, `${tag}: essay.paras empty`);
+  for (const p of it.essay.paras) assert(nonEmpty(p), `${tag}: empty essay paragraph`);
+  if (it.part === 'lz') {
+    assert(Array.isArray(it.chips) && it.chips.length > 0, `${tag}: chips empty`);
+    assert(Array.isArray(it.points) && it.points.length > 0, `${tag}: points empty`);
+    for (const pt of it.points) assert(Array.isArray(pt) && pt.length === 2 && typeof pt[0] === 'string' && nonEmpty(pt[1]), `${tag}: invalid point`);
+  } else {
+    assert(Array.isArray(it.shenti) && it.shenti.length > 0, `${tag}: shenti empty`);
+    assert(Array.isArray(it.silu) && it.silu.length > 0, `${tag}: silu empty`);
+  }
+}
+for (const part of ['lz', 'ls']) {
+  const M = WR_METHOD[part];
+  assert(nonEmpty(M.summary), `WR_METHOD.${part}.summary empty`);
+  assert(Array.isArray(M.demos) && M.demos.length > 0, `WR_METHOD.${part}.demos empty`);
+}
+for (const [part, field] of [['lz', 'sevenTypes'], ['lz', 'fourTreasures'], ['ls', 'shentiSteps'], ['ls', 'materialTypes'], ['ls', 'fourStructs'], ['ls', 'fourMoves']]) {
+  assert(Array.isArray(WR_METHOD[part][field]) && WR_METHOD[part][field].length > 0, `WR_METHOD.${part}.${field} empty`);
+}
+// 管综渲染模块冒烟测试
+const gzCtx = {
+  part: 'lz', read: {},
+  button: (act, label, cls, value) => `<button data-do="${act}" data-v="${value}">${label}</button>`,
+  feature: (source, title, cue, actions) => `<section>${title}${actions}</section>`
+};
+for (const html of [FieldGuanzong.homeHtml(gzCtx), FieldGuanzong.lessonHtml('lz2026g', gzCtx), FieldGuanzong.lessonHtml('ls2026g', gzCtx), FieldGuanzong.methodHtml('lz', gzCtx), FieldGuanzong.methodHtml('ls', gzCtx)]) {
+  assert(nonEmpty(html) && !html.includes('undefined'), 'FieldGuanzong rendered empty/undefined');
+}
+assert(FieldGuanzong.methodHtml('lz', gzCtx).includes('经济周期'), '万能理由未出现在论证有效性分析方法页');
+
+// 4. 英语二写作：WR2 模板 / 句库 / 范文
+const ewScope = vm.createContext({window: {}});
+for (const f of ['e2/writing-data.js', 'fieldbook-english-writing.js']) {
+  vm.runInContext(fs.readFileSync(f, 'utf8'), ewScope, {filename: f});
+}
+const {WR2, FieldEnglishWriting} = ewScope.window;
+assert(WR2 && WR2.samples && WR2.core && WR2.small && WR2.big, 'WR2 missing');
+assert.equal(WR2.core.length, 12, 'WR2.core expected 12');
+assert.equal(WR2.small.length, 4, 'WR2.small expected 4');
+assert.equal(WR2.big.length, 2, 'WR2.big expected 2');
+const sampleKeys = Object.keys(WR2.samples);
+assert(sampleKeys.length >= 40, `WR2.samples too few: ${sampleKeys.length}`);
+for (const [k, s] of Object.entries(WR2.samples)) {
+  assert(nonEmpty(s.title) && nonEmpty(s.en), `WR2.samples.${k}: title/en empty`);
+}
+assert(FieldEnglishWriting && ['homeHtml', 'sampleHtml', 'tplHtml', 'coreHtml'].every(k => typeof FieldEnglishWriting[k] === 'function'), 'FieldEnglishWriting API incomplete');
+const ewCtx = {kind: 'small', seen: {}, button: gzCtx.button, feature: gzCtx.feature};
+for (const html of [FieldEnglishWriting.homeHtml(ewCtx), FieldEnglishWriting.homeHtml({...ewCtx, kind: 'big'}), FieldEnglishWriting.sampleHtml('s-labor'), FieldEnglishWriting.tplHtml('x1'), FieldEnglishWriting.coreHtml()]) {
+  assert(nonEmpty(html) && !html.includes('undefined'), 'FieldEnglishWriting rendered empty/undefined');
+}
+
+const years = [...new Set(WR.items.map(i => i.y))].sort((a, b) => a - b);
+const lzCount = WR.items.filter(i => i.part === 'lz').length;
+const lsCount = WR.items.filter(i => i.part === 'ls').length;
+
+console.log(
+  `english ${texts} texts / ${questions} questions / 2025 notes ${englishKeys.length}` +
+  ` / guanzong WR ${WR.items.length} items (lz ${lzCount}, ls ${lsCount}; years ${years.join(',')}) + methods` +
+  ` / english writing WR2 ${sampleKeys.length} samples + ${WR2.core.length + WR2.small.length + WR2.big.length} templates`
+);

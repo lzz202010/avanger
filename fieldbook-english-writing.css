@@ -1,0 +1,245 @@
+/* 奶龙模式（Fieldbook）· 英语二写作渲染模块
+   全部选择器限定在 #bookRoot 下；颜色只用主题变量，适配亮 / 暗 / 奶龙黄。 */
+
+#bookRoot .ew-page{display:block;min-width:0;max-width:100%}
+#bookRoot .ew-topbar .fb-link{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;font-size:14.5px;line-height:1.4}
+#bookRoot .ew-title{margin:0 0 10px;font:650 clamp(21px,5.2vw,28px)/1.38 var(--disp);letter-spacing:.01em;color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .ew-lead{margin:0 2px 14px;font:13.5px/1.75 var(--sans);color:var(--soft)}
+#bookRoot .ew-note{margin:6px 2px 0;font:12.5px/1.7 var(--sans);color:var(--mute)}
+#bookRoot .ew-head{margin:22px 2px 8px;align-items:baseline;justify-content:space-between}
+#bookRoot .ew-head h2{font:650 16px/1.4 var(--disp);letter-spacing:.01em;color:var(--ink)}
+#bookRoot .ew-head>span{font-size:12.5px;color:var(--mute);white-space:nowrap}
+
+/* 分段切换：小作文 / 大作文 */
+#bookRoot .fb-tabs.fb-kinds{gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+#bookRoot .fb-tabs.fb-kinds button.ew-tab{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:44px;padding:6px 8px;border-radius:10px;color:var(--soft);font:550 14.5px/1.25 var(--disp);text-align:center}
+#bookRoot .fb-tabs.fb-kinds button.ew-tab.active{background:var(--card);color:var(--ink);font-weight:650;box-shadow:var(--sh),inset 0 0 0 1px var(--line)}
+#bookRoot .fb-tabs.fb-kinds .ew-tab-l{display:block;max-width:100%;white-space:nowrap}
+#bookRoot .fb-tabs.fb-kinds .ew-tab-p{display:block;color:var(--mute);font:500 11.5px/1.25 var(--sans);letter-spacing:.03em}
+#bookRoot .fb-tabs.fb-kinds button.ew-tab.active .ew-tab-p{color:var(--acc)}
+
+/* 主推卡按钮触摸高度 */
+#bookRoot .ew-home .fb-actions :is(.fb-go,.fb-alt){min-height:44px}
+
+/* 列表行（模板 / 范文 / 句库共用） */
+#bookRoot .fb-row.ew-row{display:grid;align-items:center;gap:4px 10px;width:100%;min-width:0;min-height:56px;padding:11px 2px;color:var(--ink);text-align:left;font:inherit}
+#bookRoot .fb-row.ew-tpl{grid-template-columns:auto minmax(0,1fr) auto}
+#bookRoot .fb-row.ew-samp{grid-template-columns:auto minmax(0,1fr) auto auto}
+#bookRoot .ew-row-main{display:flex;flex-direction:column;gap:2px;min-width:0;white-space:normal}
+#bookRoot .ew-row-main strong{font:560 15px/1.45 var(--disp);color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .ew-row-main small{font:400 12.5px/1.5 var(--sans);color:var(--mute);overflow-wrap:anywhere}
+#bookRoot .ew-row-main .ew-read{color:var(--ok);font-size:11.5px;font-weight:600;letter-spacing:.03em}
+#bookRoot .ew-badge{display:inline-flex;align-items:center;justify-content:center;padding:3px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg2);color:var(--soft);font:600 12px/1.25 var(--mono);letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+#bookRoot .ew-samp .ew-badge{min-width:3.8em;color:var(--acc);background:color-mix(in srgb,var(--acc) 9%,var(--bg2));border-color:color-mix(in srgb,var(--acc) 26%,var(--line))}
+#bookRoot .ew-tpl .ew-badge{color:var(--honey-ink,var(--acc));background:color-mix(in srgb,var(--honey,var(--acc)) 18%,var(--bg2));border-color:color-mix(in srgb,var(--honey,var(--acc)) 38%,var(--line))}
+#bookRoot .ew-core-row .ew-badge{min-width:0;padding:3px 8px;font-size:11.5px}
+#bookRoot .ew-wc{color:var(--mute);font:500 12px/1.25 var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}
+#bookRoot .ew-chev{flex:none;color:var(--mute);font:400 19px/1 var(--sans);transform:translateY(-1px)}
+#bookRoot .ew-row:active .ew-chev{color:var(--acc)}
+#bookRoot .fb-row.ew-samp.is-seen .ew-row-main strong{color:var(--soft)}
+
+/* 核心句库入口 */
+#bookRoot .ew-core-entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:64px;margin:6px 0 14px;padding:13px 15px;border:1px solid color-mix(in srgb,var(--honey,var(--acc)) 38%,var(--line));border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--honey,var(--acc)) 17%,var(--card)),var(--card));color:var(--ink);text-align:left;font:inherit;box-shadow:var(--sh)}
+#bookRoot .ew-core-entry:active{opacity:.8}
+#bookRoot .ew-core-ico{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;background:var(--honey,var(--acc));color:var(--honey-ink,var(--bg));font:700 15px/1 var(--mono);letter-spacing:-.02em}
+#bookRoot .ew-core-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+#bookRoot .ew-core-main strong{font:650 15px/1.4 var(--disp);color:var(--ink)}
+#bookRoot .ew-core-main small{font:400 12.5px/1.5 var(--sans);color:var(--soft)}
+
+/* 范文阅读页 */
+#bookRoot .fb-sheet.ew-sample{padding:clamp(18px,5vw,30px)}
+#bookRoot .ew-head-doc{padding-bottom:16px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+#bookRoot .ew-doc-head{margin:2px 0 16px}
+#bookRoot .ew-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:10px}
+#bookRoot .ew-pill{display:inline-flex;align-items:center;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--bg2);color:var(--soft);font:600 12px/1.5 var(--sans);letter-spacing:.02em;white-space:nowrap}
+#bookRoot .ew-pill-kind{color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--bg2));border-color:color-mix(in srgb,var(--acc) 30%,var(--line))}
+#bookRoot .ew-pill-demo{color:var(--honey-ink,var(--acc));background:color-mix(in srgb,var(--honey,var(--acc)) 22%,var(--card));border-color:color-mix(in srgb,var(--honey,var(--acc)) 48%,var(--line))}
+#bookRoot .ew-pill-std{color:var(--soft);background:var(--bg2);border-color:var(--line)}
+#bookRoot .ew-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin:0;color:var(--soft);font:13.5px/1.6 var(--sans);font-variant-numeric:tabular-nums}
+#bookRoot .ew-dot{color:var(--mute);opacity:.75}
+
+/* 英文正文：衬线、长文阅读行高与段距 */
+#bookRoot .fb-sheet.ew-sample .ew-en{margin:0;max-width:100%}
+#bookRoot .fb-sheet.ew-sample .ew-en p[lang=en]{margin:0 0 1.15em;font:calc(var(--qfs) + 1.5px)/1.75 Georgia,"Times New Roman",serif;letter-spacing:.006em;color:var(--ink);overflow:visible;overflow-wrap:anywhere;text-wrap:pretty}
+#bookRoot .fb-sheet.ew-sample .ew-en p[lang=en]:last-child{margin-bottom:0}
+
+/* 译文折叠 */
+#bookRoot .ew-trans{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+#bookRoot .ew-trans summary{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 2px;color:var(--acc);font:600 14.5px/1.4 var(--sans);cursor:pointer;list-style:none}
+#bookRoot .ew-trans summary::-webkit-details-marker{display:none}
+#bookRoot .ew-trans summary::before{content:"▸";font-size:11px;color:var(--acc)}
+#bookRoot .ew-trans[open] summary::before{content:"▾"}
+#bookRoot .ew-zh{margin:2px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg2) 52%,var(--card))}
+#bookRoot .ew-zh p{margin:0 0 .95em;font:14.5px/1.85 var(--sans);color:var(--soft);overflow:visible}
+#bookRoot .ew-zh p:last-child{margin-bottom:0}
+#bookRoot .ew-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+#bookRoot .ew-foot .fb-link{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
+
+/* 模板 / 句库正文（WR2 结构） */
+#bookRoot .fb-doc{padding:clamp(17px,4.5vw,28px);color:var(--ink)}
+#bookRoot .fb-doc p{overflow:visible;margin:10px 0;font:var(--qfs)/1.82 var(--read);color:var(--soft)}
+#bookRoot .fb-doc > :first-child{margin-top:0}
+#bookRoot .fb-doc > :last-child{margin-bottom:0}
+#bookRoot .fb-doc h3{margin:26px 0 10px;padding-left:10px;border-left:3px solid var(--acc);color:var(--ink);font:650 15px/1.45 var(--disp);letter-spacing:.01em}
+#bookRoot .fb-doc h4{margin:0 0 8px;color:var(--ink);font:650 14px/1.5 var(--disp)}
+
+#bookRoot .fb-doc .wlead{margin:0 0 4px;color:var(--soft);font:15px/1.8 var(--read)}
+#bookRoot .fb-doc .wlead b{color:var(--acc);font-weight:650}
+#bookRoot .fb-doc .golink{color:var(--acc);font-weight:550;text-decoration:none;border-bottom:1px dashed color-mix(in srgb,var(--acc) 45%,transparent);cursor:pointer}
+#bookRoot .fb-doc .golink:active{opacity:.75}
+
+#bookRoot .fb-doc .wbox{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg2) 42%,var(--card))}
+#bookRoot .fb-doc .wbox p{margin:6px 0;font:14px/1.78 var(--read);color:var(--soft)}
+#bookRoot .fb-doc .wbox ol,#bookRoot .fb-doc .wbox ul{margin:6px 0;padding-left:20px}
+#bookRoot .fb-doc .wbox li{margin:5px 0;font:14px/1.72 var(--read);color:var(--soft)}
+#bookRoot .fb-doc .wbox li b{color:var(--ink)}
+
+#bookRoot .fb-doc .wtable{display:block;width:100%;max-width:100%;margin:14px 0;border:1px solid var(--line);border-radius:11px;border-collapse:collapse;overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--card);color:var(--ink);font:13.5px/1.65 var(--sans)}
+#bookRoot .fb-doc .wtable th,#bookRoot .fb-doc .wtable td{padding:9px 11px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:normal}
+#bookRoot .fb-doc .wtable tr:first-child th,#bookRoot .fb-doc .wtable tr:first-child td{border-top:0}
+#bookRoot .fb-doc .wtable tr:last-child td{border-bottom:0}
+#bookRoot .fb-doc .wtable th{background:var(--bg2);color:var(--soft);font-weight:650}
+#bookRoot .fb-doc .wtable td b{color:var(--acc)}
+
+#bookRoot .fb-doc .wsent{list-style:none;margin:12px 0;padding:0}
+#bookRoot .fb-doc .wsent li{margin:10px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg2) 38%,var(--card))}
+#bookRoot .fb-doc .wsent .en{display:block;color:var(--ink);font:15px/1.65 Georgia,"Times New Roman",serif;letter-spacing:.004em}
+#bookRoot .fb-doc .wsent .en i{font-style:italic;color:var(--acc);padding:0 2px}
+#bookRoot .fb-doc .wsent .zh{display:block;margin-top:6px;color:var(--soft);font:13px/1.7 var(--sans)}
+#bookRoot .fb-doc .wsent a{color:var(--acc)}
+
+#bookRoot .fb-doc .wfmt{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);font:13.5px/1.75 var(--mono);overflow-x:auto}
+#bookRoot .fb-doc .wfmt p{margin:7px 0;color:inherit;font:inherit}
+#bookRoot .fb-doc .wfmt i{color:var(--mute);font-family:inherit;font-style:italic}
+
+#bookRoot .fb-doc .wsteps{margin:10px 0}
+#bookRoot .fb-doc .wsteps details{margin:10px 0;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg2) 34%,var(--card));overflow:hidden}
+#bookRoot .fb-doc .wsteps summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:12px 15px;color:var(--ink);font:600 14px/1.45 var(--sans);cursor:pointer;list-style:none}
+#bookRoot .fb-doc .wsteps summary::-webkit-details-marker{display:none}
+#bookRoot .fb-doc .wsteps summary .hint{margin-left:auto;color:var(--mute);font-size:12px;font-weight:400}
+#bookRoot .fb-doc .wsteps details[open] summary{border-bottom:1px dashed var(--line)}
+#bookRoot .fb-doc .wsteps .bd{padding:12px 16px 14px}
+#bookRoot .fb-doc .wsteps ol,#bookRoot .fb-doc .wsteps ul{margin:4px 0;padding-left:20px}
+#bookRoot .fb-doc .wsteps li{margin:6px 0;color:var(--soft);font:14px/1.72 var(--read)}
+
+#bookRoot .fb-doc .wnote{margin:12px 0;color:var(--mute);font:13px/1.72 var(--sans)}
+#bookRoot .fb-doc .use-tag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid color-mix(in srgb,var(--acc) 32%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--acc) 8%,transparent);color:var(--acc);font:600 11px/1.5 var(--sans);font-style:normal;vertical-align:1px;white-space:nowrap}
+#bookRoot .fb-doc .wfig{margin:16px 0;text-align:center}
+#bookRoot .fb-doc .wfig img{display:block;max-width:100%;height:auto;max-height:320px;margin:0 auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-sizing:border-box}
+#bookRoot .fb-doc .wfig figcaption{margin-top:8px;color:var(--mute);font:12.5px/1.6 var(--sans)}
+
+/* 模板内嵌范文 */
+#bookRoot .fb-doc .wsample.ew-wsample{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg2) 34%,var(--card))}
+#bookRoot .ew-ws-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:10px}
+#bookRoot .ew-ws-head b{color:var(--ink);font:650 14.5px/1.45 var(--disp)}
+#bookRoot .ew-ws-head span{color:var(--mute);font:12px/1.4 var(--mono);white-space:nowrap}
+#bookRoot .ew-ws-head .ew-ws-link{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;padding:0 2px}
+#bookRoot .fb-doc .ew-ws-en p[lang=en]{margin:0 0 .9em;color:var(--ink);font:15px/1.72 Georgia,"Times New Roman",serif;letter-spacing:.004em;overflow:visible;overflow-wrap:anywhere}
+#bookRoot .fb-doc .ew-ws-en p[lang=en]:last-child{margin-bottom:0}
+#bookRoot .fb-doc .ew-wsample .ew-trans{margin-top:12px;padding-top:2px;border-top:1px dashed var(--line)}
+#bookRoot .fb-doc .ew-wsample .ew-zh{padding:12px 14px}
+
+/* 窄屏：390px 不横向溢出，长标题换行、表格内部滚动 */
+@media (max-width:420px){
+  #bookRoot .fb-row.ew-row{gap:4px 7px}
+  #bookRoot .ew-samp .ew-badge{min-width:3.4em;padding:3px 5px}
+  #bookRoot .ew-wc{font-size:11.5px}
+  #bookRoot .ew-title{font-size:21px}
+  #bookRoot .fb-sheet.ew-sample{padding:16px 14px}
+  #bookRoot .fb-doc{padding:15px 13px}
+  #bookRoot .fb-doc .wsent li{padding:11px 12px}
+  #bookRoot .fb-doc .wtable th,#bookRoot .fb-doc .wtable td{padding:8px 9px}
+  #bookRoot .ew-core-entry{padding:12px 13px;gap:10px}
+  #bookRoot .ew-core-ico{width:38px;height:38px}
+}
+
+/* 英语二写作 · 速成拿高分视图 */
+
+/* 首页顶部：速成三步 */
+#bookRoot .ew-fast{margin:0 0 16px;padding:12px 14px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--sh);box-sizing:border-box}
+#bookRoot .ew-fast-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;margin-bottom:10px}
+#bookRoot .ew-fast-h h2{margin:0;font:650 15px/1.4 var(--disp);letter-spacing:.01em;color:var(--ink)}
+#bookRoot .ew-fast-h span{font:12px/1.5 var(--sans);color:var(--mute)}
+#bookRoot .ew-fast-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#bookRoot .ew-fast-item{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-width:0;min-height:52px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--bg2) 55%,var(--card));color:var(--ink);text-align:left;font:inherit;cursor:pointer;box-sizing:border-box;transition:background .15s ease,border-color .15s ease}
+#bookRoot .ew-fast-item b{display:block;max-width:100%;font:600 14px/1.35 var(--disp);color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .ew-fast-item span{display:block;max-width:100%;font:11.5px/1.45 var(--sans);color:var(--soft);overflow-wrap:anywhere}
+#bookRoot .ew-fast-item:active{background:color-mix(in srgb,var(--honey,var(--acc)) 12%,var(--card))}
+#bookRoot .ew-fast-item:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (hover:hover){
+  #bookRoot .ew-fast-item:hover{border-color:color-mix(in srgb,var(--honey,var(--acc)) 42%,var(--line));background:color-mix(in srgb,var(--honey,var(--acc)) 7%,var(--card))}
+}
+
+/* 36 句默写 */
+#bookRoot .ew-drill-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 10px;color:var(--soft);font:12.5px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+#bookRoot .ew-drill-bar span{min-width:0;overflow-wrap:anywhere}
+#bookRoot .ew-drill-bar span:last-child{color:var(--acc);font-weight:600;text-align:right}
+#bookRoot .fb-sheet.ew-drill-card{margin:0 0 12px;padding:clamp(16px,4.5vw,26px)}
+#bookRoot .ew-drill-card small{display:block;margin-bottom:12px;color:var(--mute);font:12.5px/1.65 var(--sans);overflow-wrap:anywhere}
+#bookRoot .fb-sheet.ew-drill-card .ew-drill-s{margin:0 0 18px;font:calc(var(--qfs) + 2px)/1.8 Georgia,"Times New Roman",serif;letter-spacing:.005em;color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .ew-blank{display:inline-block;min-width:4.2em;padding:0 4px;border-bottom:1.5px solid var(--acc);color:var(--acc);text-align:center;letter-spacing:.02em;line-height:1.35;vertical-align:baseline}
+#bookRoot .ew-drill-ans{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:0 0 14px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ok) 32%,var(--line));border-radius:9px;background:color-mix(in srgb,var(--ok) 8%,var(--card))}
+#bookRoot .ew-drill-ans span{flex:none;color:var(--soft);font:600 12px/1.5 var(--sans);letter-spacing:.04em}
+#bookRoot .ew-drill-ans strong{min-width:0;color:var(--ink);font:650 calc(var(--qfs) + 1px)/1.6 Georgia,"Times New Roman",serif;overflow-wrap:anywhere}
+
+/* 预测练笔：题目卡 */
+#bookRoot .fb-sheet.ew-prompt{margin:0 0 14px;padding:clamp(15px,4vw,22px)}
+#bookRoot .ew-prompt > small{display:block;margin-bottom:6px;color:var(--acc);font:600 11.5px/1.4 var(--sans);letter-spacing:.08em}
+#bookRoot .fb-sheet.ew-prompt > p{margin:8px 0;font:var(--qfs)/1.8 var(--read);color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .fb-sheet.ew-prompt > p.ew-dir{margin:12px 0;padding:10px 12px;border-left:2px solid var(--line);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--bg2) 48%,var(--card));color:var(--soft);font:13.5px/1.7 Georgia,"Times New Roman",serif;letter-spacing:.004em;overflow-wrap:anywhere}
+#bookRoot .ew-pred-table{max-width:100%;margin:12px 0;border:1px solid var(--line);border-radius:9px;background:var(--card);overflow-x:auto;-webkit-overflow-scrolling:touch}
+#bookRoot .ew-pred-table table{width:100%;min-width:420px;border-collapse:collapse;font:13px/1.55 var(--sans);color:var(--ink);font-variant-numeric:tabular-nums}
+#bookRoot .ew-pred-table th,#bookRoot .ew-pred-table td{padding:8px 10px;border-top:1px solid var(--line);border-left:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap}
+#bookRoot .ew-pred-table tr:first-child th,#bookRoot .ew-pred-table tr:first-child td{border-top:0}
+#bookRoot .ew-pred-table th:first-child,#bookRoot .ew-pred-table td:first-child{border-left:0}
+#bookRoot .ew-pred-table th{background:var(--bg2);color:var(--soft);font-weight:650}
+
+/* 通用折叠 details */
+#bookRoot .ew-fold{margin:10px 0 0;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--bg2) 40%,var(--card));overflow:hidden}
+#bookRoot .ew-fold summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 13px;color:var(--ink);font:600 13.5px/1.45 var(--sans);cursor:pointer;list-style:none;box-sizing:border-box}
+#bookRoot .ew-fold summary::-webkit-details-marker{display:none}
+#bookRoot .ew-fold summary::before{content:"▸";flex:none;font-size:11px;color:var(--acc)}
+#bookRoot .ew-fold[open] summary::before{content:"▾"}
+#bookRoot .ew-fold[open] summary{border-bottom:1px dashed var(--line)}
+#bookRoot .ew-fold ol,#bookRoot .ew-fold ul{margin:0;padding:10px 14px 12px 30px}
+#bookRoot .ew-fold li{margin:5px 0;color:var(--soft);font:13.5px/1.72 var(--read);overflow-wrap:anywhere}
+
+/* 预测练笔：写作区 */
+#bookRoot .fb-sheet.ew-pad{margin:0 0 14px;padding:clamp(15px,4vw,22px)}
+#bookRoot .ew-pad-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin-bottom:10px}
+#bookRoot .ew-pad-h h2{margin:0;font:650 16px/1.4 var(--disp);letter-spacing:.01em;color:var(--ink)}
+#bookRoot .ew-pad-h span{color:var(--mute);font:12px/1.5 var(--sans);white-space:nowrap}
+#bookRoot .ew-pad textarea{display:block;width:100%;max-width:100%;min-height:220px;padding:14px 15px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:16px/1.85 Georgia,"Times New Roman",serif;letter-spacing:.005em;resize:vertical;box-sizing:border-box;box-shadow:inset 0 1px 2px color-mix(in srgb,var(--ink) 5%,transparent)}
+#bookRoot .ew-pad textarea::placeholder{color:var(--mute);font:14px/1.7 var(--sans)}
+#bookRoot .ew-pad textarea:focus{outline:none;border-color:color-mix(in srgb,var(--acc) 55%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 14%,transparent)}
+#bookRoot .ew-pad-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px}
+#bookRoot .ew-pad-f #ewWc{margin-right:auto;color:var(--soft);font:500 12.5px/1.5 var(--mono);font-variant-numeric:tabular-nums}
+#bookRoot .ew-pad-f button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:9px;font:600 13.5px/1.3 var(--sans);box-sizing:border-box}
+#bookRoot .ew-pad-f .fb-alt{border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#bookRoot .ew-pad-f .fb-link{min-height:44px;padding:0 6px;border:0;background:transparent;color:var(--acc)}
+
+/* 范文阅读：必背句图例、纯 CSS 开关与克制高亮 */
+#bookRoot .ew-only-chk{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+#bookRoot .ew-keybar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:-6px 0 16px;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+#bookRoot .ew-legend{color:var(--soft);font:12.5px/1.6 var(--sans);font-variant-numeric:tabular-nums}
+#bookRoot .ew-keybar label{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 2px;color:var(--soft);font:600 12.5px/1.4 var(--sans);cursor:pointer;user-select:none;-webkit-user-select:none}
+#bookRoot .ew-keybar label::before{content:"";flex:none;width:16px;height:16px;border:1.5px solid var(--line);border-radius:4px;background:var(--card);box-sizing:border-box}
+#bookRoot .ew-only-chk:checked ~ .ew-keybar label{color:var(--acc)}
+#bookRoot .ew-only-chk:checked ~ .ew-keybar label::before{content:"✓";display:inline-flex;align-items:center;justify-content:center;border-color:var(--acc);background:var(--acc);color:var(--bg);font:700 11px/1 var(--sans)}
+#bookRoot .ew-only-chk:focus-visible ~ .ew-keybar label{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+#bookRoot .ew-sample-body{min-width:0}
+#bookRoot .ew-sent{display:inline}
+#bookRoot .fb-sheet.ew-sample .ew-sent.is-key{background:color-mix(in srgb,var(--honey,var(--acc)) 13%,transparent);border-bottom:1.5px solid color-mix(in srgb,var(--acc) 52%,var(--line));padding:0 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#bookRoot #ewOnlyKey:checked ~ .ew-sample-body .ew-sent:not(.is-key){display:none}
+
+@media (max-width:420px){
+  #bookRoot .ew-fast{padding:11px 11px 12px}
+  #bookRoot .ew-fast-grid{gap:7px}
+  #bookRoot .ew-fast-item{padding:8px 9px;min-height:50px}
+  #bookRoot .ew-fast-item b{font-size:13.5px}
+  #bookRoot .ew-fast-item span{font-size:11px}
+  #bookRoot .fb-sheet.ew-drill-card,#bookRoot .fb-sheet.ew-prompt,#bookRoot .fb-sheet.ew-pad{padding:14px 13px}
+  #bookRoot .ew-pad-f{gap:8px}
+  #bookRoot .ew-pad-f button{padding:0 12px}
+  #bookRoot .ew-keybar label{min-height:44px}
+}

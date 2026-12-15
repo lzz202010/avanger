@@ -1,13 +1,13 @@
 /* avanger 离线缓存（极简壳层预缓存 + 导航/静态资源 SWR 瞬开，消除网络 TTFB 白屏） */
-const CACHE = 'avanger-26121504';
+const CACHE = 'avanger-26121521';
 const SHELL = [
   './',
   'index.html',
   'manifest.json?v=26120414',
-  'style.css?v=26121504',
-  'files.js?v=26121504',
-  'focus.js?v=26121504',
-  'app.js?v=26121504',
+  'style.css?v=26121521',
+  'files.js?v=26121521',
+  'focus.js?v=26121521',
+  'app.js?v=26121521',
   'vendor/katex/katex.min.css',
   'icon-192.png?v=26120414'
 ];
