@@ -4,6 +4,26 @@ window.Fieldbook = (() => {
   const state = load(key,{subject:'math', log:{}, seen:{}});
   const saveBook = () => store(key,state);
   const records = state.log;
+  const recent=state.recent||(state.recent={});
+  let directoryAnchor=null;
+  function lastQuestion(){
+    const last=recent[subject],m=book.owner.get(last?.id);
+    const q=m?.items.find(t=>t.id===last.id);
+    if(!q)return '';
+    return button('resume','<small>上次打开 · '+esc(q.src)+'</small><strong>'+esc(m.title)+'</strong><span>'+(last.answered?'回看解析':'继续作答')+' ›</span>','fb-resume',q.id);
+  }
+  function markRecent(){
+    const id=recent[subject]?.id,owner=book.owner.get(id);
+    if(!owner)return;
+    const rows=Array.from(root.querySelectorAll('#fbList [data-v],#fbHistory [data-v]'));
+    const item=rows.find(b=>b.dataset.v===id)||rows.find(b=>b.dataset.v===owner.rep.id);
+    if(item){
+      item.classList.add('fb-last');
+      item.setAttribute('aria-current','true');
+      const label=item.querySelector('.fb-stat, .fb-source')||item.querySelector('small');
+      if(label)label.prepend('上次 · ');
+    }
+  }
   let root, book, current, query='', position=0, queue=[], round=[], subject=state.subject, token=0;
   let hdrObs=null, fbDepth=0, ignorePop=false;
   const button = (act,label,cls='',value='') => '<button type="button" class="'+cls+'" data-do="'+act+'" data-v="'+value+'">'+label+'</button>';
@@ -91,7 +111,7 @@ window.Fieldbook = (() => {
     clearSub();
     if(book.library) return book.home();
     const count=book.eligible.filter(q=>records[q.id]).length;
-    paint(tabs()+cover()+
+    paint(tabs()+lastQuestion()+cover()+
     `<div class="fb-line"><h2>${book.methods.length} 种方法</h2>${button('log','作答记录'+(count?' · '+count:'')+' ›','fb-link')}</div>
     <div class="fb-find"><input id="fbSearch" type="search" enterkeyhint="search" autocomplete="off" aria-label="查找题型" placeholder="搜题干、方法或题号" value="${esc(query)}">
     <select id="fbSection" aria-label="选择题型"><option value="">全部题型</option>${[...new Set(book.methods.map(m=>m.section))].map(k=>'<option '+(section===k?'selected':'')+'>'+k+'</option>').join('')}</select></div>
@@ -100,6 +120,11 @@ window.Fieldbook = (() => {
     list();
     typeset($('.fb-feature',root));
     window.scrollTo(0,position);
+    if(directoryAnchor){
+      const row=Array.from(root.querySelectorAll('#fbList [data-v]')).find(b=>b.dataset.v===directoryAnchor.id);
+      if(row)window.scrollBy(0,row.getBoundingClientRect().top-directoryAnchor.top);
+      directoryAnchor=null;
+    }
   }
   function list() {
     const sections = new Map(), words=normSearchKw(query.replace(/(\d{4})年\s*/g,'$1 '));
@@ -128,13 +153,14 @@ window.Fieldbook = (() => {
       const cls=r?(p?' is-done':' is-part'):'';
       return button('read','<strong>'+m.title+(m.contrast?'<small class="fb-prompt">'+esc(m.contrast.title)+'</small>':'')+'</strong><span class="fb-stat'+cls+'">'+status+'　›</span>','fb-row',m.rep.id);
     }).join('')}</div>`).join('') + results || '<p class="fb-note">没有匹配的题型，试试更短的关键词。</p>';
+    markRecent();
     if(results)typesetChunked($('#fbList'),'.fb-preview',true);
   }
   async function loadProofs(){
     if(!window.FieldLogic)await scriptInject('fieldbook-logic.js?v='+window.UFILES.b).catch(()=>{});
   }
   async function loadMathProofs(){
-    if(!window.FieldMath)await scriptInject('fieldbook-math.js?v='+window.UFILES.b).catch(()=>{});
+    if(!window.FieldCue)await scriptInject('fieldbook-math.js?v='+window.UFILES.b).catch(()=>{});
   }
   async function open(s) {
     const id=++token;
@@ -150,7 +176,7 @@ window.Fieldbook = (() => {
         home();
         return;
       }
-      const [d]=await Promise.all([loadData(s),s==='logic'?loadProofs():s==='math'?loadMathProofs():null]);
+      const [d]=await Promise.all([loadData(s),loadMathProofs(),s==='logic'?loadProofs():null]);
       if(id!==token || !root?.isConnected) return;
       book=window.buildFieldIndex(s,d.qs);
       loadPatchBundle(s,d);
@@ -182,181 +208,49 @@ window.Fieldbook = (() => {
     }
     return html;
   }
-  function reviewBar(){
-    return `<div class="fb-bar" role="group" aria-label="题内导航">
-      <button type="button" data-do="paper" aria-current="location">题目</button>
-      ${button('options','选项')}${current.answered?button('original','解析'):''}
-      <button type="button" class="fb-pin" data-do="pin" aria-expanded="false" aria-controls="fbPin" aria-label="固定题干" title="固定题干">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
-          <path d="M8 3h8l-1 7 3.5 3v2h-13v-2L9 10z"/><path d="M12 15v6"/>
-        </svg>
-      </button>
-    </div><div id="fbPin" hidden></div>`;
-  }
-  function syncReview(){
-    if(current?.reader){readerPosition();return;}
-    if(!current||window.innerWidth>=1024)return;
-    const bar=$('#fbReview',root);
-    if(!bar)return;
-    const edge=bar.getBoundingClientRect().bottom+24;
-    // Short questions may hit the end of the page before the options reach the bar.
-    const atEnd=window.scrollY+innerHeight>=document.documentElement.scrollHeight-1;
-    const optionsAtEnd=!current.answered && atEnd && (window.scrollY>0 || !$('#fbPin',root).hidden);
-    const section=current.answered && $('#fbFull',root).getBoundingClientRect().top<=edge?'original':
-      optionsAtEnd || $('#fbOpts',root).getBoundingClientRect().top<=edge?'options':'paper';
-    const previous=$('[aria-current]',bar);
-    if(previous?.dataset.do===section)return;
-    previous?.removeAttribute('aria-current');
-    $('[data-do='+section+']',bar).setAttribute('aria-current','location');
-  }
-  // Single-question reading trial. Reuse the normal answer, record and solution paths.
-  function readerBar(){
-    return `<div class="fr-head">${button('home','‹ 全部题型','fb-link')}
-      <button type="button" class="fr-grip" data-do="peek" aria-controls="frSheet" aria-expanded="false" hidden>原题</button>
-      <small>2024 管综　/　49</small></div>
-      <div id="frSheet" hidden><div class="stem">${questionBody(current.q)}</div></div>`;
-  }
-  function setSheet(show){
-    const panel=$('#frSheet',root),grip=$('.fr-grip',root);
-    if(show && panel.hidden)current.sheetY=scrollY;
-    if(!show && !panel.hidden && Math.abs(scrollY-current.sheetY)<24)window.scrollTo(0,current.sheetY);
-    panel.hidden=!show;
-    grip.setAttribute('aria-expanded',String(show));
-    grip.textContent=show?'收起原题':'原题';
-    if(show){panel.scrollTop=0;grip.hidden=false;}
-  }
-  function startReader(){
-    const desk=$('.fb-desk',root);
-    desk.classList.add('fr-page');
-    desk.insertAdjacentHTML('beforeend','<div class="fr-actions"></div>');
-    const grip=$('.fr-grip',root);
-    let startY;
-    grip.onpointerdown=e=>{startY=e.clientY;grip.setPointerCapture(e.pointerId);};
-    grip.onpointerup=e=>{
-      const delta=e.clientY-startY;
-      if(Math.abs(delta)<12)return;
-      setSheet(delta>0);readerPosition();
-      // The native click after dragging would toggle the sheet twice.
-      grip.onclick=ev=>{ev.stopPropagation();grip.onclick=null;};
-      setTimeout(()=>{grip.onclick=null;},400);
-    };
-    readerPosition(true);
-    requestAnimationFrame(()=>{if(current?.reader)readerPosition(true);});
-  }
-  function readerPosition(reset=false){
-    const dock=$('.fr-actions',root);
-    if(!dock)return;
-    const y=Math.max(0,scrollY),top=$('#fbReview').getBoundingClientRect().bottom;
-    const opts=$('#fbOpts').getBoundingClientRect();
-    const atOptions=opts.top<top+100;
-    const fits=opts.bottom<=innerHeight-dock.offsetHeight+1;
-    const reading=current.answered && $('#fbFull').getBoundingClientRect().top<top+110;
-    const end=$('#fbContinue')?.getBoundingClientRect().top<innerHeight-70;
-    const stage=reading?'reading':current.answered?'feedback':atOptions?'options':fits?'ready':'question';
-    const sheetOpen=!$('#frSheet').hidden;
-    $('.fr-grip',root).hidden=!sheetOpen && $('#fbSource').getBoundingClientRect().top>=top-24;
-    if(reset||dock.dataset.stage!==stage){
-      dock.dataset.stage=stage;
-      const peek=button('peek','对照原题','fb-link');
-      dock.innerHTML=stage==='question'||stage==='ready'?
-        button('readerHint',current.hint?'再看一步':'给个思路','fb-link')+(fits?button('show','直接看解析','fb-link'):button('options','看选项 ↓','fb-go')):
-        stage==='options'?peek+button('show','直接看解析','fb-link'):
-        stage==='feedback'?peek+button('original','读原解析 ↓','fb-go'):
-        peek+button('options','回看选项','fb-link');
-      if((stage==='question'||stage==='ready') && current.hint>=2)dock.firstElementChild.hidden=true;
-    }
-    if(reset||y<30||y<current.lastY-3||stage!=='reading')dock.classList.remove('fr-quiet');
-    else if(y>current.lastY+3)dock.classList.add('fr-quiet');
-    dock.hidden=!!end||sheetOpen;
-    current.lastY=y;
-  }
   function ask(q,m,mode) {
     if (!current && $('#fbList')) position=window.scrollY;
     pushSub();
     const rep=q===m.rep, pair=q===m.pair, blind=mode==='盲测';
-    const reader=q.id==='g2024-49' && rep && !blind && innerWidth<=700;
-    current={q,m,mode,rep,pair,seen:known(q),hint:0,reader};
-    state.seen[q.id]=1; saveBook();
-    const title=blind?'独立练习　'+(round.length+1)+' / 3':mode==='母题'?m.title:mode;
+    current={q,m,mode,rep,pair,seen:known(q),hint:0};
+    recent[subject]={id:q.id,answered:false};
+    state.seen[q.id]=1;saveBook();
     const opts=q.kind==='cond'?COND_OPTS:q.id==='g2023-48'?q.opts.map(o=>o.replace(/这丙√.*?些植物/, '这些植物')):q.opts;
-    const head=reader?`<div id="fbReview" class="fr-top">${readerBar()}</div><h1 class="fr-title">${title}</h1>`:
-      back()+`<h1>${title}</h1><div id="fbReview">${reviewBar()}</div>`;
-    paint(head+`<div class="fb-desk"><div class="fb-desk-l"><article class="fb-sheet fb-paper">
+    const compact=q.kind==='cond';
+    const head=back()+(blind?`<h1>独立练习　${round.length+1} / 3</h1>`:'');
+    paint(head+`<div class="fb-desk fb-quick"><div class="fb-desk-l"><article class="fb-sheet fb-paper">
       <div class="fb-meta"><small>${esc(q.src)}　·　${current.seen?'已见题材':mode}</small></div>
       <div id="fbSource" class="bare"><div class="stem">${questionBody(q)}</div>
       ${q.fig?'<img class="fig" alt="题图" src="'+q.fig+'">':''}
       ${q.kind==='cond'?'<div class="fb-conds"><div><span>（1）</span>'+q.c1+'</div><div><span>（2）</span>'+q.c2+'</div></div>':''}
-      </div><div id="fbHelp"></div><div class="fb-actions" id="fbTools">${button('hint','给个思路','fb-link')}${aids[q.id]?button('trial',aids[q.id].label,'fb-link'):''}</div>
-      <div hidden id="fbTrial" class="fb-guidance"></div></article></div><div class="fb-desk-r"><section class="fb-sheet fb-paper fb-ans-pane">
-      <div id="fbOpts">${opts.map((t,i)=>button('pick','<b>'+LET[i]+'</b><span>'+t.replace(/^\$([0-9]+(?:\.[0-9]+)?)\$(?=\s*[元天人米个岁]|$)/,'$1')+'</span>','fb-option',LET[i])).join('')}</div>
-      <div id="fbResult">${button('show','直接看解析','fb-link')}</div></section><div id="fbAfter"></div></div></div>`);
-    if(reader)startReader();
+      </div></article></div><div class="fb-desk-r"><section class="fb-sheet fb-paper fb-ans-pane">
+      <div id="fbOpts" class="${compact?'fb-letters':''}">${opts.map((t,i)=>compact
+        ?`<button type="button" class="fb-option" data-do="pick" data-v="${LET[i]}" aria-label="${LET[i]} ${esc(t)}">${LET[i]}</button>`
+        :button('pick','<b>'+LET[i]+'</b><span>'+t.replace(/^\$([0-9]+(?:\.[0-9]+)?)\$(?=\s*[元天人米个岁]|$)/,'$1')+'</span>','fb-option',LET[i])).join('')}</div>
+      <div id="fbResult">${button('show','直接看解析','fb-link')+(blind?'':button('hint','提示','fb-link'))}</div></section><div id="fbAfter"></div></div></div>`);
   }
-  // 只检查当前选择满足哪些约束，答题前不标出答案。
-  const aids = {
-    'zt2023-23': {
-      label:'试排八个班',
-      draw(c, v) {
-        const numbers = Array.from({length:8}, (_,i)=>28-i);
-        const selected = v === undefined ? -1 : Number(v);
-        if(selected>=0) numbers[selected]--;
-        const sum = numbers.reduce((a,b)=>a+b);
-        const message = selected<0?'合计 196，比题目多 1 棵。点一个班减 1，看看两条条件还能否同时成立。':
-          selected===0?'第一班与第二班同为 27，最大值也不再是 28。':
-          selected<7?'第 '+(selected+1)+' 班和第 '+(selected+2)+' 班同为 '+numbers[selected]+'，违反了互不相等。':
-          '总数、互异和最大值都满足。再想一步，为什么不可能有另一排？';
-        return '<b>各位置从大到小的上限</b><div class="fb-cells">'+numbers.map((n,i)=>button('trial',n,i===selected?'selected':'',i)).join('')+'</div><div aria-live="polite">合计 '+sum+' 棵　'+message.replace('合计 196，','')+'</div>';
-      }
-    },
-    'g2024-29': {
-      label:'试选三个乡镇',
-      draw(c,v) {
-        const set=c.towns||(c.towns=new Set());
-        if(v) {if(set.has(v))set.delete(v);else if(set.size<3)set.add(v);}
-        const [jia,yi,bing,ding,wu]=Array.from('甲乙丙丁戊',t=>set.has(t));
-        const reasons=[];
-        if(yi&&ding) reasons.push('① 乙、丁同时入选。');
-        if(bing&&(!yi||jia)) reasons.push('② 选丙要求选乙且不选甲。');
-        if(bing&&(!jia||!wu)) reasons.push('③ 选丙要求甲、戊都在。');
-        const msg=set.size<3?'再选 '+(3-set.size)+' 个乡镇。':(reasons.length?'不符合'+reasons.join(' '):'三条都符合。试着换一个乡镇，哪个选项始终成立？');
-        return '<b>点选或撤销，选满三个后核验</b><div class="fb-cells towns">'+Array.from('甲乙丙丁戊',t=>button('trial',t,set.has(t)?'selected':'',t)).join('')+'</div><div aria-live="polite">'+msg+'</div>';
-      }
-    }
-  };
-  function trial(value) {
-    const c=current, tool=aids[c.q.id];
-    if(!tool||c.answered)return;
-    c.assisted=true;
-    const box=$('#fbTrial');
-    box.hidden=false;
-    box.innerHTML=tool.draw(c,value);
-    if($('[data-do=hint]',root).hidden) $('#fbTools').hidden=true;
-    $('[data-do="trial"]',$('#fbTools')).hidden=true;
-  }
-  function hint() {
-    const c=current,m=c.m;
-    const text=c.rep?[m.cue,m.step]:c.pair?[m.hint]:[c.q.kind==='cond'?'把结论写成一句能被推翻的话。能否找到满足条件、结论却不同的两种情况？':subject==='logic'?'先读最后一句。要找必然、可能，还是例外？用自己的话写出需要证明的那一句。':'只写出题目要求的量和它的单位。哪一条已知关系能直接约束它？'];
-    if(c.hint>=text.length)return;
-    const box=el('div','fb-guidance',esc(text[c.hint++]));
-    $('#fbHelp').append(box); typeset(box);
-    const b=$('[data-do="hint"]',root);
-    if(c.hint===text.length) {
-      b.hidden=true;
-      if(!aids[c.q.id] || c.assisted) $('#fbTools').hidden=true;
-    } else b.textContent='再看一步';
+  function hint(){
+    if(!current||current.answered)return;
+    current.hint=1;
+    const b=$('[data-do=hint]',root);
+    b.outerHTML='<p class="fb-guidance">'+esc(entryCue(current))+'</p>';
+    typeset($('#fbResult'));
   }
   function answer(choice) {
     const c=current,{q,m,mode,rep,pair}=c;
     if(c.answered)return;
     c.answered=true;featured=null;
-    const type=!choice?'看解析':(c.hint||c.assisted)?'用过提示':c.seen?'已见题材':'独立';
+    const type=!choice?'看解析':c.hint?'用过提示':c.seen?'已见题材':'独立';
     const result={type,mode,choice,ok:choice===q.ans,at:Date.now()};
     if(mode==='盲测') round.push({q,...result});
     records[q.id]={first:records[q.id]?.first||result,last:result};
+    recent[subject].answered=true;
     saveBook();
-    $('#fbTools').hidden=true;
-    $('#fbTrial').hidden=true;
-    $('#fbHelp').hidden=true;
+    reveal(c,choice);
+  }
+  function reveal(c,choice){
+    const {q}=c;
+    c.answered=true;
     for(const b of root.querySelectorAll('.fb-option')){
       b.disabled=true;
       if(b.dataset.v===q.ans)b.classList.add('correct');
@@ -368,7 +262,6 @@ window.Fieldbook = (() => {
   // For a wrong answer, exhibit the failure before giving the general argument.
   const mathProofs={
     'zt2024-20':{
-      steps:['令 $x=1$，第二项归零，得到 $f(1)=|a-1|$。','三角不等式给出 $|x-a|\\le |x-1|+|1-a|$，所以没有别的 $x$ 能让它更大。','只需 $|a-1|\\le 1$，即 $0\\le a\\le 2$。①管左端，②管右端，缺一不可。'],
       miss:{A:'取 $a=3$，符合①。只看 $x=1$，就有 $f(1)=2>1$。①漏掉了上界。',B:'取 $a=-1$，符合②。此时 $f(1)=2>1$。②漏掉了下界。',D:'①允许 $a=3$，②允许 $a=-1$。两次都取 $x=1$，函数值都是 2。',E:'联合后 $a$ 离 1 最多只有 1。任意一点到这两个数的距离之差，都不会超过它们的间距。'}
     },
     'zt2023-23':{
@@ -380,7 +273,7 @@ window.Fieldbook = (() => {
     }
   };
   function wrongReason(q,choice,proof){
-    if(!choice||choice===q.ans)return '';
+    if(proof?.corrected||!choice||choice===q.ans)return '';
     if(proof?.miss?.[choice])return esc(proof.miss[choice]);
     const i=LET.indexOf(choice);
     if(q.id==='zt2010-9'){
@@ -404,125 +297,182 @@ window.Fieldbook = (() => {
     }
     return '';
   }
+  // 提示从题面出发，不能拿母题里的数值或人名替另一道题作解释。
+  const cues={
+    'm-ratio':'圈出每个百分数后面的基数。若只问比值，先设总量为 100 或分母的公倍数。',
+    'm-work':'把总工作量定为 1。按人员变化切段，每段只写效率之和乘时间。',
+    'm-move':'画出两人的起点和终点。相遇看两人合走的路，追及看两人缩小的间距。',
+    'm-avg':'先把平均数乘回人数，得到能相加的总量。若人数有重叠，先扣掉重复计数。',
+    'm-eqapp':'把所求量写在等号左边，再找题干里能用两种方式表示的同一个总量。',
+    'm-real':'先圈取值范围。整数问题查余数和边界，绝对值问题把零点标到数轴上。',
+    'm-alg':'先看目标式是否只需要和、积或比值。能整体代入就不必把每个未知数解出来。',
+    'm-ineq':'先查分母和变量的符号，再决定能否乘过去。遇到最值，最后要检查等号能不能取到。',
+    'm-seq':'先写前三项，比较相邻两项的差和比。求和时再看相邻项能否抵消。',
+    'm-plane':'把题面给出的等长、平行、直角标出来。求面积比时先找共底或共高。',
+    'm-ana':'把等距、相切改写成距离关系。求极值先画出动点能走到的边界。',
+    'm-solid':'先画过中心的截面找长度。切割前后体积守恒，表面积还要算新增的面。',
+    'm-comb':'交换两个对象，算不算新结果？先决定是否计顺序，再安排限制最多的位置。',
+    'm-prob':'先写清一次结果是什么，确认是否等可能。出现“至少一次”时，先数一次也没有的情况。',
+    'm-stat':'先看问中心还是离散程度。整体平移会改变均值，但每个数与均值的差不变。',
+    'l-cond':'圈出“如果”和“只有”。先从已知为真的前件往后推，或从为假的后件往回推。',
+    'l-weak':'把结论和唯一依据分开写。保持依据为真，找能让结论站不住的另一种解释。',
+    'l-assm':'先找结论新增的对象或关系。否定候选条件，看原论证还能不能成立。',
+    'l-match':'先标出不能同组和只能出现一次的对象。从可选位置最少的那个开始。',
+    'l-struct':'删掉题材，保留“所有、有些、如果、否定”的顺序，再比选项的推理方向。',
+    'l-num':'把总数和每组的上下限写在一起。从最紧的限制开始，数还剩几个名额。',
+    'l-infer':'看清要找必然、可能还是不能推出。要推翻“必然”，只需一个符合全部条件的反例。',
+    'l-order':'先排有明确先后的对象。一个位置前后各要留几个空位，决定它最早和最晚在哪。',
+    'l-sup':'先看结论比已知事实多说了什么。找能把这两端接起来的选项。',
+    'l-expl':'把看似冲突的两个事实并排写下。正确选项必须让二者同时成立。',
+    'l-truth':'先找互为否定的两句话。它们恰占一真一假，再用题目给的真假总数处理剩下的话。'
+  };
+  function entryCue(c){
+    const {q,m,rep,pair}=c;
+    if(rep)return m.cue;
+    if(pair)return m.hint;
+    const signal=window.FieldCue?.(q,m);
+    if(signal)return signal;
+    if(q.kind==='cond')return '先把目标改成可检验的条件。分别只保留①、②，试着找一个满足条件却推翻目标的例子。';
+    return cues[q.t];
+  }
+  function reference(q){
+    if(subject==='logic'){
+      const rules={
+        'l-cond':['充分与必要','如果 P 就 Q，写 P → Q。只有 P 才 Q，写 Q → P。P → Q 等价于 ¬Q → ¬P，不能从 Q 倒推 P。'],
+        'l-truth':['矛盾与反对','“所有人都去”的否定是“至少一人不去”。“所有人都不去”更强，两句全称判断可以同时为假。'],
+        'l-assm':['否定检验','把选项否定后放回题干。若原来的理由仍能支持结论，这个条件就不是必需的。'],
+        'l-struct':['推理形式','P → Q 与 P 可推出 Q，与 ¬Q 可推出 ¬P。只有 Q 或只有 ¬P，都不足以确定另一端。'],
+        'l-infer':['量词和否定','¬∀ 等价于 ∃¬。“并非都”是“有的不是”。“有些”只保证至少一个，不能默认两句话说的是同一个人。'],
+        'l-match':['排除与名额','¬(甲 ∧ 乙) 等价于 ¬甲 ∨ ¬乙，只说明不能同时选。再有甲 ∨ 乙，才能确定恰选一个。'],
+        'l-order':['位置边界','总共 n 个位置，前面至少有 a 个、后面至少有 b 个，位置就在 a+1 到 n−b 之间。'],
+        'l-num':['从反面计数','总共 n 个选 k 个，也就是排除 n−k 个。把每条“至多”改写成至少要排除多少个。'],
+        'l-sup':['搭桥与加强','由 A 推 B，补上 A → B 可以直接连接。只重复 A，并不能补上缺失的关系。'],
+        'l-weak':['因果方向','A 和 B 同时出现，可能是 A 导致 B、B 导致 A，或有第三个因素同时影响两者。先看题干主张哪一条。'],
+        'l-expl':['解释差异','若总量上升、比例下降，先查分母是否增长更快。解释必须保留题中给出的两个事实。']
+      };
+      const [title,text]=rules[q.t];
+      return '<details class="fb-formula"><summary>方法速查 · <b>'+title+'</b></summary><div class="fb-formula-note">'+text+'</div></details>';
+    }
+    return '<details class="fb-formula" data-topic="'+q.t+'"><summary>公式速查 · <b>'+esc(topicName(subject,q.t))+'</b></summary><div class="fb-formula-note">正在载入公式…</div></details>';
+  }
+  function bindReference(result,q){
+    const panel=result.querySelector('[data-topic]');
+    if(!panel)return;
+    panel.ontoggle=()=>{
+      if(!panel.open||panel.dataset.ready)return;
+      const box=panel.querySelector('.fb-formula-note');
+      box.textContent='公式未载入时，可收起后重试。';
+      loadMathFormulas(bank=>{
+        if(!box.isConnected)return;
+        const groups=bank[q.t]?.groups||[];
+        const text=[q.tag,q.sub,q.stem,q.tracks?.fast].join(' ');
+        const score=g=>g.items.reduce((n,item)=>n+(text.includes(item.k)?4:0),0)+
+          (g.name.match(/[\u4e00-\u9fa5]{2}/g)||[]).filter(w=>text.includes(w)).length;
+        box.innerHTML=[...groups].sort((a,b)=>score(b)-score(a)).map((g,i)=>
+          '<details '+(i?'':'open')+'><summary>'+esc(g.name)+'</summary>'+g.items.map(item=>
+          '<p><b>'+esc(item.k)+'</b><br>'+esc(item.f)+(item.n?'<br>'+esc(item.n):'')+'</p>').join('')+'</details>').join('');
+        panel.dataset.ready='1';typeset(box);
+      });
+    };
+  }
+  function guideBody(c){
+    const {q,m,rep,pair}=c;
+    if(q.id==='g2021-50')return '<h2>先数外援要覆盖几个国家</h2><p>'+solution(q)+'</p>';
+    const proof=window.FieldMath?.[q.id]||mathProofs[q.id];
+    const steps=proof?.steps || (rep?[m.step,m.proof]:pair?[m.bridge]:null);
+    const plus=q.plus;
+    const points=subject==='logic'&&plus?.point;
+    const fast=q.tracks?.fast;
+    const paragraphs=lines=>lines.map(line=>'<p>'+esc(line)+'</p>').join('');
+    const argument=steps?paragraphs(steps):points?.length?paragraphs(points):
+      '<div class="fb-fast">'+protectMathLT(fast||q.sol)+'</div>';
+    const transfer=rep?m.rule:pair?m.rule:plus?.intuition||plus?.model;
+    return '<h2>从哪下手</h2><p>'+esc(entryCue(c))+'</p>'+reference(q)+
+      '<div class="fb-proof">'+argument+'</div>'+
+      (transfer?'<div class="fb-transfer">'+esc(transfer)+'</div>':'');
+  }
+  function showGuide(c,issue){
+    const {q,choice}=c;
+    const math=q.kind==='cond';
+    const custom=q.id==='zt2024-20'||q.id==='g2024-29';
+    const body=!custom?guideBody(c):math?`
+      <h2>距离差的最大值等于两点间距</h2>
+      <p>把 $x$ 当作起点。直接走到 $a$，路程不会超过先到 $1$ 再到 $a$ 的路程。</p>
+      <details class="fb-formula">
+        <summary>用到的公式 · <b>三角不等式</b></summary>
+        <div class="fb-formula-note">
+          <b>两段路相加，至少和直达一样长。</b>
+          <p>$|u+v|\\le |u|+|v|$</p>
+          <p>比如向右走 5 步，再向左走 2 步。共走了 7 步，离起点却只有 3 步。两段同向或其中一段为零时，等号成立。</p>
+          <b>为什么在这里拆出 1？</b>
+          <p>题里要减去 $|x-1|$，所以先把它凑出来。在 $x-a$ 中减去 1 再加回 1，值不变。</p>
+          <p>$x-a=(x-1)+(1-a)$</p>
+          <p>取 $u=x-1$，$v=1-a$，套用上式。再从两边减去 $|x-1|$，左边恰好就是 $f(x)$。</p>
+          <div class="fb-formula-ref"></div>
+        </div>
+      </details>
+      <div class="fb-deduce">$|x-a|\\le |x-1|+|1-a|$<br>所以 $f(x)\\le |1-a|$。</div>
+      <p><b>上界能取到吗？</b> 从 $1$ 出发，两条路线完全重合。此时 $f(1)=|1-a|$，正好取到上界。检验这一点，就检验了最坏情况。</p>
+      <p>题目等价于 $|1-a|\\le 1$，即 $a$ 离 $1$ 不超过一个单位。</p>
+      <div class="fb-range" role="img" aria-label="条件一要求 a 不小于零，条件二要求 a 不大于二，交集是闭区间零到二">
+        <span>0</span><span>1</span><span>2</span>
+      </div>
+      <p>① 只挡住左边，仍可取 $a=3$。② 只挡住右边，仍可取 $a=-1$。两次都有 $f(1)=2$。合起来恰好留下 $[0,2]$，选 C。</p>
+      <div class="fb-transfer">换成 $|x-u|-|x-v|$ 也一样。求最大值就取 $x=v$，求最小值就取 $x=u$，两种取法正好让减号右边、左边的距离分别归零。</div>`:`
+      <h2>丙能推出自己的否定，先排除丙</h2>
+      <div class="fb-deduce fb-chain" aria-label="选丙由条件二推出不选甲，再由条件三推出不选丙">
+        丙 <span class="fb-arrow">② →</span> ¬甲 <span class="fb-arrow">③ →</span> ¬丙
+      </div>
+      <p>③ 写成 <b>（¬甲 ∨ ¬戊）→ ¬丙</b>。前件是“或”，② 推出的“不选甲”就足以触发③，无需判断戊。</p>
+      <h2>还剩一个淘汰名额，谁占用？</h2>
+      <p>① 的“至多选一个”即 <b>¬(乙 ∧ 丁)</b>，等价于 <b>¬乙 ∨ ¬丁</b>。乙、丁至少淘汰一个。五选三，丙已出局，最多再淘汰一个。</p>
+      <div class="fb-deduce">甲、戊必选 ＋ 乙丁二选一</div>
+      <p>丙不选，乙丁恰选一个，故乙、丙、丁恰选其一，选 D。</p>
+      <div class="fb-transfer">“恰好”来自总人数。若改成五选二，只选甲和戊也合规，乙丁就可以一个都不选。</div>`;
+    const opts=$('#fbOpts');
+    if(!math){
+      opts.classList.add('fb-picked');
+      opts.insertAdjacentHTML('afterend',button('expand','查看全部选项','fb-expand'));
+    }
+    const result=$('#fbResult');
+    result.innerHTML=`<section id="fbGuide">
+      <div class="fb-verdict">答案 ${q.ans}${choice?(choice===q.ans?'　答对了':'　你选了 '+choice):''}</div>
+      ${issue?'<div class="fb-miss">'+issue+'</div>':''}${body}</section>`;
+    const after=$('#fbAfter');
+    after.innerHTML=`<div class="fb-notes"><details id="fbFull"><summary>原题解析</summary><div class="sol">${solution(q)}</div></details></div>
+      <div id="fbContinue">${actions(c)}</div>`;
+    typeset(result);typeset(after);
+    bindReference(result,q);
+    const formula=q.id==='zt2024-20'&&result.querySelector('.fb-formula');
+    if(formula)formula.addEventListener('toggle',()=>{
+      if(!formula.open || formula.dataset.loaded)return;
+      formula.dataset.loaded='1';
+      loadMathFormulas(bank=>{
+        const ref=formula.querySelector('.fb-formula-ref');
+        const entry=bank['m-real']?.groups.flatMap(g=>g.items).find(item=>item.k==='三角不等式');
+        if(!entry || !ref.isConnected)return;
+        ref.innerHTML='<small>公式手册 · 完整形式</small>'+esc(entry.f);
+        typeset(ref);
+      });
+    });
+    if(result.getBoundingClientRect().top>innerHeight*.38)jump(result);
+  }
   function showReason(c){
     const {q,m,mode,rep,pair,choice}=c;
-    const logic=subject==='logic',proof=window.FieldMath?.[q.id]||mathProofs[q.id]||window.FieldLogic?.[q.id];
+    const proof=window.FieldMath?.[q.id]||mathProofs[q.id]||window.FieldLogic?.[q.id];
     const issue=wrongReason(q,choice,proof);
-    const steps=logic?[]:proof?.steps || (rep?[m.step,m.proof]:pair?[m.bridge]:[]);
-    const marks=proof?.marks;
-    const source=$('#fbSource');
-    if(marks){
-      $('.stem',source).innerHTML=questionBody(q,marks);
-      typeset($('.stem',source));
+    if(proof?.marks){
+      const source=$('#fbSource');
+      $('.stem',source).innerHTML=questionBody(q,proof.marks);
+      typeset(source);
+      if(source.querySelector('.fb-gloss'))$('.fb-meta',root).insertAdjacentHTML('beforeend',
+        '<button type="button" data-do="notes" class="fb-toggle" aria-pressed="false">显示批注</button>');
     }
-    if(q.id==='zt2024-20'){
-      $('.stem',source).insertAdjacentHTML('beforeend','<span class="fb-gloss">取 x = 1，第二项恰好归零，直接检验 |1 − a| ≤ 1。</span>');
-      const [a,b]=source.querySelectorAll('.fb-conds>div');
-      a.insertAdjacentHTML('beforeend','<span class="fb-gloss">允许 a = 3，代入得 2 ＞ 1。缺上界。</span>');
-      b.insertAdjacentHTML('beforeend','<span class="fb-gloss">允许 a = −1，代入也得 2 ＞ 1。缺下界。</span>');
-    }
-    const annotated=!!source.querySelector('.fb-gloss');
-    if(issue){
-      const picked=$('#fbOpts .wrong');
-      picked.insertAdjacentHTML('afterend','<div class="fb-miss"><b>'+choice+' 错在哪</b>'+issue+'</div>');
-      typeset(picked.nextElementSibling);
-    }
-    if(!c.reader)$('#fbReview').innerHTML=reviewBar();
-    if(annotated)$('.fb-meta',root).insertAdjacentHTML('beforeend','<button type="button" data-do="notes" class="fb-toggle" aria-pressed="false">显示批注</button>');
-    const opts=$('#fbOpts');
-    opts.classList.add('fb-picked');
-    opts.insertAdjacentHTML('afterend',button('expand','查看全部选项','fb-expand'));
-    $('#fbResult').innerHTML=steps.length?'<ol class="fb-steps">'+steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':'';
-    const after=$('#fbAfter');
-    after.innerHTML=`<div class="fb-notes">
-      <details id="fbFull" ${!steps.length?'open':''}><summary>原题解析<small>${choice&&choice!==q.ans?'你选 '+choice+'　':''}<b>答案 ${q.ans}</b></small></summary><div class="sol">${solution(q)}</div></details>
-      ${rep&&!logic?`<details><summary>换题时看什么</summary><p>${esc(m.rule)}</p></details>`:''}
-      ${rep && m.contrast && mode!=='盲测'?contrast(m):''}
-      ${rep&&!logic?`<details><summary>容易误用的地方</summary><p>${esc(m.claim)}</p><p><b>${m.truth==='1'?'成立。':'不成立。'}</b>${esc(m.why)}</p></details>`:''}
-      </div><div id="fbMicro">${mode==='盲测'?'':microHtml(q)}</div>
-      <div id="fbContinue">${actions(c)}</div>`;
-    if(c.reader){
-      const next=button('pair','<small>下一题　/　'+esc(m.pair.src)+'</small><span>'+recordPreview(m.pair)+'</span><b>做这道对照题 →</b>','fr-next');
-      $('#fbContinue').insertAdjacentHTML('afterbegin',next);
-      $('#fbContinue .fb-actions [data-do=pair]').hidden=true;
-      setSheet(false);
-    }
-    typeset($('#fbResult'));typeset(after);
-    if(window.innerWidth<1024) jump(choice?opts:(logic?$('#fbFull'):$('#fbResult')));
-  }
-  function setPin(open){
-    $('#fbPin').hidden=!open;
-    const b=$('[data-do=pin]',root);
-    b.title=open?'收起题干':'固定题干';
-    b.setAttribute('aria-label',b.title);
-    b.setAttribute('aria-expanded',String(open));
+    showGuide(c,issue);
   }
   function jump(node){
-    if(current?.reader)setSheet(false);
-    const rev=$('#fbReview');
-    const revH=rev&&getComputedStyle(rev).display!=='none'?rev.offsetHeight:0;
-    const top=(document.querySelector('.top')?.offsetHeight||0)+revH+8;
+    const top=(document.querySelector('.top')?.offsetHeight||0)+8;
     window.scrollBy(0,node.getBoundingClientRect().top-top);
-    syncReview();
-  }
-  function pin(){
-    const box=$('#fbPin'),opening=box.hidden;
-    const top=document.querySelector('.top').offsetHeight+$('.fb-bar',root).offsetHeight;
-    const inStem=$('#fbOpts').getBoundingClientRect().top>top+12;
-    const y=window.scrollY;
-    if(opening)current.pinStart=inStem?null:y;
-    if(!box.childElementCount){
-      const source=$('#fbSource').cloneNode(true);
-      source.removeAttribute('id');
-      source.querySelectorAll('.fb-gloss').forEach(n=>n.remove());
-      box.append(source);
-    }
-    setPin(opening);
-    if(opening&&inStem){
-      window.scrollBy(0,$('#fbOpts').getBoundingClientRect().top-top-box.offsetHeight-10);
-    }else{
-      const returnTo=(!opening && current.pinStart!=null && Math.abs(current.pinStart-y)<18)?current.pinStart:y;
-      window.scrollTo(0,returnTo);
-    }
-    syncReview();
-  }
-  const mini={
-    'zt2024-20':{
-      q:'只检查一个位置，就能判断原不等式是否对所有 x 成立。该取哪个 x？',
-      opts:['0','1','a','两点的中点'],ans:'B',
-      explain:'取 x = 1，减去的那段距离为零，另一段正好是两定点的间距。这就取到了最大值。',
-      miss:{A:'当 a = −2 时，x = 0 能过关，x = 1 却得到 3。',C:'取 x = a 得到的是 −|a−1|，恰好在另一端。',D:'中点到两端等远，差恒为零，无法检验上界。'}
-    },
-    'g2024-29':{
-      q:'单为排除丙，哪两条规则就足够？',opts:['① 和 ②','① 和 ③','② 和 ③'],ans:'C',
-      explain:'② 让丙排斥甲，③ 又要求选丙必须选甲。名额限制只在下一步才用。',
-      miss:{A:'甲不选，选乙丙戊，满足①②。',B:'选甲丙戊，满足①③。'}
-    },
-    'zt2023-23':{
-      q:'已知八个班互不相等。把“最多的班种了 28 棵”换成哪句，仍能确定最小值？',
-      opts:['每班至多 28 棵','至少一个班种了 28 棵或更多','至少一个班不超过 20 棵'],ans:'A',
-      explain:'如果最多的班只有 27 棵，八班最多合计 188 棵，凑不出 195 棵。因此上限 28 必须取到。'
-    }
-  };
-  function microHtml(q){
-    const mt=window.FieldMath?.[q.id]?.mini||mini[q.id]||q.miniTest;
-    if(!mt?.opts?.length||!mt.q||!mt.explain)return '';
-    return `<details class="fb-check"><summary><small>再推一步</small><span>${mt.q}</span></summary>
-      ${mt.opts.map((o,i)=>button('micro','<b>'+LET[i]+'</b><span>'+o.replace(/^[A-E][.．、]\s*/,'')+'</span>','fb-option',LET[i])).join('')}
-      <div class="fb-checkback" aria-live="polite"></div></details>`;
-  }
-  function checkMicro(pick){
-    const mt=window.FieldMath?.[current.q.id]?.mini||mini[current.q.id]||current.q.miniTest;
-    const box=$('#fbMicro');
-    for(const b of box.querySelectorAll('button')){
-      b.disabled=true;
-      if(b.dataset.v===mt.ans)b.classList.add('correct');
-      else if(b.dataset.v===pick)b.classList.add('wrong');
-    }
-    const exp=$('.fb-checkback',box);
-    exp.innerHTML='<b>答案 '+mt.ans+'</b>　'+(mt.miss?.[pick]||'')+mt.explain;
-    typeset(exp);
-    exp.scrollIntoView({block:'nearest'});
   }
   function contrast(m){
     const {other,title,here,there}=m.contrast;
@@ -534,45 +484,59 @@ window.Fieldbook = (() => {
   function actions(c) {
     const {m,mode,rep}=c;
     if(mode==='盲测')return button('next',queue.length?'下一题 →':'查看本组记录','fb-go');
-    const primary=rep?button('pair','做 '+m.pair.y+' 年对照题 →','fb-go'):button('read','回看母题','fb-alt',m.rep.id);
-    return '<div class="fb-actions">'+primary+button('directory','返回目录','fb-link')+'</div><details><summary>相关考点 · '+m.items.length+' 道真题</summary>'+m.items.map(q=>button('extra',esc(q.src)+'<span>'+(records[q.id]?'已做':'')+' ›</span>','fb-row',q.id)).join('')+'</details>';
+    const {q}=c;
+    const others=m.items.filter(x=>x.id!==q.id);
+    const unseen=others.filter(x=>!records[x.id]);
+    const next=unseen.find(x=>x.t===q.t&&x.tag&&x.tag===q.tag)||
+      unseen.find(x=>x.t===q.t)||unseen[0]||others.find(x=>!records[x.id]?.last.ok);
+    const follow=rep&&!records[m.pair.id];
+    const target=follow?m.pair:next;
+    const primary=target?button(follow?'pair':'extra',
+      (follow?(m.adjacent?'辨别相近题型':'做对照题'):'练同类题')+' · '+esc(target.src)+' →','fb-go',target.id):button('test','混合盲测 · 3 题','fb-go');
+    return (rep&&m.contrast?contrast(m):'')+
+      '<div class="fb-actions">'+primary+(!rep?button('read','回看母题','fb-link',m.rep.id):'')+
+      button('directory','返回目录','fb-link')+'</div>'+
+      (others.length?'<details><summary>'+esc(m.title)+' · 另有 '+others.length+' 题</summary>'+
+        others.map(x=>button('extra',esc(x.src)+'<span>'+(records[x.id]?(records[x.id].last.ok?'已答对':'待复习'):'未做')+' ›</span>','fb-row',x.id)).join('')+'</details>':'');
   }
   function click(e) {
     const b=e.target.closest('[data-do]');
     if(!b)return;
     if(b.tagName==='A')e.preventDefault();
     const v=b.dataset.v, m=book?.owner?.get(v);
+    if(b.closest('#fbList'))directoryAnchor={id:v,top:b.getBoundingClientRect().top};
     switch(b.dataset.do) {
+      case 'resume':{
+        const last=recent[subject],q=m.items.find(t=>t.id===v);
+        ask(q,m,q===m.rep?'母题':q===m.pair?'对照题':'考点练习');
+        if(last.answered&&records[v]){
+          recent[subject].answered=true;saveBook();
+          reveal(current,records[v].last.choice);
+        }
+        break;
+      }
       case 'directory':case 'home':home();break;
       case 'tab':open(v);break;
       case 'lesson':book.act(v);break;
       case 'swap':swap(book.owner.get(b.closest('.fb-cover').dataset.id));break;
       case 'follow':ask(m.pair,m,'对照题');break;
       case 'read':ask(m.rep,m,'母题');break;
-      case 'extra':ask(m.items.find(q=>q.id===v),m,m.pair.id===v?'对照题':'考点练习');break;
+      case 'extra':ask(m.items.find(q=>q.id===v),m,m.rep.id===v?'母题':m.pair.id===v?'对照题':'考点练习');break;
       case 'pair':ask(current.m.pair,current.m,'对照题');break;
-      case 'peek':setSheet($('#frSheet').hidden);readerPosition();break;
-      case 'readerHint':hint();jump($('#fbHelp'));readerPosition(true);break;
       case 'hint':hint();break;
-      case 'trial':trial(v||undefined);break;
       case 'pick':answer(v);break;
       case 'show':answer('');break;
       case 'notes':{
         const bare=$('#fbSource').classList.toggle('bare');
         b.textContent=bare?'显示批注':'收起批注';
         b.setAttribute('aria-pressed',String(!bare));
-        syncReview();break;
+        break;
       }
-      case 'paper':setPin(false);jump($('.fb-paper',root));break;
-      case 'pin':pin();break;
-      case 'options':jump($('#fbOpts'));break;
       case 'expand':{
         const compact=$('#fbOpts').classList.toggle('fb-picked');
         b.textContent=compact?'查看全部选项':'只看作答结果';
         b.setAttribute('aria-expanded',String(!compact));jump($('#fbOpts'));break;
       }
-      case 'original':$('#fbFull').open=true;jump($('#fbFull'));break;
-      case 'micro':checkMicro(v);break;
       case 'test':test(current?.m);break;
       case 'next':next();break;
       case 'log':log();break;
@@ -586,9 +550,7 @@ window.Fieldbook = (() => {
       hdrObs=new ResizeObserver(syncHdr);
       hdrObs.observe(topEl);
     }
-    window.addEventListener('scroll',syncReview,{passive:true});
     window.addEventListener('resize',syncHdr);
-    window.addEventListener('resize',syncReview);
     ignorePop=false;
     window.addEventListener('popstate',onPop);
     root.onclick=click;
@@ -600,9 +562,7 @@ window.Fieldbook = (() => {
   }
   function close(){
     if(hdrObs){hdrObs.disconnect();hdrObs=null;}
-    window.removeEventListener('scroll',syncReview);
     window.removeEventListener('resize',syncHdr);
-    window.removeEventListener('resize',syncReview);
     window.removeEventListener('popstate',onPop);
     clearSub();
     token++;root=null;current=null;book=null;
@@ -619,6 +579,8 @@ window.Fieldbook = (() => {
     }
   }
   function solution(q){
+    const fix=window.FieldMath?.[q.id];
+    if(fix?.corrected)return fix.steps.map(t=>'<p>'+esc(t)+'</p>').join('');
     if(/^g2021-(27|33|34|50)$/.test(q.id))return q.id==='g2021-50'?'外援共五人，须覆盖四个外国。乙丁辛占两个国家，戊庚只能各占一个新国家，所以乙、庚不同国。':q.sol;
     return formatSol(subject,q.miniTest?{...q,miniTest:null}:q,null);
   }
@@ -681,7 +643,7 @@ window.Fieldbook = (() => {
       (!items?'<div><small>对照题独立首答</small><strong>'+tally(independent('对照题'))+'</strong></div>':'')+
       button('test','独立练习 · 3 题','fb-go')+
       '<small>隐藏方法名称，混排不同题型。做完后按题目回看错项和原解析。</small>'+
-      '<small>仅统计首次独立作答。看提示、试排、看解析和重做不计入。</small></div>'+
+      '<small>仅统计首次独立作答。看提示、看解析和重做不计入。</small></div>'+
       (!items && rows.length?'<input type="search" id="fbFind" aria-label="搜索作答记录" placeholder="搜题干、考点、年份题号或答错">':'')+
       '<div id="fbHistory"></div>');
     const field=$('#fbFind',root), results=$('#fbHistory',root);
@@ -691,7 +653,7 @@ window.Fieldbook = (() => {
       const matches=rows.filter(({q,search})=>exact ? q.id.endsWith(words.join('-')) : words.every(w=>search.includes(w)));
       results.innerHTML=matches.map(row=>row.html).join('') ||
         '<p class="fb-note">'+(rows.length?'没有匹配的记录，试试题干里的关键词。':'做完一道题，就能在这里看到题干和首答结果。')+'</p>';
-      typesetChunked(results,'.fb-preview',true);
+      markRecent();typesetChunked(results,'.fb-preview',true);
     }
     if(field){field.value=filter;field.oninput=draw;}
     draw();
@@ -712,8 +674,17 @@ window.Fieldbook = (() => {
     const box=root?.querySelector('#fbFull .sol');
     if(box&&e.detail.subj===subject&&current){
       box.innerHTML=solution(current.q);typeset(box);
-      const micro=$('#fbMicro');
-      if(micro&&!micro.childElementCount&&current.mode!=='盲测'){micro.innerHTML=microHtml(current.q);typeset(micro);}
+      const guide=root.querySelector('#fbGuide .fb-proof');
+      if(guide){
+        const replacement=document.createElement('div');
+        replacement.innerHTML=guideBody(current);
+        const fresh=replacement.querySelector('.fb-proof');
+        guide.replaceWith(fresh);typeset(fresh);
+        const transfer=replacement.querySelector('.fb-transfer');
+        if(transfer&&!root.querySelector('#fbGuide .fb-transfer')){
+          fresh.after(transfer);typeset(transfer);
+        }
+      }
     }
   });
   return {mount,home,close};

@@ -262,3 +262,14 @@
   #bookRoot .gz-qfb{padding:13px 13px}
   #bookRoot .gz-qres{padding:10px 11px;gap:9px}
 }
+
+#bookRoot .gz-practice #gzTry {margin-top:16px}
+#bookRoot .gz-practice #gzChoices .fb-option{line-height:1.55;padding:10px 12px;min-height:44px}
+#bookRoot .gz-practice #gzChoices [aria-pressed=true]{background:var(--wash)}
+#bookRoot .gz-practice #gzCount{display:block;text-align:right;margin-bottom:10px}
+#bookRoot .gz-practice #gzLine{box-sizing:border-box}
+#bookRoot .gz-follow{margin:18px 0 26px}
+#bookRoot .gz-practice .gz-stencil{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.8;margin-bottom:12px}
+#bookRoot .gz-index{margin:18px 0 28px}
+#bookRoot .gz-index .gz-stencil{font:var(--qfs)/1.85 var(--read);padding:12px 0}
+#bookRoot .gz-practice #gzTry label{display:block;margin-top:12px}

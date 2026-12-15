@@ -111,7 +111,8 @@ function mergePatchBundle(d, subj) {
   if (bundle.deep) {
     d.qs.forEach(function (q) {
       const patch = bundle.deep[q.id];
-      if (!patch) return;
+      // 旧补丁可能使用了不同的选项顺序，不能把它的错因和判分混用。
+      if (!patch || (patch.ans && patch.ans !== q.ans) || q.id==='g2021-50') return;
       if (patch.sol) q.sol = patch.sol;
       if (patch.reflex) q.reflex = patch.reflex;
       if (patch.blasts) q.blasts = patch.blasts;
@@ -140,6 +141,7 @@ function mergePatchBundle(d, subj) {
   if (subj === 'logic' && window.AV_LOGIC_PLUS && window.AV_LOGIC_PLUS.items) {
     const plusItems = window.AV_LOGIC_PLUS.items;
     d.qs.forEach(function (q) {
+      if (/^(g2020-(48|50)|g2021-(27|32|33|34|39|42|50))$/.test(q.id)) return;
       if (plusItems[q.id]) q.plus = plusItems[q.id];
     });
   }
@@ -1838,7 +1840,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121521';
+  const v = '?v=2612152216';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1930,7 +1932,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121521';
+  t.src = 'data-math-formulas.js?v=2612152216';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1938,7 +1940,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121521';
+  t.src = 'logic-notes-index.js?v=2612152216';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -7683,7 +7685,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   document.addEventListener('touchstart', function (e) {
     if (!isStandalone || e.touches.length !== 1) { edgeSw = null; return; }
     const h = location.hash || '#/';
-    if (dragonMode ? !$('#bookRoot [data-do="home"]') : (h === '#/' || h === '#' || h === '')) {
+    if (dragonMode ? !$('#bookRoot [data-do="home"], #bookRoot [data-do="lesson"][data-v="back"]') : (h === '#/' || h === '#' || h === '')) {
       edgeSw = null; return;
     }
     const t = e.touches[0];
@@ -7698,7 +7700,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
     const t = e.changedTouches[0], dx = t.clientX - edgeSw.x, dy = t.clientY - edgeSw.y, dt = Date.now() - edgeSw.t;
     edgeSw = null;
     if (dt < 550 && dx >= 65 && Math.abs(dy) < dx * 0.55) {
-      if (dragonMode) { $('#bookRoot [data-do="home"]')?.click(); return; }
+      if (dragonMode) { $('#bookRoot [data-do="home"], #bookRoot [data-do="lesson"][data-v="back"]')?.click(); return; }
       const h = location.hash || '#/';
       if (h === '#/s' || h.startsWith('#/s/')) {
         const qBtn = document.getElementById('quit');

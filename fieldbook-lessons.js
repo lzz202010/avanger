@@ -42,6 +42,8 @@ window.FieldLessons = (() => {
   }else{data.ewSeen={};data.ewDrill={ok:{},bad:{}};data.ewDraft={};}
   if(!data.ewDrill.ok)data.ewDrill.ok={};
   if(!data.ewDrill.bad)data.ewDrill.bad={};
+  data.gzDraft=stored?.gzDraft&&typeof stored.gzDraft==='object'?stored.gzDraft:{};
+  data.recent=stored?.recent||{};
   const save=()=>store(key,data);
   const letters='ABCD';
   return ({s,root,live,button,feature,tabs,paint,pushSub,clearSub})=>{
@@ -50,13 +52,39 @@ window.FieldLessons = (() => {
     let engTab=data.engTab||'read',ewKind=data.ewKind||'small';
     let unit,meta,history,index,attempts,review=false,marks,fromErrors=false;
     let view='home',mode='passage',ewId=null,wLessonId=null,wMethodPart=null;
-    let ewDrillIdx=0,ewDrillReveal=false,ewPredId=null,wQuiz=null;
+    let ewDrillIdx=0,ewPredId=null,wQuiz=null;
     const stack=[];
+    let passageY=0,quizY=0,loadingFrom=null;
+    function beginLoad(prev){loadingFrom=prev;view='loading';}
+
     const link=(v,label,cls='fb-link')=>button('lesson',label,cls,v);
-    const display=(html,y=0)=>paint(html,true,y,false);
+    const scope=()=>writing?kind:engTab==='read'?'read':ewKind;
+    function markRow(id){
+      if(!id)return;
+      for(const row of root.querySelectorAll('.fb-row,.fb-recap')){
+        if(row.dataset.v!==id)continue;
+        row.classList.add('fb-last');row.setAttribute('aria-current','true');
+        const name=row.querySelector('strong');
+        if(name)name.insertAdjacentHTML('afterbegin','<small class="fb-last-tag">上次</small>');
+      }
+    }
+    let restoring=false;
+    function remember(id,title){
+      if(restoring)return;
+      data.recent[scope()]={id,title};save();
+    }
+    function resumeHtml(){
+      const last=data.recent[scope()];
+      if(!last)return '';
+      return link(last.id,'<small>上次打开</small><strong>'+esc(last.title)+'</strong><span>继续 ›</span>','fb-resume');
+    }
+    const display=(html,y=0)=>{
+      paint(html,true,y,false);
+      markRow(data.recent[scope()]?.id?.replace(/^(text:[^:]+):\d+$/,'$1'));
+    };
     const back=source=>fromErrors
       ?'<div class="fb-line">'+button('lesson','‹ 回看错题','fb-link','back')+'<span>'+source+'</span></div>'
-      :'<div class="fb-line">'+button('home','‹ 阅读目录','fb-link')+'<span>'+source+'</span></div>';
+      :'<div class="fb-line">'+button('lesson','‹ 阅读目录','fb-link','back')+'<span>'+source+'</span></div>';
     const byId=id=>titles.find(t=>t.id===id);
     const count=t=>Object.keys(data.texts[t.id]?.first||{}).length;
     const incomplete=t=>count(t)<5;
@@ -65,7 +93,8 @@ window.FieldLessons = (() => {
     async function ensureEW(){
       await ensureStyleSheet('fieldbook-english-writing.css');
       if(!window.WR2)await fetchPart('e2/writing-data');
-      if(!window.FieldEnglishWriting)await fetchPart('fieldbook-english-writing');
+      await Promise.all([window.FieldEnglishWriting||fetchPart('fieldbook-english-writing'),
+        window.FieldEnglishPlans||fetchPart('fieldbook-english-plans').catch(()=>null)]);
     }
     async function ensureGZ(){
       await ensureStyleSheet('fieldbook-guanzong.css');
@@ -74,7 +103,8 @@ window.FieldLessons = (() => {
       if(!window.FieldWriting?.reasons)await fetchPart('fieldbook-writing');
       if(!window.FieldGuanzong)await fetchPart('fieldbook-guanzong');
     }
-    const ewCtx=()=>({kind:ewKind,seen:data.ewSeen||(data.ewSeen={}),feature,button});
+    const previousLabel=()=>({ewcore:'核心句库',ewtpl:'上页',ewwrite:'我的作文',ewsamp:'范文',ewpred:'预测练笔',wlesson:'上篇练习',wmethod:'写作方法'}[stack.at(-1)?.view]||'写作目录');
+    const ewCtx=()=>({kind:ewKind,previous:previousLabel(),seen:data.ewSeen||(data.ewSeen={}),feature,button});
 
     // 每个可返回的画面保存一份快照，历史深度与 stack 长度一一对应。
     function snapshot(){
@@ -86,21 +116,25 @@ window.FieldLessons = (() => {
       if(view==='ewsamp')return {view:'ewsamp',id:ewId,y};
       if(view==='ewtpl')return {view:'ewtpl',id:ewId,y};
       if(view==='ewcore')return {view:'ewcore',y};
-      if(view==='ewdrill')return {view:'ewdrill',y,idx:ewDrillIdx,reveal:ewDrillReveal};
+      if(view==='ewdrill')return {view:'ewdrill',y};
       if(view==='ewpred')return {view:'ewpred',y};
       if(view==='ewwrite')return {view:'ewwrite',y,id:ewPredId};
       if(view==='wquiz')return {view:'wquiz',y};
       if(view!=='text'||!meta)return {view:'home',y,year,kind,engTab,ewKind};
-      return {view:'text',mode,y,id:meta.id,index,review,fromErrors,attempts,marks};
+      return {view:'text',mode,y,passageY,quizY,id:meta.id,index,review,fromErrors,attempts,marks};
     }
     function pushSnap(snap){stack.push(snap);pushSub?.();}
     function restore(snap){
+      restoring=true;
+      try{restoreView(snap);}finally{restoring=false;}
+    }
+    function restoreView(snap){
       if(!snap)return;
       seq++;
       if(snap.view==='home'){
         view='home';fromErrors=false;year=snap.year||year;kind=snap.kind||kind;
         engTab=snap.engTab||engTab;ewKind=snap.ewKind||ewKind;
-        renderHome(snap.y);return;
+        data.year=year;save();renderHome(snap.y);return;
       }
       if(snap.view==='errors'){
         view='errors';fromErrors=false;renderErrors(snap.y);return;
@@ -126,7 +160,7 @@ window.FieldLessons = (() => {
         else{view='home';renderHome(0);}return;
       }
       if(snap.view==='ewdrill'){
-        if(window.WR2){ewDrillIdx=snap.idx||0;ewDrillReveal=!!snap.reveal;renderEWDrill(snap.y);}
+        if(window.WR2){renderEWDrill(snap.y);}
         else{view='home';renderHome(0);}return;
       }
       if(snap.view==='ewpred'){
@@ -150,7 +184,7 @@ window.FieldLessons = (() => {
       if(!history.marks)history.marks={};
       index=snap.index;review=snap.review;fromErrors=snap.fromErrors;
       attempts=snap.attempts;marks=snap.marks;
-      view='text';mode=snap.mode;
+      view='text';mode=snap.mode;passageY=snap.passageY||0;quizY=snap.quizY||0;
       if(mode==='passage')renderPassage(snap.y);
       else if(mode==='summary')renderSummary(snap.y);
       else renderQuiz(snap.y);
@@ -184,10 +218,11 @@ window.FieldLessons = (() => {
         return;
       }
       if(writing){
-        paint(tabs()+window.FieldGuanzong.homeHtml({part:kind,read:data.drafts,feature,button}),false);
+        paint(tabs()+resumeHtml()+window.FieldGuanzong.homeHtml({part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),false);
       }else{
         englishHome();
       }
+      markRow(data.recent[scope()]?.id?.replace(/^(text:[^:]+):\d+$/,'$1'));
       window.scrollTo(0,y);
     }
     function englishHome(){
@@ -195,7 +230,7 @@ window.FieldLessons = (() => {
         link('engtab:read','阅读 · 64 篇',engTab==='read'?'active':'')+
         link('engtab:write','写作 · 25 分',engTab==='write'?'active':'')+'</div>';
       if(engTab==='write'){
-        paint(tabs()+subTabs+ewFastHtml()+window.FieldEnglishWriting.homeHtml(ewCtx()),false);
+        paint(tabs()+subTabs+resumeHtml()+window.FieldEnglishWriting.homeHtml({...ewCtx(),shortcuts:ewFastHtml()}),false);
         return;
       }
       const recent=byId(data.lastText);
@@ -204,7 +239,7 @@ window.FieldLessons = (() => {
       const done=titles.reduce((n,t)=>n+count(t),0);
       const errors=titles.filter(t=>Object.values(data.texts[t.id]?.first||{}).some(r=>r&&!r.ok));
       const options=Array.from({length:16},(_,i)=>2025-i).map(y=>'<option value="'+y+'" '+(year===y?'selected':'')+'>'+y+' 年</option>').join('');
-      paint(tabs()+subTabs+feature(next.year+'　/　Text '+next.no+'　·　'+count(next)+'/5',next.name,
+      paint(tabs()+subTabs+resumeHtml()+feature(next.year+'　/　Text '+next.no+'　·　'+count(next)+'/5',next.name,
         next.year===2025?'先通读，再选出支持答案的段落。答完看原句怎样变成正确选项。':'读整篇，做五题。答完回到原文，核对自己的选段和参考位置。',
         link('text:'+next.id,recent===next?'继续阅读 →':'读这一篇 →','fb-go')+(errors.length?link('errors','回看错题','fb-alt'):''))+
         `<div class="fb-line"><h2>阅读真题 · 64 篇</h2><select id="fbYear" aria-label="阅读年份">${options}</select></div>
@@ -219,11 +254,13 @@ window.FieldLessons = (() => {
     // ── 管综写作 ──
     function renderWLesson(id,y=0){
       view='wlesson';wLessonId=id;
-      display(window.FieldGuanzong.lessonHtml(id,{part:kind,read:data.drafts,feature,button}),y);
+      display(window.FieldGuanzong.lessonHtml(id,{part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),y);
+      remember('wlesson:'+id,root.querySelector('h1').textContent);
+      window.FieldGuanzong.bind?.(root,id,data.gzDraft,save);
     }
     function renderWMethod(part,y=0){
       view='wmethod';wMethodPart=part;
-      display(window.FieldGuanzong.methodHtml(part,{part,read:data.drafts,feature,button}),y);
+      display(window.FieldGuanzong.methodHtml(part,{part,read:data.drafts,drafts:data.gzDraft,feature,button}),y);
     }
     // ── 英语二写作 ──
     const wcEn=s=>(String(s||'').match(/[A-Za-z'’-]+/g)||[]).length;
@@ -231,46 +268,79 @@ window.FieldLessons = (() => {
       const W=window.WR2||{},drill=W.drill||[],preds=W.preds||[];
       const ok=Object.keys(data.ewDrill.ok||{}).length;
       const drafted=preds.filter(p=>(data.ewDraft[p.id]||'').trim()).length;
-      const tplId=ewKind==='small'?'x1':'t1';
+
       return '<section class="ew-fast">'+
-        '<div class="ew-fast-h"><h2>速成三步</h2><span>背模板 → 背句库 → 默写练笔</span></div>'+
+        '<div class="ew-fast-h"><h2>速成练习</h2><span>先写一句，再写整篇</span></div>'+
         '<div class="ew-fast-grid">'+
-        button('lesson','<b>模板速背</b><span>'+(ewKind==='small'?'小作文 4 个':'大作文 2 个')+' · 填空骨架</span>','ew-fast-item','ewtpl:'+tplId)+
+        button('lesson','<b>格式速查</b><span>'+(ewKind==='small'?'书信、告示、纪要、备忘录':'图表、漫画、组合题')+'</span>','ew-fast-item','formats')+
         button('lesson','<b>核心句库</b><span>12 组 · 直接套用</span>','ew-fast-item','ewcore')+
         button('lesson','<b>36 句默写</b><span>已掌握 '+ok+' / '+drill.length+'</span>','ew-fast-item','ewdrill')+
         button('lesson','<b>预测练笔</b><span>已写 '+drafted+' / '+preds.length+' 篇</span>','ew-fast-item','ewpred')+
-        '</div></section>';
+        '</div>'+(Object.keys(data.ewDrill.bad).length?link('ewdrill:review','复习待练句 · '+Object.keys(data.ewDrill.bad).length):'')+'</section>';
     }
-    function nextDrill(from){
-      const list=window.WR2?.drill||[],ok=data.ewDrill.ok||{};
-      for(let step=1;step<=list.length;step++){const i=(from+step)%list.length;if(!ok[i])return i;}
-      return from;
+    // 每次只遍历一轮。未掌握的句子留给下一轮，避免最后一题无限循环。
+    let drillQueue=[],drillPos=0,drillGroup='';
+    const drillTips=[
+      'express my views 表达观点。若写建议，可换成 offer my suggestions。',
+      'accept my suggestions 接受建议。hope 后面接完整句子。','look forward to 后接名词或动名词。这里用名词 reply。',
+      '典礼是被举办的，用 be held。is to 表示安排。','aim to do 表示目的，主语 It 用 aims。','a variety of 后接复数名词。',
+      'have enjoyed 与主语 You 搭配，表示一直享有。','recommend sth to sb，把对象放在 to 后。','主语主动享有声誉，用 enjoying 补充说明。',
+      'never fail to do 表示每次都做到。','some 后接可数名词复数 suggestions。','be beneficial to 表示对某人有益。',
+      'so that 后接完整的目的从句。','提纲需要被准备，用 should be prepared。','so + 形容词 + that 引出结果。',
+      'take responsibility for 表示承担责任。','make up for 表示弥补，注意介词 for。','your 后接名词 assistance，表示帮助。',
+      '这里回顾已解决的问题，用过去式 solved。','all the 后接复数 qualifications，指具备的条件。','straight-A 作定语，字母 A 表示成绩。',
+      '三个并列的形容词共同描述性格。','my 后接名词 disappointment。','after-sales service 表示售后服务。',
+      'diligence 与 intelligence 并列，两个词都是名词。','take place 没有被动语态。have 后接 taken place。','was 后用过去分词 witnessed。',
+      "the lion’s share 指最大份额。",'the second largest 表示第二大。','that 指代单数占比，account for 表示占据。',
+      'noteworthy 修饰 factors，意为值得注意的。','numerous 后接可数名词复数。','advancement in 表示某领域的进步。',
+      'be projected to 表示预计会发生。','倒装句看后面的主语。a car owner 是单数。','which 指代 a chart，谓语用 shows。'
+    ];
+    const groupAt=i=>window.WR2.drill[i]?.g;
+    function beginDrill(group){
+      drillGroup=group;
+      drillQueue=window.WR2.drill.map((_,i)=>i).filter(i=>group==='first'?i===0:
+        group==='review'?data.ewDrill.bad[i]:group?window.WR2.drill[i].g===group:!data.ewDrill.ok[i]);
+      if(/^at\d+$/.test(group)){
+        const at=Number(group.slice(2));
+        drillGroup=groupAt(at);
+        drillQueue=window.WR2.drill.map((_,i)=>i).filter(i=>i>=at&&groupAt(i)===drillGroup);
+      }
+      drillPos=0;
+      renderEWDrill();
     }
     function renderEWDrill(y=0){
       view='ewdrill';
-      const W=window.WR2,list=W?.drill||[];
-      if(!list.length){display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">默写数据尚未载入。</p>',y);return;}
-      if(ewDrillIdx<0||ewDrillIdx>=list.length)ewDrillIdx=0;
-      const it=list[ewDrillIdx],core=(W.core||[]).find(c=>c.id===it.g);
-      const okCount=Object.keys(data.ewDrill.ok||{}).length;
-      const sentence=esc(it.s).replace(/_{2,}/g,'<span class="ew-blank">＿＿＿</span>');
-      const card=ewDrillReveal
-        ?`<div class="ew-drill-ans"><span>答案</span><strong lang="en">${esc(it.a)}</strong></div>
-          <div class="fb-actions"><button type="button" class="fb-go" data-do="lesson" data-v="ewdok">记住了</button><button type="button" class="fb-alt" data-do="lesson" data-v="ewdbad">再练一次</button></div>`
-        :`<div class="fb-actions"><button type="button" class="fb-go" data-do="lesson" data-v="ewdk">看答案</button><button type="button" class="fb-link" data-do="lesson" data-v="ewdnext">跳过 →</button></div>`;
-      display(`<div class="fb-line">${button('lesson','‹ 写作目录','fb-link','back')}<span>英语二 · 核心句默写</span></div>
-        <h1>36 句默写</h1>
-        <div class="ew-drill-bar"><span>第 ${ewDrillIdx+1} / ${list.length} 句</span><span>已掌握 ${okCount} / ${list.length}</span></div>
-        <article class="fb-sheet ew-drill-card">
-          <small>${esc(core?core.title:it.g)}　·　${esc(it.zh)}</small>
-          <p class="ew-drill-s" lang="en">${sentence}</p>
-          ${card}
-        </article>
-        <p class="fb-note">先看中文提示，在心里补出空处，再点看答案。标记「记住了」的句子不再出现在队列里。</p>`,y);
+      const W=window.WR2;
+      const bar='<div class="fb-line">'+link('back','‹ '+previousLabel())+'<span>英语二 · 核心句默写</span></div>';
+      if(drillPos>=drillQueue.length){
+        const remaining=drillQueue.filter(i=>!data.ewDrill.ok[i]);
+        display(bar+'<h1>本轮完成</h1><p>已掌握 '+drillQueue.filter(i=>data.ewDrill.ok[i]).length+' / '+drillQueue.length+' 句</p><div class="fb-actions">'+
+          link('ewRepeat',remaining.length?'再练未掌握的 '+remaining.length+' 句':'重新练习','fb-go')+link('back','返回'+previousLabel())+'</div>',y);
+        return;
+      }
+      ewDrillIdx=drillQueue[drillPos];
+      const it=W.drill[ewDrillIdx],core=W.core.find(c=>c.id===it.g);
+      remember('ewdrill:at'+ewDrillIdx,'默写 · '+core.title+' · 第 '+(ewDrillIdx+1)+' 句');
+      const words=it.a.split(/\s+/).length;
+      const blank=`<input id="ewWord" lang="en" aria-label="补全句子，${words} 个词" style="width:${Math.min(20,Math.max(8,it.a.length*.58+2))}em" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="80" required>`;
+      display(bar+`<h1>${esc(core.title)}</h1>
+        <form id="ewCheck" class="fb-sheet fb-practice ew-drill-card">
+          <small>本轮 ${drillPos+1} / ${drillQueue.length}　·　填 ${words} 个词</small>
+          <p>${esc(it.zh)}</p>
+          <p class="ew-drill-s" lang="en">${esc(it.s).replace(/_{2,}(?:\s+_{2,})*/,blank)}</p>
+          <div class="fb-actions"><button type="submit" class="fb-go">核对答案</button>${link('ewHint','提示')}${link('ewReveal','看答案')}${link('ewdbad','稍后练')}</div>
+          <div id="ewFeedback" role="status"></div>
+          <div id="ewCompare" hidden>
+            <p>${esc(drillTips[ewDrillIdx])}</p>
+            <div class="fb-actions">${link('ewdok','记住了 →','fb-go')}${link('ewRetry','重写本句','fb-alt')}${link('ewdbad','稍后练')}</div>
+          </div>
+        </form>`,y);
+      root.querySelector('#ewCheck').onsubmit=e=>{e.preventDefault();act('ewCheck');};
     }
     function renderEWPred(y=0){
       view='ewpred';
-      const preds=window.WR2?.preds||[];
+      const prefer=ewKind==='small'?'小作文':'大作文';
+      const preds=[...(window.WR2?.preds||[])].sort((a,b)=>Number(b.kind===prefer)-Number(a.kind===prefer));
       const rows=preds.map(p=>{
         const draft=data.ewDraft[p.id]||'';
         const status=draft?wcEn(draft)+' 词':'未写';
@@ -284,33 +354,46 @@ window.FieldLessons = (() => {
     function renderEWWrite(id,y=0){
       view='ewwrite';ewPredId=id;
       const p=window.WR2?.preds?.find(x=>x.id===id);
-      if(!p){display(button('lesson','‹ 预测练笔','fb-link','back')+'<p class="fb-note">未找到这道预测题。</p>',y);return;}
+      if(!p){display(button('lesson','‹ '+previousLabel(),'fb-link','back')+'<p class="fb-note">未找到这道预测题。</p>',y);return;}
+      remember('ewwrite:'+id,p.title);
       const draft=data.ewDraft[id]||'';
       const target=p.kind==='小作文'?100:150;
       const dataTable=p.data?`<div class="ew-pred-table"><table>${p.data}</table></div>`:'';
       const outline=p.outline?.length?`<details class="ew-fold"><summary>参考提纲</summary><ol>${p.outline.map(o=>`<li>${esc(o)}</li>`).join('')}</ol></details>`:'';
       const think=p.think?.length?`<details class="ew-fold"><summary>下笔提示</summary><ul>${p.think.map(o=>`<li>${esc(o)}</li>`).join('')}</ul></details>`:'';
-      const sample=p.sample?button('lesson','参考范文 →','fb-link','ewsamp:'+p.sample):'';
-      display(`<div class="fb-line">${button('lesson','‹ 预测练笔','fb-link','back')}<span>${esc(p.no)}　·　${esc(p.kind)}　·　${esc(p.type)}</span></div>
+      const guide=window.FieldEnglishPlans?.[id];
+      const fallback=['p5','p7','p8','p9'].includes(id)?null:window.WR2.samples[p.sample]?.en;
+      const sample=guide?.sample||fallback;
+      const path=guide?`<section class="fb-practice ew-path">
+        <small>读题先看什么</small><p>${esc(guide.read)}</p>
+        <details class="ew-fold"><summary>三步成文</summary>
+          <ol>${guide.plan.map(t=>'<li>'+esc(t)+'</li>').join('')}</ol>
+          <p lang="en" class="fb-rule">${esc(guide.line)}</p>
+        </details></section>`:think+outline;
+      const compare=sample?`<details class="ew-fold ew-compare"><summary>对照本题范文 · ${wcEn(sample)} 词</summary>
+        <p lang="en">${esc(sample).replace(/\n/g,'<br>')}</p></details>`:'';
+      const group=({p1:'c9',p2:'c10',p3:'c10',p4:'c9',p5:'c12',p6:'c6',p7:'c8',p8:'c2',p10:'c10',p11:'c10',p12:'c3'})[id];
+      const related=group?link('ewdrill:'+group,'练本题句式 →'):link('ewtpl:x3','查看纪要格式 →');
+      display(`<div class="fb-line">${button('lesson','‹ '+previousLabel(),'fb-link','back')}<span>${esc(p.no)}　·　${esc(p.kind)}　·　${esc(p.type)}</span></div>
         <h1>${esc(p.title)}</h1>
         <article class="fb-sheet ew-prompt">
           <small>题目</small>
           <p>${esc(p.cn)}</p>${dataTable}
-          <p class="ew-dir" lang="en">${esc(p.dir)}</p>${think}${outline}
+          <p class="ew-dir" lang="en">${esc(p.dir)}</p>${path}
         </article>
         <article class="fb-sheet ew-pad">
-          <div class="ew-pad-h"><h2>我的作文</h2><span>目标 ≥ ${target} 词</span></div>
+          <div class="ew-pad-h"><h2>我的作文</h2><span>${p.kind==='小作文'?'约 100 词':'约 150 词'}</span></div>
           <textarea id="ewDraft" data-pid="${esc(p.id)}" autocomplete="off" spellcheck="false" placeholder="在这里写英文作文，自动保存…">${esc(draft)}</textarea>
-          <div class="ew-pad-f"><span id="ewWc">${wcEn(draft)} / ${target} words</span>${button('lesson','保存草稿','fb-alt','ewsave:'+p.id)}${sample}</div>
+          <div class="ew-pad-f"><span id="ewWc">${wcEn(draft)} / ${target} words</span>${button('lesson','保存草稿','fb-alt','ewsave:'+p.id)}${related}</div>
+          ${compare}
         </article>`,y);
       const ta=root.querySelector('#ewDraft');
       if(ta){
-        let timer=0;
         ta.oninput=()=>{
           const n=wcEn(ta.value),wc=root.querySelector('#ewWc');
           if(wc)wc.textContent=n+' / '+target+' words';
           data.ewDraft[p.id]=ta.value;
-          clearTimeout(timer);timer=setTimeout(save,260);
+          save();
         };
         ta.onblur=()=>{data.ewDraft[p.id]=ta.value;save();};
       }
@@ -366,10 +449,12 @@ window.FieldLessons = (() => {
     function renderEWSample(id,y=0){
       view='ewsamp';ewId=id;
       display(window.FieldEnglishWriting.sampleHtml(id,ewCtx()),y);
+      remember('ewsamp:'+id,window.WR2.samples[id]?.title||'英语范文');
     }
     function renderEWTpl(id,y=0){
       view='ewtpl';ewId=id;
       display(window.FieldEnglishWriting.tplHtml(id,ewCtx()),y);
+      remember('ewtpl:'+id,root.querySelector('h1')?.textContent||'写作模板');
     }
     function renderEWCore(y=0){
       view='ewcore';
@@ -388,7 +473,7 @@ window.FieldLessons = (() => {
       const prev=snapshot();
       const [action,id,at]=v.split(':');
       const ticket=++seq;
-      view='loading';
+      beginLoad(prev);
       display(back('英语二')+'<p class="fb-note">正在打开真题…</p>');
       try{
         const t=byId(id);
@@ -397,19 +482,19 @@ window.FieldLessons = (() => {
           t.year===2025?(window.FieldEnglish||fetchPart('fieldbook-english')):
           t.year>=2016&&!window.AV_E2_PLUS?fetchPart('patches/e2-plus').catch(()=>{}):null]);
         if(!live()||ticket!==seq)return;
-        meta=t;
+        meta=t;passageY=0;quizY=0;
         unit=window.E2DATA[t.year]?.units?.find(u=>u.id===id);
         if(!unit)throw new Error('unknown unit '+id);
         history=data.texts[id]||(data.texts[id]={first:{},marks:{}});
         if(!history.first)history.first={};
         if(!history.marks)history.marks={};
         attempts=history.first;marks=history.marks;review=false;
-        fromErrors=at!==undefined;
+        fromErrors=prev.view==='errors';
         index=at===undefined?unit.qs.findIndex((q,i)=>!attempts[i]):Number(at);
         if(at===undefined){data.lastText=id;data.year=t.year;year=t.year;save();}
         const allDone=at===undefined&&index<0;
         if(index<0)index=0;
-        pushSnap(prev);
+        if(prev.view!=='text')pushSnap(prev);
         view='text';
         if(allDone)renderSummary(0);
         else if(at===undefined&&!count(t))renderPassage(0);
@@ -433,12 +518,32 @@ window.FieldLessons = (() => {
           if(at>=0)result.add(at+1);
         }
       }
-      return [...result].sort((a,b)=>a-b);
+      return [...result].filter(n=>n>0&&n<=unit.passage.length).sort((a,b)=>a-b);
+    }
+    function readingCue(q){
+      const kind=q.note.dwhy||'定位';
+      if(/主旨|标题|全文|结构/.test(kind))return '把各段反复出现的对象和作者的判断各写一个词。只概括某个例子的选项范围过窄。';
+      if(/态度/.test(kind))return '先分清题干问作者还是被引者，再看评价词和转折后的语气。';
+      if(/举例|作用/.test(kind))return '先看例子前后的观点句。选项要回答为什么举例，不能只复述例子。';
+      if(/因果|原因/.test(kind))return '先划出题干给出的结果，回原文找导致它的原因，核对因果方向。';
+      if(/数字|数据/.test(kind))return '把数字旁的年份、比较对象和单位一起圈出，再核对增减方向。';
+      if(/语境|词义|隐喻/.test(kind))return '把候选词代回原句，检查与上下句的褒贬和转折是否一致。';
+      if(/跨段/.test(kind))return '用题干中的人名或核心名词定位。把前后两处关于同一对象的判断接起来。';
+      return '先用题干中的专名或关键词定位，再对照原文和选项的主语、动作与范围，留意否定词。';
+    }
+    const plusFor=q=>window.AV_E2_PLUS?.reading?.[meta.year]?.[meta.year+'-'+q.n];
+    function citedText(p,q){
+      const fragments=meta.year===2025?[window.FieldEnglish?.[q.n]?.quote]:plusFor(q)?.minBasis||[];
+      const hit=fragments.filter(Boolean).map(t=>t.split('（')[0].trim()).find(t=>t.length>8&&p.includes(t));
+      if(!hit)return esc(p);
+      const at=p.indexOf(hit);
+      return esc(p.slice(0,at))+'<mark>'+esc(hit)+'</mark>'+esc(p.slice(at+hit.length));
     }
     const markFor=i=>attempts[i]?.mark??marks[i]??0;
     function renderPassage(y=0,jump=0){
       view='text';mode='passage';
       const q=unit.qs[index],r=attempts[index],mark=markFor(index);
+      if(!review&&!fromErrors)remember('text:'+meta.id+':'+index,source()+' · 第 '+q.n+' 题');
       const menu=unit.qs.map((item,i)=>link('q:'+i,item.n,'fb-num'+(attempts[i]?(attempts[i].ok?' hit':' miss'):''))).join('');
       const bar='<div class="fb-rail">'+link('passage','原文','active')+menu+'</div>';
       const ref=r?refs(q):[];
@@ -447,7 +552,7 @@ window.FieldLessons = (() => {
         const n=i+1;
         return `<div id="fbP${n}" class="fb-para ${ref.includes(n)?'cited':''}">
           <button type="button" data-do="lesson" data-v="mark:${n}" aria-label="第 ${n} 段" aria-pressed="${n===mark}" ${r?'disabled':''}>${n}</button>
-          <p lang="en">${esc(p)}</p></div>`;
+          <p lang="en">${r?citedText(p,q):esc(p)}</p></div>`;
       }).join('');
       display(back(source())+bar+`<h1>${meta.name}</h1><article class="fb-passage">${text}</article>
         <div class="fb-dock">
@@ -465,6 +570,7 @@ window.FieldLessons = (() => {
     function renderQuiz(y=0){
       view='text';mode='quiz';
       const q=unit.qs[index],r=attempts[index],mark=markFor(index);
+      if(!review&&!fromErrors)remember('text:'+meta.id+':'+index,source()+' · 第 '+q.n+' 题');
       const menu=unit.qs.map((item,i)=>link('q:'+i,item.n,'fb-num'+(index===i?' active':'')+(attempts[i]?(attempts[i].ok?' hit':' miss'):''))).join('');
       const bar='<div class="fb-rail">'+link('passage','原文')+menu+'</div>';
       const status=Object.keys(attempts).length===5?link('next','看本篇复盘 →','fb-go'):'';
@@ -475,35 +581,40 @@ window.FieldLessons = (() => {
       }).join('');
       display(back(source())+bar+`<article class="fb-sheet fb-quiz"><small>${meta.name}　/　第 ${q.n} 题</small>
         <p lang="en">${esc(q.stem)}</p>
-        ${!r?link('passage',mark?'已选第 '+mark+' 段 · 重选 ›':'回原文找依据 ›'):''}
+        ${!r?'<details class="fb-formula"><summary>定位提示</summary><div class="fb-formula-note">'+readingCue(q)+'</div></details>'+link('passage',mark?'已选第 '+mark+' 段 · 重选 ›':'回原文找依据 ›'):''}
         ${options}</article>`+(r?reason(q,r):'')+status,y);
     }
     function reason(q,r){
       const note=q.note||{},ref=refs(q),entry=meta.year===2025?(window.FieldEnglish?.[q.n]||null):null;
-      const plus=window.AV_E2_PLUS?.reading?.[meta.year]?.[meta.year+'-'+q.n];
+      const plus=plusFor(q);
       const loc=ref.length?ref.map(n=>link('goto:'+n,'第 '+n+' 段 ↗')).join('　'):'全文';
       const match=!r.mark||!ref.length?'':ref.includes(r.mark)?(r.ok?'':'选段与参考重合。再比一遍两个选项的意思。'):
         (r.ok?'答对了。也看看参考段落能补充什么。':'先对照参考段落，再检查选项。');
       const evidence=entry?`<h2>${esc(entry.skill)}</h2><blockquote lang="en">${esc(entry.quote)}</blockquote>
         <p>${esc(entry.why)}</p><div class="fb-rule"><p>${esc(entry.trap)}</p></div>`:
-        '<h2>判断依据</h2><p>'+esc(plus?.decision||note.key||'')+'</p>';
+        '<h2>'+esc(note.dwhy||'判断依据')+'</h2>'+
+        (plus?.minBasis||[]).map(t=>'<blockquote>'+esc(t)+'</blockquote>').join('')+
+        '<p>'+esc(plus?.decision||note.key||'')+'</p>';
       const corrections=meta.year===2025?{
         21:{D:'首段只说部分行业过去没有小费惯例，无法推出大多数商家都让顾客随意决定。'},
         23:{B:'原文解释的是索要小费变得更容易，并未把扩散归因于想多挣钱。'},
         40:{C:'原文只说人和动物有共同习惯，模仿关系没有依据。'}
       }[q.n]:null;
-      const wrong=Object.entries({...(note.w||{}),...(corrections||{})}).map(([a,w])=>'<p><b>'+esc(a)+'</b>　'+esc(w)+'</p>').join('');
+      const reasons={...(note.w||{}),...(corrections||{})};
+      const wrong=Object.entries(reasons).filter(([a])=>a!==r.a).map(([a,w])=>'<p><b>'+esc(a)+'</b>　'+esc(w)+'</p>').join('');
       const correct=q.opts[letters.indexOf(note.a)]||'';
       return `<article class="fb-sheet" id="fbReason">
         <h2 class="${r.ok?'correct':'wrong'}">${r.ok?'答对了 · '+r.a:'你选了 '+r.a+'　答案 '+note.a}</h2>
         <p class="fb-correct-text" lang="en">${esc(correct)}</p>
         <div class="fb-loc">${r.mark?'你选第 '+r.mark+' 段　':''}参考　${loc}</div>
+        ${!r.ok&&reasons[r.a]?'<div class="fb-miss">你选的 '+esc(r.a)+'　'+esc(reasons[r.a])+'</div>':''}
         ${match?'<p class="fb-note">'+match+'</p>':''}${evidence}
-        <details><summary>逐项排除</summary>${wrong}</details>
+        ${wrong?'<details><summary>其他选项</summary>'+wrong+'</details>':''}
         </article>${Object.keys(attempts).length===5?'':link('next','下一道未答题 →','fb-go')}`;
     }
     function renderSummary(y=0){
       view='text';mode='summary';
+      if(!review&&!fromErrors)remember('text:'+meta.id,source()+' · 复盘');
       const rows=unit.qs.map((q,i)=>{
         const r=attempts[i];
         if(!r)return link('q:'+i,`<strong>${q.n}　未作答</strong><span lang="en">${esc(q.stem)}</span>`,'fb-recap');
@@ -512,7 +623,7 @@ window.FieldLessons = (() => {
           <span lang="en">${esc(q.stem)}</span>`,'fb-recap '+(r.ok?'correct':'wrong'));
       }).join('');
       const score=Object.values(attempts).filter(r=>r&&r.ok).length;
-      const next=titles.slice(titles.indexOf(meta)+1).find(incomplete)||titles.find(incomplete);
+      const next=fromErrors?null:titles.slice(titles.indexOf(meta)+1).find(incomplete)||titles.find(incomplete);
       display(back(source())+`<h1>${meta.name}</h1><div class="fb-line"><h2>${review?'本次重做':'本篇首答'} · ${score} / 5</h2>点题目查看依据</div>
       <div class="fb-group">${rows}</div><div class="fb-actions">${next?link('text:'+next.id,'下一篇 · '+next.name+' →','fb-go'):''}
       ${link('again','重做本篇','fb-alt')}</div><p class="fb-note">重做只用于当次练习，保留本篇首答。选段仅供对照，不计分。</p>`,y);
@@ -521,19 +632,25 @@ window.FieldLessons = (() => {
       const [a,n]=v.split(':');
       switch(a){
         case 'reload':home();break;
+        case 'formats':{
+          const first=root.querySelector('.ew-tpl');
+          const heading=first?.closest('.fb-group')?.previousElementSibling;
+          if(heading)window.scrollBy(0,heading.getBoundingClientRect().top-(document.querySelector('.top')?.offsetHeight||0)-8);
+          break;
+        }
         case 'text':start(v);break;
         case 'wkind':kind=data.kind=n;save();view='home';renderHome(0);break;
         case 'wmethod':{
           const prev=snapshot();const ticket=++seq;
-          view='loading';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开方法…</p>');
+          beginLoad(prev);display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开方法…</p>');
           ensureGZ().then(()=>{if(!live()||ticket!==seq)return;pushSnap(prev);renderWMethod(n,0);})
             .catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});
           break;
         }
         case 'wlesson':{
           const prev=snapshot();const ticket=++seq;
-          view='loading';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开真题…</p>');
-          ensureGZ().then(()=>{if(!live()||ticket!==seq)return;data.drafts[n]=1;save();pushSnap(prev);renderWLesson(n,0);})
+          beginLoad(prev);display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开真题…</p>');
+          ensureGZ().then(()=>{if(!live()||ticket!==seq)return;data.drafts[n]=1;save();if(prev.view!=='wlesson')pushSnap(prev);renderWLesson(n,0);})
             .catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});
           break;
         }
@@ -549,30 +666,50 @@ window.FieldLessons = (() => {
         }
         case 'ewdrill':case 'ewpred':case 'ewwrite':case 'wquiz':{
           const prev=snapshot();const ticket=++seq;
-          view='loading';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在准备速成资料…</p>');
+          beginLoad(prev);display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在准备速成资料…</p>');
           (a==='wquiz'?ensureGZ():ensureEW()).then(()=>{
             if(!live()||ticket!==seq)return;
             if(a==='ewdrill'){
-              const ok=data.ewDrill.ok||{};
-              let first=0;for(let i=0;i<(window.WR2?.drill||[]).length;i++){if(!ok[i]){first=i;break;}}
-              ewDrillIdx=first;ewDrillReveal=false;pushSnap(prev);renderEWDrill(0);
+              pushSnap(prev);beginDrill(n||'');
             }else if(a==='ewpred'){pushSnap(prev);renderEWPred(0);}
             else if(a==='ewwrite'){pushSnap(prev);renderEWWrite(n,0);}
             else{wQuiz={idx:0,picks:{},done:false};pushSnap(prev);renderWQuiz(0);}
           }).catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});
           break;
         }
-        case 'ewdk':ewDrillReveal=true;renderEWDrill(0);break;
-        case 'ewdok':{
-          data.ewDrill.ok[ewDrillIdx]=1;delete data.ewDrill.bad[ewDrillIdx];save();
-          ewDrillIdx=nextDrill(ewDrillIdx);ewDrillReveal=false;renderEWDrill(0);break;
+        case 'ewCheck':case 'ewHint':case 'ewReveal':case 'ewRetry':{
+          const input=root.querySelector('#ewWord'),feedback=root.querySelector('#ewFeedback');
+          const word=window.WR2.drill[ewDrillIdx].a;
+          if(input.readOnly&&a!=='ewRetry')break;
+          if(a==='ewRetry'){
+            renderEWDrill(0);root.querySelector('#ewWord').focus();break;
+          }
+          if(a==='ewHint'){
+            feedback.textContent='首字母和长度　'+word.split(' ').map(w=>w[0]+'＿'.repeat(w.length-1)).join(' ');input.focus();break;
+          }
+          const normalize=t=>t.trim().toLowerCase().replace(/’/g,"'").replace(/\s+/g,' ');
+          const match=normalize(input.value)===normalize(word);
+          if(!match&&a==='ewCheck'){
+            feedback.textContent='和范句用词不同。可以再试一次，或查看范句。';input.select();break;
+          }
+          feedback.textContent=match?'和范句一致。':(input.value.trim()?'你的填写为 '+input.value.trim()+'。':'')+'参考用词为 '+word+'。';
+          input.value=word;input.readOnly=true;
+          root.querySelector('#ewCheck .fb-actions').hidden=true;
+          root.querySelector('#ewCompare').hidden=false;
+          break;
         }
-        case 'ewdbad':{
-          data.ewDrill.bad[ewDrillIdx]=1;delete data.ewDrill.ok[ewDrillIdx];save();
-          ewDrillIdx=nextDrill(ewDrillIdx);ewDrillReveal=false;renderEWDrill(0);break;
+        case 'ewRepeat':{
+          const pending=drillQueue.filter(i=>!data.ewDrill.ok[i]);
+          if(pending.length){drillQueue=pending;drillPos=0;renderEWDrill();}
+          else if(drillGroup&&drillGroup!=='review')beginDrill(drillGroup);
+          else{drillQueue=window.WR2.drill.map((_,i)=>i);drillPos=0;renderEWDrill();}
+          break;
         }
-        case 'ewdnext':{
-          const len=window.WR2?.drill?.length||1;ewDrillIdx=(ewDrillIdx+1)%len;ewDrillReveal=false;renderEWDrill(0);break;
+        case 'ewdok':case 'ewdbad':{
+          const good=a==='ewdok',state=data.ewDrill;
+          (good?state.ok:state.bad)[ewDrillIdx]=1;
+          delete (good?state.bad:state.ok)[ewDrillIdx];
+          save();drillPos++;renderEWDrill();break;
         }
         case 'ewsave':{
           const ta=root.querySelector('#ewDraft');
@@ -600,7 +737,7 @@ window.FieldLessons = (() => {
         }
         case 'ewsamp':case 'ewtpl':case 'ewcore':{
           const prev=snapshot();const ticket=++seq;
-          view='loading';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开写作资料…</p>');
+          beginLoad(prev);display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开写作资料…</p>');
           ensureEW().then(()=>{
             if(!live()||ticket!==seq)return;
             if(a==='ewsamp'){if(!data.ewSeen)data.ewSeen={};data.ewSeen[n]=1;save();pushSnap(prev);renderEWSample(n,0);}
@@ -614,14 +751,16 @@ window.FieldLessons = (() => {
           view='errors';fromErrors=false;renderErrors(0);
           break;
         }
+        case 'directory':home();break;
         case 'back':
+          if(view==='loading'&&loadingFrom){restore(loadingFrom);break;}
           if(stack.length)window.history.back();else home();
           break;
         case 'q':{
           const i=Number(n);
-          if(view==='text'&&mode==='quiz'&&i===index){renderQuiz(0);break;}
-          pushSnap(snapshot());
-          index=i;renderQuiz(0);
+          if(mode==='passage')passageY=window.scrollY;
+          const resume=mode==='passage'&&index===i;
+          index=i;renderQuiz(resume?quizY:0);
           break;
         }
         case 'peek':{
@@ -632,11 +771,10 @@ window.FieldLessons = (() => {
           toggle.setAttribute('aria-expanded',String(!peek.hidden));
           break;
         }
-        case 'passage':
-          pushSnap(snapshot());renderPassage(0);
-          break;
-        case 'goto':
-          pushSnap(snapshot());renderPassage(0,Number(n));
+        case 'passage':case 'goto':
+          if(mode==='passage'){window.scrollTo(0,0);break;}
+          quizY=window.scrollY;
+          renderPassage(a==='goto'?0:passageY,a==='goto'?Number(n):0);
           break;
         case 'mark':{
           if(attempts[index])return;
@@ -663,14 +801,12 @@ window.FieldLessons = (() => {
         case 'next':{
           const missing=unit.qs.findIndex((q,i)=>!attempts[i]&&i>index);
           const next=missing>=0?missing:unit.qs.findIndex((q,i)=>!attempts[i]);
-          pushSnap(snapshot());
           if(next<0)renderSummary(0);
           else{index=next;renderQuiz(0);}
           break;
         }
         case 'again':{
-          pushSnap(snapshot());
-          review=true;marks={};attempts={};index=0;
+          passageY=0;quizY=0;review=true;marks={};attempts={};index=0;
           renderPassage(0);
           break;
         }
