@@ -18,8 +18,8 @@ window.Fieldbook = (() => {
     current=null;
     const done = m => records[m.rep.id];
     const next = book.methods.find(m=>!done(m)) || book.methods[0];
-    const independent = book.eligible.map(q=>records[q.id]?.first).filter(a=>a?.mode==='盲测'&&a.type==='独立');
-    const stats=independent.length ? '盲测首答 '+independent.filter(a=>a.ok).length+'/'+independent.length : '作答记录';
+    const count=book.eligible.filter(q=>records[q.id]).length;
+    const stats='作答记录'+(count?' · '+count:'');
     paint(`<div class="fb-line"><div class="fb-tabs">${['math','logic'].map(s=>button('tab',SUBJ[s].name,s===subject?'active':'',s)).join('')}</div>${button('log',stats+' ›','fb-link')}</div>
     <div class="fb-feature">
     <small>${next.section}　/　${esc(next.rep.src)}</small><h1>${next.title}</h1>
@@ -235,21 +235,66 @@ window.Fieldbook = (() => {
     const q=queue.shift();
     ask(q,book.owner.get(q.id),'盲测');
   }
-  function log(items) {
+  // 共用材料题保留背景和本问，否则同一组看上去完全一样。
+  function recordPreview(q) {
+    const text=stem(q);
+    if(q.grp && q.ask && text.endsWith(q.ask)) {
+      const lead=richPreviewHtml({stem:text.slice(0,-q.ask.length)},16);
+      return lead+' '+richPreviewHtml(q,42,true);
+    }
+    return richPreviewHtml({stem:text},64);
+  }
+  function log(items, filter='', offset=0) {
     if($('#fbList'))position=window.scrollY;
     current=null;
     const all=items||book.eligible.filter(q=>records[q.id]).map(q=>({q,...records[q.id].first})).sort((a,b)=>b.at-a.at);
-    const tests=all.filter(a=>a.mode==='盲测'&&a.type==='独立');
-    const score = a => a.choice ? (a.ok?'答对':'答错') : '未作答';
-    const follow = all.filter(a=>a.mode==='对照题'&&a.type==='独立');
+    const independent=mode=>all.filter(a=>a.mode===mode&&a.type==='独立');
+    const score=a=>a.choice ? (a.ok?'答对':'答错') : '未作答';
+    const tally=a=>a.length ? a.filter(x=>x.ok).length+' / '+a.length : '暂无记录';
     const rows=all.map(a=>{
-      const r=records[a.q.id], retry=!items && r.last.at!==r.first.at;
-      return button('extra','<div>'+esc(a.q.src)+'<br><small>'+a.mode+' · '+a.type+' · '+score(a)+(retry?'<br>最近重做 · '+score(r.last):'')+'</small></div><span>重做 ›</span>','fb-row',a.q.id);
-    }).join('');
-    const tally = a => a.length ? a.filter(x=>x.ok).length+' / '+a.length : '暂无记录';
-    paint(back()+'<h1>'+(items?'本组结果':'作答记录')+'</h1><div class="fb-sheet"><h2>盲测独立首答　'+tally(tests)+'</h2>'+
-      (!items?'<h2>对照题独立首答　'+tally(follow)+'</h2>':'')+
-      '<p class="fb-note">只统计本机首次见到、未用提示或试排的题。直接看解析和重做不计入。'+(items?'':'重做保留首次结果。')+'</p>'+button('test','再测 3 题','fb-go')+'</div>'+rows);
+      const q=a.q, r=records[q.id], retry=!items && r.last.at!==r.first.at;
+      const method=book.owner.get(q.id);
+      const topic=q.sub||q.tag||topicName(subject,q.t);
+      const source=q.src.replace('管理类真题','管综').replace('经济类真题','经综');
+      const status=a.mode+' · '+a.type+' · '+score(a)+(retry?'　重做'+score(r.last):'');
+      const search=[source,q.src,q.id,topic,q.tag,topicName(subject,q.t),method.title,status,
+        cleanPreview({stem:[stem(q),q.c1,q.c2].join(' ')})].join(' ').toLowerCase();
+      const html=button('retry',`<span class="fb-source">${esc(source)}</span>
+        <span class="fb-topic">${esc(topic)}</span>
+        <span class="fb-preview">${recordPreview(q)}</span>
+        <small>${esc(status)}</small><span class="fb-redo">重做 ›</span>`,'fb-record',q.id);
+      return {q,search,html};
+    });
+    paint(back()+'<h1>'+(items?'本组结果':'作答记录')+'</h1><div class="fb-sheet fb-summary">'+
+      '<div><small>盲测独立首答</small><strong>'+tally(independent('盲测'))+'</strong></div>'+
+      (!items?'<div><small>对照题独立首答</small><strong>'+tally(independent('对照题'))+'</strong></div>':'')+
+      button('test','再测 3 题','fb-go')+
+      '<small>仅统计首次独立作答。看提示、试排、看解析和重做不计入。</small></div>'+
+      (!items && rows.length?'<input type="search" id="fbFind" aria-label="搜索作答记录" placeholder="搜题干、考点、年份题号或答错">':'')+
+      '<div id="fbHistory"></div>');
+    const field=$('#fbFind',root), results=$('#fbHistory',root);
+    function draw() {
+      const words=normSearchKw((field?.value||'').replace(/(\d{4})年\s*/g,'$1 '));
+      const exact=words.length===2 && /^20\d\d$/.test(words[0]) && /^\d{1,2}$/.test(words[1]);
+      const matches=rows.filter(({q,search})=>exact ? q.id.endsWith(words.join('-')) : words.every(w=>search.includes(w)));
+      results.innerHTML=matches.map(row=>row.html).join('') ||
+        '<p class="fb-note">'+(rows.length?'没有匹配的记录，试试题干里的关键词。':'做完一道题，就能在这里看到题干和首答结果。')+'</p>';
+      typesetChunked(results,'.fb-preview',true);
+    }
+    if(field){field.value=filter;field.oninput=draw;}
+    draw();
+    window.scrollTo(0,offset);
+    results.onclick=e=>{
+      const b=e.target.closest('[data-do="retry"]');
+      if(!b)return;
+      e.stopPropagation();
+      const q=rows.find(row=>row.q.id===b.dataset.v).q;
+      const y=window.scrollY, term=field?.value||'';
+      ask(q,book.owner.get(q.id),'重做');
+      const link=$('[data-do="home"]',root);
+      link.textContent=items?'‹ 本组结果':'‹ 作答记录';
+      link.onclick=ev=>{ev.stopPropagation();log(items,term,y);};
+    };
   }
   document.addEventListener('av:bundle',e=>{
     const box=root?.querySelector('#fbFull .sol');
