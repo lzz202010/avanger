@@ -4754,3 +4754,6 @@ html[data-style="nailong"][data-theme="dark"] {
   }
 }
 .focus-pending { display:grid; min-height:194px; place-items:center; font-size:14px; color:var(--soft); }
+
+body.has-fieldbook :is(#app,#nav) { display:none !important }
+body.has-fieldbook #styleTog { margin-left:auto }

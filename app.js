@@ -1688,11 +1688,11 @@ function styleName(id) {
   const hit = STYLES.find(x => x[0] === (id || curStyleId()));
   return hit ? hit[1] : STYLES[0][1];
 }
-// 彩蛋只覆盖外观，next.style 始终保留用户上一次选择的常规主题。
+// 彩蛋不改 next.style，做题时沿用常规主题。
 let dragonMode = document.documentElement.dataset.style === 'nailong';
 let styleClicks = 0, styleTimer = 0;
-function applyStyle(id) {
-  const st = dragonMode ? 'nailong' : id;
+function applyStyle(id, reading = false) {
+  const st = !dragonMode ? id : reading ? (id === 'forest' ? id : 'swiss') : 'nailong';
   document.documentElement.dataset.style = st;
   syncThemeColor();
   const sp = $('#styleTog span');
@@ -1710,9 +1710,16 @@ function onStyleTap() {
   clearTimeout(styleTimer);
   if (++styleClicks === 5) {
     styleClicks = 0;
+    if (!dragonMode) saveCurScroll();
     setDragonMode(!dragonMode);
     applyStyle(curStyleId());
-    toast(dragonMode ? '奶龙来啦 · 再连点 5 次可切回' : '已恢复' + styleName());
+    if (!dragonMode) {
+      window.Fieldbook?.close();
+      $('#bookRoot')?.remove();
+      document.body.classList.remove('has-fieldbook');
+      toast('已恢复' + styleName());
+    }
+    route();
     return;
   }
   // 等连击结束再应用普通主题，避免短时间内多次全屏闪色。
@@ -1831,7 +1838,7 @@ function prefetchWriting() {
   ensureStyleSheet('writing.css');
   if (window.renderWriting) return Promise.resolve();
   if (_wrLoadP) return _wrLoadP;
-  const v = '?v=26121427';
+  const v = '?v=26121502';
   const loadJs = (f, opt) => new Promise((res, rej) => {
     const t = document.createElement('script');
     t.src = f + v; t.async = true;
@@ -1923,7 +1930,7 @@ function syncThemeColor() {
 function loadMathFormulas(cb) {
   if (window.MATH_FORMULAS) { cb(window.MATH_FORMULAS); return; }
   const t = document.createElement('script');
-  t.src = 'data-math-formulas.js?v=26121427';
+  t.src = 'data-math-formulas.js?v=26121502';
   t.onload = () => { if (window.MATH_FORMULAS) cb(window.MATH_FORMULAS); else toast('公式数据异常'); };
   t.onerror = () => toast('公式手册加载失败');
   document.head.append(t);
@@ -1931,7 +1938,7 @@ function loadMathFormulas(cb) {
 function loadLogicNotes(cb) {
   if (window.LOGIC_NOTES) { cb(window.LOGIC_NOTES); return; }
   const t = document.createElement('script');
-  t.src = 'logic-notes-index.js?v=26121427';
+  t.src = 'logic-notes-index.js?v=26121502';
   t.onload = () => cb(window.LOGIC_NOTES || {});
   t.onerror = () => { window.LOGIC_NOTES = {}; cb({}); };
   document.head.append(t);
@@ -2084,7 +2091,7 @@ function routeDepth(hStr) {
   return 0;
 }
 function saveCurScroll() {
-  if (pendingScrollY != null || restoringScroll || !curScrollKey || document.body.classList.contains('playing')) return;
+  if (dragonMode || pendingScrollY != null || restoringScroll || !curScrollKey || document.body.classList.contains('playing')) return;
   if (document.documentElement.scrollHeight > window.innerHeight + 30) {
     SCROLL_POS[curScrollKey] = window.scrollY;
   }
@@ -7497,10 +7504,34 @@ function searchBank(subj, d, rawQuery) {
   return scored;
 }
 
+async function openFieldbook() {
+  if ($('#bookRoot')) { window.Fieldbook?.home(); return; }
+  document.body.classList.remove('playing', 'reading', 'e2mode', 'in-e2');
+  document.body.classList.add('has-fieldbook');
+  const root = el('main', '', '正在整理题型…');
+  root.id = 'bookRoot';
+  app.after(root);
+  const v = '?v=' + window.UFILES.b;
+  try {
+    await Promise.all([
+      ensureStyleSheet('fieldbook.css'),
+      window.AV_FIELD_NOTES || scriptInject('fieldbook-data.js' + v),
+      window.Fieldbook || scriptInject('fieldbook.js' + v)
+    ]);
+    if (root.isConnected && dragonMode) window.Fieldbook.mount(root);
+  } catch (e) {
+    root.innerHTML = '<button class="ghost">加载失败，点此重试</button>';
+    root.firstChild.onclick = () => { root.remove(); openFieldbook(); };
+  }
+}
+$('.top .logo').addEventListener('click', e => {
+  if (dragonMode) { e.preventDefault(); window.Fieldbook?.home(); }
+});
 function route() {
   clearAutoNext();
   clearInterval(tick);
   document.title = 'avanger';
+  if (dragonMode) { openFieldbook(); return; }
   const hFull = location.hash || '#/';
   if (/^#\/spark(?:[/?]|$)/.test(hFull)) { location.replace('#/'); return; }
   if (prevHash && prevHash !== hFull) {
@@ -7630,6 +7661,7 @@ document.addEventListener('visibilitychange', () => {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setTimeout(autoSnap, 1500);
 document.addEventListener('av:bundle', event => {
+  if (dragonMode) return;
   const subj = event.detail.subj;
   if (location.hash === '#/s') {
     if (S.cur?.subj === subj && $('.q .verdict')) viewSession();

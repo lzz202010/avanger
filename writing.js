@@ -355,7 +355,7 @@
               ? highlightMaterialPara(p, i, coreFlaws, showConn)
               : (showConn ? markConnEscaped(p) : esc(p));
           } else {
-            inner = isOpen && lsKws.length ? highlightLsKeywords(p, lsKws) : emphInline(p);
+            inner = isOpen && it.id !== 'ls2026g' && lsKws.length ? highlightLsKeywords(p, lsKws) : emphInline(p);
           }
           return `<p class="wr-mp${markedSet.has(i) ? ' is-mark' : ''}" data-pi="${i}"><em>${i + 1}</em><span>${inner}</span></p>`;
         }).join('');
@@ -381,7 +381,7 @@
       }
 
       body.innerHTML = `<div class="wr-eye">${esc(label(it) + ' · ' + PART[it.part])}</div>
-        <h1>${esc(titleOf(it))}</h1>
+        <h1>${esc(it.id === 'ls2026g' ? '看台与球场' : titleOf(it))}</h1>
         <div class="wr-linear">
           <div class="wr-sec">
             <span>真题材料</span>
@@ -550,6 +550,20 @@
               target.classList.remove('is-pulse'); void target.offsetWidth; target.classList.add('is-pulse');
             }
           });
+        } else if (it.id === 'ls2026g') {
+          ansBox.innerHTML = `<section class="wr-thesis-card">
+            <div class="wr-uni-head"><b>看台上的人看得更全，为什么还不能替球员做决定？</b></div>
+            <p class="wr-uni-body">观众看得到远端无人盯防的队友，却未必知道持球人转身还得花多久。球员知道自己能否起脚，却看不见身后的空当。一次好传球，需要把这两种信息赶在机会消失前送到一起。</p>
+          </section>
+          <div class="wr-sec"><span>从球场写到决策</span></div>
+          <div class="wr-uni-card">
+            <p class="wr-thesis-txt">决策者的大局观，体现在能让不同位置的人及时补足彼此的视野。</p>
+            <p class="wr-uni-body">一家工厂接到急单，销售看到的是眼前的利润，车间主任看到的却是已经排满的生产线。若只问这笔订单能赚多少，答案越诱人，企业就越容易忽略插单会挤掉谁的交期。把原有订单的违约成本也摆上桌，一笔看似划算的生意就可能需要重新议价。这笔成本一直存在，只是它没有写在销售的报价单上。</p>
+          </div>
+          <div class="wr-sec"><span>多听意见，会不会错失时机？</span></div>
+          <p class="wr-uni-body">球员不能等全队商量完再传球，企业也不能为每笔订单召集所有部门。真正值得提前约定的，是哪些信息足以改变决定。常规订单由销售当场确认，一旦涉及挤占产能，车间就必须在报价前给出最早交期。把这条规则定在平时，才有临场决断的从容。</p>
+          ${renderEssayFold(it.essay, false)}
+          ${renderEndActions()}`;
         } else {
           const thesis = (st && st.thesis) || titleOf(it);
           const scope = (st && st.scope) || (it.rel || '辩证说理');
