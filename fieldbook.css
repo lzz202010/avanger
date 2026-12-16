@@ -367,12 +367,11 @@ html #bookRoot .fb-tabs.fb-engtabs{margin:-4px 0 12px;gap:20px}
 #bookRoot .fb-letters .fb-option{justify-content:center;font:600 16px var(--mono)}
 #bookRoot .fb-letters .fb-option:disabled{opacity:1}
 #bookRoot #fbGuide{border-top:1px solid var(--line);margin-top:12px;padding-top:16px}
-#bookRoot #fbGuide .fb-verdict{font-size:14px;color:var(--acc);font-weight:600}
 #bookRoot #fbGuide .fb-miss{margin:8px 0;padding:0;color:var(--bad)}
 #bookRoot #fbGuide h2{font-size:18px;line-height:1.5;margin:10px 0}
 #bookRoot #fbGuide .fb-deduce{background:var(--bg);border-radius:8px;text-align:center;padding:10px 4px;font:var(--qfs)/1.85 var(--read)}
 #bookRoot .fb-deduce .fb-arrow{color:var(--acc);font-size:14px}
-#bookRoot .fb-transfer{margin-top:16px;padding-left:12px;border-left:3px solid #e6ae28;line-height:1.8}
+#bookRoot button.fb-transfer{margin-top:16px;padding-left:12px;border-left:3px solid #e6ae28;line-height:1.8}
 #bookRoot .fb-range{position:relative;display:flex;justify-content:space-between;margin:24px 2% 12px;padding:0 19%;font:14px var(--mono);text-align:center}
 #bookRoot .fb-range:before{content:"";position:absolute;inset:3px 0 auto;height:3px;background:linear-gradient(to right,var(--line) 20%,var(--acc) 20% 80%,var(--line) 80%)}
 #bookRoot .fb-range span:before{content:"";display:block;width:9px;height:9px;border-radius:50%;background:var(--acc);position:relative;margin-bottom:6px}
@@ -400,3 +399,112 @@ html #bookRoot .fb-tabs.fb-engtabs{margin:-4px 0 12px;gap:20px}
 #bookRoot .ew-path li{padding:4px}
 #bookRoot .ew-compare{margin-top:16px}
 #bookRoot .fb-formula-note details summary{color:var(--ink);font-weight:550}
+#bookRoot .fb-dividend{background:var(--bg);padding:5px 13px;border-radius:10px;font-variant-numeric:tabular-nums}
+#bookRoot .fb-dividend>div{display:grid;grid-template-columns:1fr 1.45fr auto;gap:4px;align-items:center;padding:8px 0;font-size:15px}
+#bookRoot .fb-dividend>div:last-child{border-top:1px solid var(--line);color:var(--acc)}
+#bookRoot .fb-eliminate{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;text-align:center;margin:12px 0}
+#bookRoot .fb-eliminate span{display:grid;padding:5px 0;background:var(--bg);border-radius:7px;font:14px/1.6 var(--mono);color:var(--soft)}
+#bookRoot .fb-eliminate .out b{text-decoration:line-through;font-weight:400}
+#bookRoot .fb-eliminate .keep{color:var(--ok);box-shadow:inset 0 0 0 1px;background:color-mix(in srgb,var(--ok) 7%,var(--card))}
+
+/* 英语二专项 */
+html #bookRoot .fb-tabs.fb-engtabs{gap:clamp(6px,4vw,26px)}
+#bookRoot .fb-study mark{padding:1px 4px;background:color-mix(in srgb,var(--acc) 13%,var(--card));color:var(--acc);font-weight:650;border-radius:4px}
+#bookRoot .fb-study .fb-other-gap{color:var(--soft);border-bottom:1px solid var(--line)}
+#bookRoot .fb-study blockquote{margin:12px 0;padding:0 12px;border-left:3px solid var(--acc);line-height:1.8}
+#bookRoot #fbSetReason{scroll-margin-top:calc(var(--hdr,50px) + 10px)}
+#bookRoot #fbStep{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;padding:8px;min-width:0}
+
+/* 英语阅读 · 题目与原句对读 */
+#bookRoot .fr-top{margin:-8px 0 4px;font-size:13px}
+#bookRoot .fr-top span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bookRoot .fr-top :is(button,small){white-space:nowrap}
+#bookRoot .fr-top+.fb-rail{margin-bottom:10px;padding:0;border-top:none}
+#bookRoot .fr-top+.fb-rail button{font-size:14px}
+#bookRoot .fr-top+.fb-rail button.active{background:transparent;box-shadow:none;font-weight:700}
+#bookRoot .fr-top+.fb-rail button.active:before{content:'';position:absolute;inset:auto 25% -1px;height:2px;background:var(--acc)}
+#bookRoot .fr-top+.fb-rail button:is(.hit,.miss):after{width:5px;height:5px;left:calc(50% + 12px);bottom:25px}
+#bookRoot .fr-paper{padding:0 4px 18px;border:0;background:none}
+#bookRoot .fr-paper [lang=en]{font-size:calc(var(--qfs) + 1px);line-height:1.45}
+#bookRoot .fr-paper .fr-question{font-size:calc(var(--qfs) + 3px);margin:14px 0;font-weight:600}
+#bookRoot .fr-paper .fb-option{background:var(--card);border-radius:9px;margin:7px 0;min-height:48px}
+#bookRoot .fr-paper .fb-option b,.fr-choice b{font:600 13px/23px var(--mono);width:23px;text-align:center;border-radius:50%;background:var(--bg2)}
+#bookRoot .fr-choice{display:grid;grid-template-columns:auto 1fr auto;gap:3px 10px;align-items:baseline;padding:8px 0}
+#bookRoot .fr-choice div{grid-column:2/-1;color:var(--soft);font-size:14px}
+#bookRoot .fr-choice small{white-space:nowrap;font-weight:550}
+#bookRoot .fr-right :is(b,small){color:var(--ok)}
+#bookRoot .fr-wrong :is(b,small){color:var(--bad)}
+#bookRoot .fr-choice b{background:color-mix(in srgb,currentColor 10%,var(--card))}
+#bookRoot .fr-proof{margin:10px 0 2px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flow-root}
+#bookRoot .fr-proof .fb-loc{float:right;margin:-7px 0 0 6px}
+#bookRoot .fr-paper .fr-proof h2:not(:first-child){margin:0;font-size:15px;line-height:26px}
+#bookRoot .fr-proof blockquote{clear:both;border-left:3px solid var(--acc);padding:0 0 0 10px;margin:10px 0;color:var(--ink)}
+#bookRoot .fr-proof p{margin:8px 0 0;font-size:var(--qfs);line-height:1.65}
+#bookRoot .fr-paper .fb-go{margin-top:6px;width:100%}
+#bookRoot .fb-sprint{background:color-mix(in srgb,var(--acc) 5%,var(--card));border-radius:10px;padding:12px;margin:12px 0}
+#bookRoot .fb-sprint>b{color:var(--acc);font-size:14px}
+#bookRoot .fb-sprint .fb-eliminate .keep{color:var(--acc);background:var(--card)}
+#bookRoot .fb-sprint del{color:var(--soft);font-weight:400}
+#bookRoot .fb-sprint .fb-eliminate b{font-size:clamp(12px,3.6vw,15px)}
+#bookRoot .fb-sprint p:last-child{margin-bottom:0}
+
+/* 奶龙 · 快选目录 */
+#bookRoot .fs-tabs{display:flex;justify-content:space-between;gap:5px;border-bottom:1px solid var(--line);margin:-5px 0 14px}
+#bookRoot .fs-tabs button{font-size:14px;color:var(--soft);white-space:nowrap;text-align:center;border-bottom:2px solid transparent;padding:0 3px 6px}
+#bookRoot .fs-tabs button[aria-pressed=true]{color:var(--acc);border-color:currentColor;font-weight:650}
+#bookRoot .fs-tabs small{font:12px var(--mono);color:inherit}
+#bookRoot .fs-panel{background:linear-gradient(118deg,color-mix(in srgb,var(--acc) 7%,var(--card)),var(--card));border:1px solid color-mix(in srgb,var(--acc) 16%,var(--line));border-radius:14px;padding:16px 19px 18px;margin-bottom:14px}
+#bookRoot .fs-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:var(--soft)}
+#bookRoot .fs-meta span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+#bookRoot .fs-panel progress{appearance:none;display:block;width:100%;height:3px;border:none;background:var(--line);accent-color:var(--acc);border-radius:3px;overflow:hidden;margin-top:9px}
+.fs-panel progress::-webkit-progress-bar{background:var(--line)}
+.fs-panel progress::-webkit-progress-value{background:var(--acc)}
+#bookRoot .fs-panel h1{margin:16px 0 6px;font-weight:670;letter-spacing:.01em}
+#bookRoot .fs-panel p{font-size:15px;margin:0 0 14px;line-height:1.7}
+#bookRoot .fs-panel .fb-actions{gap:20px}
+#bookRoot .fs-list{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 14px}
+#bookRoot .fs-row{display:grid;grid-template-columns:24px 1fr auto;align-items:center;width:100%;gap:10px;padding:12px 0;line-height:1.45}
+#bookRoot .fs-row+.fs-row{border-top:1px solid var(--line)}
+#bookRoot .fs-row strong{font-size:16px;font-weight:580}
+#bookRoot .fs-row small{display:block;font-size:12px;margin-top:3px}
+#bookRoot .fs-no{font:14px var(--mono);color:var(--acc)}
+#bookRoot .fs-state{font-size:13px;color:var(--soft)}
+#bookRoot .fs-last :is(strong,.fs-state){color:var(--acc)}
+#bookRoot .fs-list+.fb-note{margin:12px 2px}
+@media(max-width:370px){#bookRoot .fs-tabs button{padding-inline:0;font-size:13px}#bookRoot .fs-panel{padding:12px}#bookRoot .fs-row{gap:4px}#bookRoot .fs-row strong{font-size:14px}}
+#bookRoot .fs-audit{margin:-5px 0 10px;padding:0 2px}
+#bookRoot .fs-audit>summary{font-size:13px;color:var(--soft)}
+#bookRoot .fs-audit>summary small{float:right;color:var(--acc)}
+#bookRoot .fs-audit>p{font-size:14px;line-height:1.65;margin:5px 0}
+#bookRoot .fs-audit>strong{color:var(--acc);font-size:15px}
+#bookRoot .fs-audit .fb-row{font-size:13px}
+#bookRoot .fb-evidence{width:100%;text-align:center;border-collapse:collapse;font-size:14px}
+#bookRoot .fb-evidence caption{color:var(--soft);padding:8px}
+#bookRoot .fb-evidence :is(th,td){border:1px solid var(--line);padding:5px}
+#bookRoot button.fb-transfer{display:grid;gap:6px;text-align:left;width:100%;padding:16px;border:1px solid var(--line);background:var(--card);border-radius:14px;color:var(--ink);line-height:1.55}
+#bookRoot button.fb-transfer small{color:var(--acc);font-size:13px}
+#bookRoot button.fb-transfer strong{font-size:17px}
+#bookRoot button.fb-transfer span{font-size:15px}
+#bookRoot button.fb-transfer:hover{border-color:var(--acc)}
+#bookRoot .fb-more>.fb-link{float:right;position:relative;z-index:1}
+#bookRoot .fb-more{display:flow-root;padding:6px 2px}
+#bookRoot .fb-more details{margin:0}
+#bookRoot .fb-more summary{padding:10px 0;font-size:14px}
+#bookRoot .fb-more .fb-hit{clear:both}
+html #bookRoot .fb-tabs.fb-engtabs{gap:4px;justify-content:space-between;margin-bottom:15px}
+#bookRoot .fr-cover,#bookRoot .fb-engtabs~.fb-study{background:linear-gradient(112deg,var(--card),color-mix(in srgb,var(--acc) 9%,var(--card)));border:1px solid var(--line);padding:18px;border-radius:16px;margin:0 0 20px}
+#bookRoot .fr-cover svg{width:29%;float:right;color:var(--acc);max-width:125px;margin:8px 0 5px 8px}
+#bookRoot .fr-cover small,#bookRoot .fr-no{font:600 13px var(--mono);color:var(--acc);letter-spacing:.04em}
+#bookRoot .fr-cover h1{margin:6px 0 14px}
+#bookRoot .fr-cover{display:flow-root}
+#bookRoot .fr-list{padding:0 14px}
+#bookRoot .fr-row{min-height:64px}
+#bookRoot .fr-row strong{flex:1}
+#bookRoot .fr-progress{display:flex;gap:3px}
+#bookRoot .fr-progress i{width:9px;height:5px;background:var(--line);border-radius:4px}
+#bookRoot .fr-progress .hit{background:var(--ok)}
+#bookRoot .fr-progress .miss{background:var(--bad)}
+#bookRoot .fr-paper .fr-context{margin:0 0 12px;border-left:3px solid var(--acc);padding:0 12px;background:var(--card)}
+#bookRoot .fr-context summary{color:var(--acc);font-size:14px;padding:8px 0}
+#bookRoot .fr-blank{display:inline-block;width:2em;border-bottom:1px solid}
+#bookRoot .fr-top+.fb-rail+.fb-passage{padding-top:4px}

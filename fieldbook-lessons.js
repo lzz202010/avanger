@@ -44,12 +44,14 @@ window.FieldLessons = (() => {
   if(!data.ewDrill.bad)data.ewDrill.bad={};
   data.gzDraft=stored?.gzDraft&&typeof stored.gzDraft==='object'?stored.gzDraft:{};
   data.recent=stored?.recent||{};
+  data.sets=stored?.sets||{};
+  const sections={read:'阅读',write:'写作',c:'完形',b:'新题型',t:'翻译'};
   const save=()=>store(key,data);
   const letters='ABCD';
   return ({s,root,live,button,feature,tabs,paint,pushSub,clearSub})=>{
     const writing=s==='writing';
     let seq=0,year=data.year||2025,kind=data.kind||'lz';
-    let engTab=data.engTab||'read',ewKind=data.ewKind||'small';
+    let engTab=Object.hasOwn(sections,data.engTab)?data.engTab:'read',ewKind=data.ewKind||'small';
     let unit,meta,history,index,attempts,review=false,marks,fromErrors=false;
     let view='home',mode='passage',ewId=null,wLessonId=null,wMethodPart=null;
     let ewDrillIdx=0,ewPredId=null,wQuiz=null;
@@ -58,7 +60,7 @@ window.FieldLessons = (() => {
     function beginLoad(prev){loadingFrom=prev;view='loading';}
 
     const link=(v,label,cls='fb-link')=>button('lesson',label,cls,v);
-    const scope=()=>writing?kind:engTab==='read'?'read':ewKind;
+    const scope=()=>writing?kind:engTab==='write'?ewKind:engTab;
     function markRow(id){
       if(!id)return;
       for(const row of root.querySelectorAll('.fb-row,.fb-recap')){
@@ -210,6 +212,13 @@ window.FieldLessons = (() => {
           .catch(()=>{if(live()&&ticket===seq)paint(tabs()+link('reload','重新载入写作目录'),false);});
         return;
       }
+      if(!writing&&['c','b','t'].includes(engTab)&&!window.FieldSpecial){
+        const ticket=++seq;
+        paint(tabs()+'<p class="fb-note">正在载入专项…</p>',false);
+        fetchPart('fieldbook-special').then(()=>{if(live()&&ticket===seq)renderHome(y);})
+          .catch(()=>{if(live()&&ticket===seq)paint(tabs()+link('reload','重新载入专项'),false);});
+        return;
+      }
       if(!writing&&engTab==='write'&&(!window.FieldEnglishWriting||!window.WR2)){
         const ticket=++seq;
         paint(tabs()+'<p class="fb-note">正在载入写作资料…</p>',false);
@@ -227,8 +236,11 @@ window.FieldLessons = (() => {
     }
     function englishHome(){
       const subTabs='<div class="fb-tabs fb-kinds fb-engtabs">'+
-        link('engtab:read','阅读 · 64 篇',engTab==='read'?'active':'')+
-        link('engtab:write','写作 · 25 分',engTab==='write'?'active':'')+'</div>';
+        Object.entries(sections).map(([k,t])=>link('engtab:'+k,t,engTab===k?'active':'')).join('')+'</div>';
+      if(['c','b','t'].includes(engTab)){
+        paint(tabs()+subTabs+resumeHtml()+window.FieldSpecial.directory(engTab,data.sets,link),false);
+        return;
+      }
       if(engTab==='write'){
         paint(tabs()+subTabs+resumeHtml()+window.FieldEnglishWriting.homeHtml({...ewCtx(),shortcuts:ewFastHtml()}),false);
         return;
@@ -239,12 +251,27 @@ window.FieldLessons = (() => {
       const done=titles.reduce((n,t)=>n+count(t),0);
       const errors=titles.filter(t=>Object.values(data.texts[t.id]?.first||{}).some(r=>r&&!r.ok));
       const options=Array.from({length:16},(_,i)=>2025-i).map(y=>'<option value="'+y+'" '+(year===y?'selected':'')+'>'+y+' 年</option>').join('');
-      paint(tabs()+subTabs+resumeHtml()+feature(next.year+'　/　Text '+next.no+'　·　'+count(next)+'/5',next.name,
-        next.year===2025?'先通读，再选出支持答案的段落。答完看原句怎样变成正确选项。':'读整篇，做五题。答完回到原文，核对自己的选段和参考位置。',
-        link('text:'+next.id,recent===next?'继续阅读 →':'读这一篇 →','fb-go')+(errors.length?link('errors','回看错题','fb-alt'):''))+
-        `<div class="fb-line"><h2>阅读真题 · 64 篇</h2><select id="fbYear" aria-label="阅读年份">${options}</select></div>
-        <div class="fb-group">${pool.map(t=>row('text:'+t.id,'Text '+t.no,t.name,count(t)+'/5')).join('')}</div>
-        <p class="fb-note">首答 ${done} / 320 题　·　2025 年另附逐题精讲。<br>这里单独保存阅读记录，不影响普通题库。</p>`,false);
+      const last=data.recent.read;
+      const resume=last?.id.startsWith('text:'+next.id+':');
+      const rows=pool.map(t=>{
+        const dots=Array.from({length:5},(_,i)=>{
+          const r=data.texts[t.id]?.first?.[i];
+          return '<i class="'+(!r?'':r.ok?'hit':'miss')+'"></i>';
+        }).join('');
+        return link('text:'+t.id,`<span class="fr-no">T0${t.no}</span><strong>${esc(t.name)}</strong><span class="fr-progress" aria-label="已答 ${count(t)} 题">${dots}</span>`,'fb-row fr-row');
+      }).join('');
+      paint(tabs()+subTabs+`<section class="fr-cover">
+        <svg aria-hidden="true" viewBox="0 0 120 96" fill="none"><circle cx="81" cy="31" r="26" fill="var(--honey)"/>
+        <g stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="var(--card)" transform="rotate(-9 60 50)">
+        <path d="M8 26h104v59H8z"/><path d="M60 85Q43 73 14 78V19Q43 14 60 26Q78 14 106 19V78Q78 73 60 85V26Z"/>
+        <path d="M24 34q13-2 26 3M24 44q13-2 26 3M24 54q13-2 19 1M70 42q14-5 26-3M70 52q14-5 26-3M70 62q10-4 17-3" fill="none"/>
+        <path d="M80 18v15l6-4 6 4V17z" fill="currentColor"/></g></svg>
+        <small>${next.year}　/　TEXT 0${next.no}</small><h1>${esc(next.name)}</h1>
+        ${link(resume?last.id:'text:'+next.id,resume?'继续第 '+(21+(next.no-1)*5+Number(last.id.split(':')[2]))+' 题 →':count(next)?'继续做题 →':'开始阅读 →','fb-go')}</section>
+        ${resume?'':resumeHtml()}
+        <div class="fb-line"><h2>阅读真题</h2><select id="fbYear" aria-label="阅读年份">${options}</select></div>
+        <div class="fb-group fr-list">${rows}</div>
+        <div class="fb-line"><span>首答 ${done} / 320 题</span>${errors.length?link('errors','回看错题 →'):''}</div>`,false);
       root.querySelector('#fbYear').onchange=e=>{
         const y=window.scrollY;
         data.year=year=Number(e.target.value);save();
@@ -449,7 +476,7 @@ window.FieldLessons = (() => {
     function renderEWSample(id,y=0){
       view='ewsamp';ewId=id;
       display(window.FieldEnglishWriting.sampleHtml(id,ewCtx()),y);
-      remember('ewsamp:'+id,window.WR2.samples[id]?.title||'英语范文');
+      remember('ewsamp:'+id,window.FieldEnglishWriting.titleOf?.(id)||window.WR2.samples[id]?.title||'英语范文');
     }
     function renderEWTpl(id,y=0){
       view='ewtpl';ewId=id;
@@ -479,12 +506,13 @@ window.FieldLessons = (() => {
         const t=byId(id);
         if(!t)throw new Error('unknown text '+id);
         await Promise.all([window.E2DATA?.[t.year]||fetchPart('e2/d/'+t.year),
-          t.year===2025?(window.FieldEnglish||fetchPart('fieldbook-english')):
-          t.year>=2016&&!window.AV_E2_PLUS?fetchPart('patches/e2-plus').catch(()=>{}):null]);
+          window.FieldReading||fetchPart('fieldbook-english').catch(()=>{}),
+          t.year>=2016&&t.year<2025&&!window.AV_E2_PLUS?fetchPart('patches/e2-plus').catch(()=>{}):null]);
         if(!live()||ticket!==seq)return;
         meta=t;passageY=0;quizY=0;
         unit=window.E2DATA[t.year]?.units?.find(u=>u.id===id);
         if(!unit)throw new Error('unknown unit '+id);
+        if(window.FieldReading)unit=window.FieldReading.restore(unit);
         history=data.texts[id]||(data.texts[id]={first:{},marks:{}});
         if(!history.first)history.first={};
         if(!history.marks)history.marks={};
@@ -508,19 +536,18 @@ window.FieldLessons = (() => {
       }
     }
     const source=()=>meta.year+'　·　Text '+meta.no+(review?'　·　重做':'');
+    function readingEvidence(q){
+      return window.FieldReading?.evidence(meta.year,unit,q,plusFor(q))||[];
+    }
     function refs(q){
-      const result=new Set(Array.from((q.note?.loc||'').matchAll(/¶(\d+)/g),m=>Number(m[1])));
-      // A comparison can have evidence outside the original location index.
-      if(meta.year===2025){
-        const quote=window.FieldEnglish?.[q.n]?.quote;
-        if(quote){
-          const at=unit.passage.findIndex(p=>p.includes(quote));
-          if(at>=0)result.add(at+1);
-        }
-      }
+      const cited=readingEvidence(q).map(x=>x.n);
+      const indexed=Array.from((q.note?.loc||'').matchAll(/¶(\d+)/g),m=>Number(m[1]));
+      const result=new Set(meta.year===2025||!cited.length?[...indexed,...cited]:cited);
       return [...result].filter(n=>n>0&&n<=unit.passage.length).sort((a,b)=>a-b);
     }
     function readingCue(q){
+      const cue=window.FieldReading?.cue(meta.year,q.n);
+      if(cue)return esc(cue+(/[？。]$/.test(cue)?'':'。'));
       const kind=q.note.dwhy||'定位';
       if(/主旨|标题|全文|结构/.test(kind))return '把各段反复出现的对象和作者的判断各写一个词。只概括某个例子的选项范围过窄。';
       if(/态度/.test(kind))return '先分清题干问作者还是被引者，再看评价词和转折后的语气。';
@@ -532,14 +559,19 @@ window.FieldLessons = (() => {
       return '先用题干中的专名或关键词定位，再对照原文和选项的主语、动作与范围，留意否定词。';
     }
     const plusFor=q=>window.AV_E2_PLUS?.reading?.[meta.year]?.[meta.year+'-'+q.n];
-    function citedText(p,q){
-      const fragments=meta.year===2025?[window.FieldEnglish?.[q.n]?.quote]:plusFor(q)?.minBasis||[];
-      const hit=fragments.filter(Boolean).map(t=>t.split('（')[0].trim()).find(t=>t.length>8&&p.includes(t));
-      if(!hit)return esc(p);
-      const at=p.indexOf(hit);
-      return esc(p.slice(0,at))+'<mark>'+esc(hit)+'</mark>'+esc(p.slice(at+hit.length));
+    function citedText(p,q,n){
+      const hits=readingEvidence(q).filter(x=>x.n===n).map(x=>({start:p.indexOf(x.text),text:x.text}))
+        .sort((a,b)=>a.start-b.start);
+      let end=0,html='';
+      for(const {start,text} of hits){
+        if(start<end)continue;
+        html+=esc(p.slice(end,start))+'<mark>'+esc(text)+'</mark>';
+        end=start+text.length;
+      }
+      return html+esc(p.slice(end));
     }
     const markFor=i=>attempts[i]?.mark??marks[i]??0;
+      const readingHeader=()=>'<div class="fb-line fr-top">'+link('back',fromErrors?'‹ 错题':'‹ 目录')+'<span>'+meta.name+'</span><small>'+source()+'</small></div>';
     function renderPassage(y=0,jump=0){
       view='text';mode='passage';
       const q=unit.qs[index],r=attempts[index],mark=markFor(index);
@@ -552,9 +584,9 @@ window.FieldLessons = (() => {
         const n=i+1;
         return `<div id="fbP${n}" class="fb-para ${ref.includes(n)?'cited':''}">
           <button type="button" data-do="lesson" data-v="mark:${n}" aria-label="第 ${n} 段" aria-pressed="${n===mark}" ${r?'disabled':''}>${n}</button>
-          <p lang="en">${r?citedText(p,q):esc(p)}</p></div>`;
+          <p lang="en">${r?citedText(p,q,n):esc(p)}</p></div>`;
       }).join('');
-      display(back(source())+bar+`<h1>${meta.name}</h1><article class="fb-passage">${text}</article>
+      display(readingHeader()+bar+`<article class="fb-passage">${text}</article>
         <div class="fb-dock">
           <p lang="en" id="fbPeek" hidden>${esc(q.stem)}</p>
           <button type="button" class="fb-link" aria-controls="fbPeek" aria-expanded="false" data-do="lesson" data-v="peek">看题干</button>
@@ -579,10 +611,13 @@ window.FieldLessons = (() => {
         const cls=!r?'':q.note.a===a?' correct':r.a===a?' wrong':'';
         return `<button type="button" class="fb-option${cls}" data-do="lesson" data-v="ans:${a}" ${r?'disabled':''}><b>${a}</b><span lang="en">${esc(o.replace(/^[A-D][.、)]\s*/,''))}</span></button>`;
       }).join('');
-      display(back(source())+bar+`<article class="fb-sheet fb-quiz"><small>${meta.name}　/　第 ${q.n} 题</small>
-        <p lang="en">${esc(q.stem)}</p>
-        ${!r?'<details class="fb-formula"><summary>定位提示</summary><div class="fb-formula-note">'+readingCue(q)+'</div></details>'+link('passage',mark?'已选第 '+mark+' 段 · 重选 ›':'回原文找依据 ›'):''}
-        ${options}</article>`+(r?reason(q,r):'')+status,y);
+
+      const hint='<details><summary>定位提示</summary>'+readingCue(q)+'</details>';
+      const para=mark||Number(q.stem.match(/\bparagraph\s+(\d+)\b/i)?.[1]);
+      const context=unit.passage[para-1]?'<details class="fr-context"><summary>'+(mark?'已选':'对照')+'第 '+para+' 段</summary><p lang="en">'+esc(unit.passage[para-1])+'</p>'+link('passage','回原文重选 ›')+'</details>':'';
+      const prompt=esc(q.stem).replace(/\s*_{2,}([.?!]?)\s*$/,'&nbsp;<span class="fr-blank"></span>$1');
+      display(readingHeader()+bar+'<article class="fb-sheet fb-quiz fr-paper"><p class="fr-question" lang="en">'+prompt+'</p>'+
+        (r?reason(q,r):context+options+hint)+'</article>'+status,y);
     }
     function reason(q,r){
       const note=q.note||{},ref=refs(q),entry=meta.year===2025?(window.FieldEnglish?.[q.n]||null):null;
@@ -590,27 +625,31 @@ window.FieldLessons = (() => {
       const loc=ref.length?ref.map(n=>link('goto:'+n,'第 '+n+' 段 ↗')).join('　'):'全文';
       const match=!r.mark||!ref.length?'':ref.includes(r.mark)?(r.ok?'':'选段与参考重合。再比一遍两个选项的意思。'):
         (r.ok?'答对了。也看看参考段落能补充什么。':'先对照参考段落，再检查选项。');
+      const why=window.FieldReading?.why(meta.year,q.n);
+      const quotes=plus?.minBasis?.length&&!why?plus.minBasis:readingEvidence(q).map(x=>x.text);
       const evidence=entry?`<h2>${esc(entry.skill)}</h2><blockquote lang="en">${esc(entry.quote)}</blockquote>
-        <p>${esc(entry.why)}</p><div class="fb-rule"><p>${esc(entry.trap)}</p></div>`:
+        <p>${esc(entry.why)}</p>`:
         '<h2>'+esc(note.dwhy||'判断依据')+'</h2>'+
-        (plus?.minBasis||[]).map(t=>'<blockquote>'+esc(t)+'</blockquote>').join('')+
-        '<p>'+esc(plus?.decision||note.key||'')+'</p>';
+        quotes.map(t=>'<blockquote>'+esc(t)+'</blockquote>').join('')+
+        '<p>'+esc(why||plus?.decision||note.key||'')+'</p>';
       const corrections=meta.year===2025?{
         21:{D:'首段只说部分行业过去没有小费惯例，无法推出大多数商家都让顾客随意决定。'},
         23:{B:'原文解释的是索要小费变得更容易，并未把扩散归因于想多挣钱。'},
         40:{C:'原文只说人和动物有共同习惯，模仿关系没有依据。'}
-      }[q.n]:null;
+      }[q.n]:meta.year===2016&&q.n===37?{D:'在外工作的是父母，原文没有说要优先送孩子去外面托管。'}:null;
       const reasons={...(note.w||{}),...(corrections||{})};
-      const wrong=Object.entries(reasons).filter(([a])=>a!==r.a).map(([a,w])=>'<p><b>'+esc(a)+'</b>　'+esc(w)+'</p>').join('');
-      const correct=q.opts[letters.indexOf(note.a)]||'';
-      return `<article class="fb-sheet" id="fbReason">
-        <h2 class="${r.ok?'correct':'wrong'}">${r.ok?'答对了 · '+r.a:'你选了 '+r.a+'　答案 '+note.a}</h2>
-        <p class="fb-correct-text" lang="en">${esc(correct)}</p>
-        <div class="fb-loc">${r.mark?'你选第 '+r.mark+' 段　':''}参考　${loc}</div>
-        ${!r.ok&&reasons[r.a]?'<div class="fb-miss">你选的 '+esc(r.a)+'　'+esc(reasons[r.a])+'</div>':''}
-        ${match?'<p class="fb-note">'+match+'</p>':''}${evidence}
-        ${wrong?'<details><summary>其他选项</summary>'+wrong+'</details>':''}
-        </article>${Object.keys(attempts).length===5?'':link('next','下一道未答题 →','fb-go')}`;
+      const choice=(a,cls,label,why='')=>{
+        const txt=q.opts[letters.indexOf(a)].replace(/^[A-D][.、)]\s*/,'');
+        return '<div class="fr-choice '+cls+'"><b>'+a+'</b><span lang="en">'+esc(txt)+'</span><small>'+label+'</small>'+
+          (why?'<div>'+esc(why)+'</div>':'')+'</div>';
+      };
+      const rest=[...letters].filter(a=>a!==note.a&&a!==r.a).map(a=>choice(a,'','',reasons[a])).join('');
+      return '<section id="fbReason">'+choice(note.a,'fr-right',r.ok?'答对':'答案')+
+        (r.ok?'':choice(r.a,'fr-wrong','你选',reasons[r.a]))+
+        '<div class="fr-proof"><div class="fb-loc">'+(r.mark?'你选第 '+r.mark+' 段　':'')+loc+'</div>'+evidence+
+        (match?'<p class="fb-note">'+match+'</p>':'')+'</div>'+
+        '<details><summary>其余选项与易错点</summary>'+rest+(entry?.trap?'<p>'+esc(entry.trap)+'</p>':'')+'</details>'+
+        '</section>'+(Object.keys(attempts).length===5?'':link('next','下一道未答题 →','fb-go'));
     }
     function renderSummary(y=0){
       view='text';mode='summary';
@@ -628,10 +667,49 @@ window.FieldLessons = (() => {
       <div class="fb-group">${rows}</div><div class="fb-actions">${next?link('text:'+next.id,'下一篇 · '+next.name+' →','fb-go'):''}
       ${link('again','重做本篇','fb-alt')}</div><p class="fb-note">重做只用于当次练习，保留本篇首答。选段仅供对照，不计分。</p>`,y);
     }
+    let activeSet;
+    async function startSet(k,y){
+      if(k!==engTab||!['c','b','t'].includes(k)||!Number.isInteger(y)||y<2010||y>2025)return;
+      const prev=snapshot(),ticket=++seq;
+      beginLoad(prev);
+      display(link('back','‹ 返回目录')+'<p>正在打开真题…</p>');
+      try{
+        await Promise.all(k==='t'?[window.E2_SLICES||fetchPart('patches/e2-slices'),
+          window.AV_E2_TRANS_REF||fetchPart('patches/e2-trans-ref')]:
+          [window.E2DATA?.[y]||fetchPart('e2/d/'+y),
+          k==='c'&&y>=2016&&!window.AV_E2_PLUS?fetchPart('patches/e2-plus').catch(()=>null):null]);
+        if(ticket!==seq||!live())return;
+        const u=window.FieldSpecial.paper(k,y);
+        const rec=data.sets[k+y]||(data.sets[k+y]={done:{},i:0});
+        activeSet={k,y,u,rec};
+        showStep(rec.i);
+        pushSnap(prev);
+      }catch(err){
+        console.error(err);
+        if(ticket===seq&&live())display(link('back','‹ 返回目录')+'<p>真题载入失败</p>'+link('set:'+k+':'+y,'重试'));
+      }
+    }
+    function showStep(i,focus=false){
+      const {k,y,u,rec}=activeSet;
+      if(!Number.isInteger(i)||!u.qs[i])return;
+      view='set';rec.i=i;
+      display(window.FieldSpecial.exercise(k,y,u,rec,i,link));
+      remember('set:'+k+':'+y,y+' 年 · '+sections[k]+' · 第 '+u.qs[i].n+(k==='t'?' 句':' 题'));
+      root.querySelector('#fbStep').onchange=e=>showStep(Number(e.target.value));
+      if(focus)root.querySelector('#fbSetReason')?.scrollIntoView({block:'start'});
+    }
     function act(v){
       const [a,n]=v.split(':');
       switch(a){
         case 'reload':home();break;
+        case 'set':startSet(n,Number(v.split(':')[2]));break;
+        case 'step':showStep(Number(n));break;
+        case 'redo':case 'choose':{
+          const {rec}=activeSet;
+          if(a==='redo')delete rec.done[rec.i];
+          else if(!rec.done[rec.i])rec.done[rec.i]=n;
+          showStep(rec.i,a==='choose');break;
+        }
         case 'formats':{
           const first=root.querySelector('.ew-tpl');
           const heading=first?.closest('.fb-group')?.previousElementSibling;
@@ -655,7 +733,8 @@ window.FieldLessons = (() => {
           break;
         }
         case 'engtab':{
-          const next=n==='write'?'write':'read';
+          const next=Object.hasOwn(sections,n)?n:'read';
+          seq++;
           if(next===engTab){view='home';renderHome(0);break;}
           engTab=data.engTab=next;save();view='home';renderHome(0);
           break;
@@ -794,8 +873,6 @@ window.FieldLessons = (() => {
             save();
           }
           renderQuiz(0);
-          const box=root.querySelector('#fbReason');
-          if(box&&box.getBoundingClientRect().top>innerHeight*.55)box.scrollIntoView({block:'start'});
           break;
         }
         case 'next':{

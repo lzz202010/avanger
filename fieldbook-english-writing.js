@@ -20,7 +20,6 @@ window.FieldEnglishWriting = (() => {
   };
 
   const data = () => window.WR2 || { core: [], big: [], small: [], samples: {} };
-  const sampleMap = () => data().samples || {};
 
   const SUFFIX = /\s*[（(](?:校订版|按核心句式仿写|高分范文|原文|第一段标准示范|\d+\s*词)[）)]\s*$/;
   function cleanTitle(raw) {
@@ -46,8 +45,8 @@ window.FieldEnglishWriting = (() => {
     const kind = String(key).startsWith('l-') ? 'small' : 'big';
     const kindLabel = kind === 'small' ? '小作文' : '大作文';
     const part = kind === 'small' ? 'Part A' : 'Part B';
-    const source = /按核心句式|高分范文/.test(raw) ? '仿写示范' : '参考范文';
-    const label = year ? year + ' 真题' : (isPred ? '预测' : (isReal ? '真题' : (/纯漫画/.test(raw) ? '纯漫画' : '范文')));
+    const source = papers[key] ? "独立示范" : /按核心句式|高分范文/.test(raw) ? '仿写示范' : '参考范文';
+    const label = extras[key] ? '拓展' : year ? year + ' 真题' : (isPred ? '预测' : (isReal ? '真题' : (/纯漫画/.test(raw) ? '纯漫画' : '范文')));
     return {
       key: String(key), raw, title, topic: stripPrefix(title),
       year, isReal, isPred, kind, kindLabel, part, source, label,
@@ -184,58 +183,269 @@ window.FieldEnglishWriting = (() => {
 
   // 先判断写作任务，再找范文中真正值得迁移的句子。
   const routes = {
-    'l-play2025':['邀请','介绍短剧和邀请参演是两个任务。先交代改编来源，再把对方的特长和一个具体角色连起来。','Would you like to play the lead role in our adaptation of Journey to the West?','c2','p8'],
     'l-invite2018':['邀请','毕业典礼有时间、地点，还要明确希望专家做什么。把发言主题写进邀请句。','We would be delighted if you could share your experience with our graduates.','c2','p8'],
-    'l-food2022':['邀请','美食节的亮点要让收信人感兴趣。写一项能亲自参与的活动，再询问能否到场。','You can learn to make dumplings with students from different regions.','c2','p8'],
-    'l-sale2013':['活动通知','义卖信先讲帮助谁，再列同学可以捐什么、送到哪里。','Please bring any books you wish to donate to the student center by Friday.','c2','p9'],
     'l-debate2019':['活动安排','题目问主题和安排。主题写成能辩论的问题，再说明两方怎样展开。','Each team will have three minutes to present its opening argument.','c2','p8'],
-    'l-intro2017':['回复','先回应来信，再把宽泛的中国文化缩成演讲能讲清的一件事。','I plan to focus on how tea is served to guests in different parts of China.','c1','p12'],
     'l-reco2017':['推荐','两处景点各给一个不同理由。把理由和对方的兴趣联系起来。','If you are interested in imperial architecture, the Palace Museum is well worth a visit.','c3','p12'],
-    'l-reco2023':['推荐','先写展览里能体验的具体项目，再解释为什么这位朋友会喜欢。','Since you enjoy programming, you might like the workshop on controlling a robotic arm.','c3','p12'],
-    'l-complaint2012':['投诉','写清买了什么、哪里坏、影响是什么，末尾只提一个明确诉求。','The dictionary shuts down whenever I try to look up a word.','c8','p7'],
     'l-sugg2009':['建议','先表明对禁塑的态度，再给商家或顾客一个可操作的替代方案。','Shops could offer reusable bags at a small discount.','c4','p7'],
     'l-apply':['申请','从申请条件倒推证据。写做过什么，说明它如何证明你合适。','My experience as a volunteer tutor has prepared me to work with students from different backgrounds.','c7','p8'],
     'l-apolog2008':['道歉','先承认忘还 CD，再说哪天、用什么方式归还。解释原因不能代替补救。','I will send it back by express mail tomorrow and cover the postage.','c5','p7'],
     'l-notice2020':['告示','学校活动招募要写任务、条件、报名办法。告示面向多人，不用私人信件的称呼。','To sign up, please email your name and availability to the student union by Friday.','c2','p8','x2'],
-    'l-camp2015':['告示','先写夏令营需要做什么，再反推志愿者要求。最后给出报名截止日。','Volunteers will lead group activities and help children practice English.','c7','p8','x2'],
     'l-minutes':['纪要','把讨论内容和最终决定分开。用过去时记结果，写清谁负责哪项工作。','The committee agreed to use the proceeds to buy books for children in need.','c2','p9','x3'],
     'l-memo':['备忘录','先列收件人和主题，再写一项成员从今天起可以执行的行动。','Please bring your own cup to our weekly meetings.','c4','p9','x4'],
-    'l-thanks2010':['感谢与邀请','点名对方做过的事和实际帮助，再发出具体邀请。两个任务各留一句。','Without your guidance, I would have found it much harder to settle in.','c6','p6'],
-    'l-reply2016':['回复与建议','先回应翻译学习的困难，再给一个能每天执行的练习和检查方法。','Try translating a short paragraph each day and comparing it with a published version.','c4','p7'],
     'l-inquire':['询问','把想知道的信息拆成两个可直接回答的问题。间接问句用陈述语序。','Could you tell me when tickets will go on sale and whether students can get a discount?','c8','p7'],
-    'l-survey2024':['建议与询问','先提调查地点或分工，再问搭档的意见。别把合作邮件写成单方面通知。','I suggest we photograph the buildings first. Could you interview the local residents?','c4','p7'],
-    'l-con2011':['祝贺与建议','先祝贺录取，点出对方为此付出的努力，再给一条大学生活建议。','Your hard work has paid off, and I am delighted to hear the news.','c8','p6'],
-    'l-flat2014':['生活沟通','把生活习惯写成具体时间，再询问室友的偏好，给协商留余地。','I usually go to bed at eleven. Would that work for you?','c1','p6'],
-    's-elder2025':['多选调查','看电视和散步的比例相加已超过 100%。按受访者分别报告活动，不能写成互斥的时间份额。','Watching TV was the most popular activity, reported by 90.8% of respondents, followed by walking at 68.3%.','c10','p2'],
-    's-labor':['多选调查','一人可报告多种收获。先并列知识和能力两项，再解释为什么实践能把知识转成技能。','Over four in five students reported an improvement in their practical skills.','c10','p10'],
-    's-ex2021':['多选调查','题目比较锻炼方式。找最常见的两项，从场地、器材或时间门槛解释差异。','One possible explanation is that some activities require little equipment.','c10','p3'],
-    's-parttime2013':['分组比较','横轴是不同年级。比较大一和大四，不把横向调查写成同一批学生四年的变化。','Seniors were more likely than freshmen to have a part-time job.','c10','p10'],
     's-pay':['构成比例','先找同年的前两项，用倍数或百分点表达差距。','Mobile payments accounted for twice the share of credit card payments.','c10','p2'],
     's-commute':['构成比例','先按交通工具比较份额，再从费用、距离或换乘解释选择。','Travel time may influence how people choose to get to work.','c10','p3'],
     's-news':['构成比例','先写学生从哪里获取新闻，再解释渠道为什么适合碎片时间。','Students can check the latest headlines on their phones between classes.','c10','p10'],
     's-dining':['构成比例','先比较就餐选择，解释时紧扣上班族的午休时长与预算。','A short lunch break may make convenience a priority for office workers.','c10','p11'],
-    's-spring2015':['构成比例','先看支出占比最大的项目。百分比描述预算分配，不代表每户实际花费。','The chart shows how households allocated their holiday budgets.','c10','p2'],
     's-ev':['双线变化','两条线一升一降，先核对单位和终点，再用 while 串起对照。','Sales of electric cars rose while those of fuel-powered cars fell.','c9','p1'],
-    's-grad2019':['去向变化','时间只有两个节点。按去向对比占比变化，不把占比下降写成人数减少。','The proportion of graduates pursuing further study increased over the period.','c9','p1'],
     's-diet':['结构变化','先找下降最多的一类。49% 到 39% 减少了 10 个百分点。','The share of grain fell by ten percentage points.','c9','p1'],
     's-onlineedu':['规模变化','先核对人数单位，再选起点和终点。写原因时解释什么降低了上课门槛。','Online courses allow people to study without having to travel to a classroom.','c9','p4'],
-    's-car2011':['份额变化','比较品牌市场份额的升降，不能由份额直接推出绝对销量。','The market share of domestic brands increased over the period.','c9','p1'],
-    's-pop2014':['人口变化','抓住城乡人口两条线的方向，再判断终点是否已经交叉。','The urban population grew while the rural population declined.','c9','p1'],
-    's-express2022':['总量与部分','先辨认农村业务量是全国总量的一部分。可以比较增速，不能把两者相加。','Parcel deliveries increased both nationwide and in rural areas.','c9','p4'],
     's-ev-combo':['图表与漫画','人物说的是个人体验，图表说的是市场趋势。把体验写成一种可能原因。','Lower running costs may help explain the increase in electric car sales.','c12','p5','t2'],
     's-hsr-combo':['图表与漫画','先写乘客感受，再写数据。个人评价不能直接当作所有乘客的共同态度。','The passenger’s comment illustrates one advantage of high-speed rail.','c12','p5','t2'],
     's-dream':['漫画寓意','先写人物做了什么，再从行动与困难的对照中提出观点。','The picture suggests that persistence matters most when progress seems slow.','c12','p5','t2']
   };
+  // 英二题目以 e2/d/<年>.js 的 w47 和 w48 为准。沿用同题旧键，避免串用其他卷的已读记录。
+  // signal 只摘任务动词。日期、活动和例子是范文自拟，不能反推成题干条件。
+  const papers = {};
+  function letter(key,year,title,signal,cue,recipient,opening,body,end,group,task,name='Li Ming'){
+    const en=recipient ? 'Dear '+recipient+',\n\n'+[opening,body,end].join('\n\n')+'\n\nYours sincerely,\n'+name
+      : 'Notice\nJune 10\n\n'+[opening,body,end].join('\n\n')+'\n\nThe Students’ Union';
+    papers[key]={title:year+' 真题 · '+title,signal,en};
+    routes[key]=[recipient?'邮件 / 书信':'告示',cue,opening,group,task,recipient?'x1':'x2'];
+  }
+  letter('l-play2025',2025,'名著短剧邀请','introduce the play → invite John to take part',
+    'take part 要给 John 一件能做的事。先写原著和一幕情节，再用他的特长引出角色。只请他坐台下看会漏掉第二问。',
+    'John','We are putting on a short play based on Journey to the West. Would you like to play the Monkey King?',
+    'In our play, the Monkey King must find a way to borrow a magic fan to put out a fire. I thought of you because you made everyone laugh in our last English class. The part calls for exactly that sense of humor.',
+    'We will rehearse in the school hall on Friday afternoon. Can you join us? I can send you the script today. You could change some lines to suit your style.','c2','p8');
+  letter('l-survey2024',2024,'古镇老屋保护调研','put forward your plan → ask for his opinion',
+    'plan 要能执行。选两栋老屋，问维修难点，整理成表。收尾让 Jack 评价取样方案，别只给他派活。',
+    'Jack','For our survey on protecting old houses, I suggest we start with two homes in the same street.',
+    'We could choose one that has been restored and another that still needs repairs. With permission, we could take photos and ask the owners about the cost of repairs. I can then put the answers in a table so that we can compare the problems they face.',
+    'What do you think of this plan? Should we also talk to a local builder before our visit? I would be glad to hear any other ideas you have.','c4','p7');
+  letter('l-reco2023',2023,'艺术展还是机器人展','make a suggestion → give your reasons',
+    'David 在两个展中选一个。先替他选，再把兴趣和现场能做的事接起来。比写“很有名”多一个能打动他的理由。',
+    'David','If you have time for only one show this Sunday, I would go to the robot show.',
+    'You told me that your little robot still has trouble picking things up. At the show you can try operating a robotic arm and see how the fingers close around different objects. You can even ask the engineers how to keep the arm from dropping a glass.',
+    'I think you will come home with a few ideas for your own project. Would you like me to go with you? We could meet at the entrance at ten.','c3','p12');
+  letter('l-food2022',2022,'校园美食节邀请','introduce the food festival → invite international students',
+    '收件人是一群留学生，题面仍要求 email。交代活动时间和地点，再写亲手包饺子、分享食谱等参与方式。',
+    'international students','Please join us for our campus food festival in the main square at ten this Saturday morning.',
+    'Students from different parts of China will prepare their favorite dishes and tell the stories behind them. At our table, you can learn to make dumplings and try two different fillings. We will provide all the ingredients.',
+    'You are also welcome to bring a recipe from home and teach us how to make it. Please let me know by Thursday if you would like a table. We look forward to tasting your favorite dishes together.','c2','p8');
+  letter('l-online2021',2021,'邀请 Jack 参加线上会议','invite him to participate → tell him the details',
+    'online 决定细节。把地点换成入会链接，给 Jack 一个具体发言任务，再说清时间和时区。',
+    'Jack','Would you like to join our online meeting on campus life this Friday at 7 pm Beijing time?',
+    'We hope to find ways to help new international students settle in. Could you spend five minutes talking about your first week here? Your experience of finding a place to live would be especially useful. We will then take questions and collect suggestions for a short guide.',
+    'The meeting will last about forty minutes. If you are free, please reply by Wednesday and I will send you the link. I hope you can join us.','c2','p8');
+  letter('l-tour2020',2020,'介绍古迹与游览提示','tell them about the site → give tips for the tour',
+    '先给古迹一个看点。再由现场条件推注意事项，路远就穿舒服的鞋、户外就带水。这是写给留学生的邮件。',
+    'international students','On Saturday we will visit the Palace Museum in Beijing, once home to Chinese emperors.',
+    'We will walk through the main halls and end our tour in the imperial garden. Look closely at the small animals on the roofs. Our guide will explain why some buildings have more of them than others.',
+    'Please wear comfortable shoes as we will be walking for two hours. Bring some water and a hat, too. Let us meet at the school gate at eight in the morning. Our guide will be there to answer your questions.','c4','p7');
+  letter('l-traffic2019',2019,'城市交通辩论赛方案','city traffic → suggest a topic with reasons → arrangements',
+    '题面把范围锁在城市交通。用 Should 开头拟一个正反都能说的题，解释争议，再安排时间与赛制。',
+    'Professor Smith','For our debate on city traffic, I suggest the question “Should cars be banned from the city center on weekends?”',
+    'This issue affects many students. Some want safer streets for walking and cycling, while others depend on cars to visit family. Both sides should have plenty to say.',
+    'I have booked the lecture hall for Friday afternoon. Each team will have three minutes to present its case, followed by questions from the audience. Please let me know if this arrangement works for you. I can send both teams the rules tomorrow morning.','c2','p8','Zhang Wei');
+  letter('l-cancel2018',2018,'取消拜访与改约','apologize and explain → suggest a future meeting',
+    '第一问有两个动作，道歉后要交代原因。第二问给出可选的新日期，让教授能直接回复。',
+    'Professor Smith','I am sorry that I have to cancel my trip and cannot visit you as planned next Friday.',
+    'My university has moved a final exam to that morning, so I must stay on campus. I know you set aside time to discuss my research, and I apologize for the trouble this change may cause.',
+    'Would it be possible to meet the following Monday afternoon instead? If another time suits you better, I would be happy to change my plans. Thank you for your understanding. I look forward to seeing you soon.','c5','p7');
+  letter('l-intro2017',2017,'接受中国文化演讲邀请','accept the invitation → introduce the key points',
+    '先明确答应。key points 用一个主题拆两个要点，比如以茶待客，讲如何泡茶、如何敬茶。',
+    'Professor Williams','Thank you for inviting me to speak to your international students. I would be delighted to give a talk on Chinese tea culture.',
+    'I will first show how to prepare green tea and explain why the temperature of the water matters. Then I will describe how families welcome guests with tea. Two students can help me demonstrate how to offer and receive a cup politely.',
+    'I hope this will give everyone a chance to take part. Could you please arrange a small table for the demonstration? I will bring the cups and tea.','c1','p12');
+  letter('l-reply2016',2016,'感谢祝贺与翻译建议','thank him → give advice on translation',
+    '第一句感谢 Jack 祝贺获奖。建议写成可重复的练习，每天译一段，和译本比，再改一句。',
+    'Jack','Thank you for your kind words about my translation prize. I am glad you want to try translating too.',
+    'Start with a short story that you enjoy. Translate one paragraph each day without looking at the published translation. Then compare the two versions and underline one sentence that sounds more natural in the book. Try to work out why the translator chose those words.',
+    'The next morning, translate that sentence again from memory. Send me your first attempt if you would like some feedback. I would love to read your work.','c4','p7');
+  letter('l-camp2015',2015,'夏令营招募志愿者','write a notice → introduce activities → call for volunteers',
+    'notice 用标题，省去 Dear。先介绍高中生能参加的活动，再招人带队，把任职条件和报名办法写清。',
+    '','Our university is looking for volunteers for a summer camp for high school students from July 10 to 15.',
+    'Campers will visit laboratories, attend short lectures and work in teams to build model bridges. We need volunteers to guide groups around campus and help students test their bridges. Applicants should be patient, enjoy working with teenagers and be available throughout the camp.',
+    'To apply, please bring a short introduction to the student union office by June 25. We will hold a training session on July 5. Come and help our visitors feel at home!','c7','p8');
+  letter('l-flat2014',2014,'与室友沟通生活习惯','tell him about your habits → ask for advice about living there',
+    '习惯给出具体作息，再向当地室友请教生活问题。只问他能不能接受你的作息，还没问到当地生活建议。',
+    'John','I am looking forward to sharing an apartment with you. Let me tell you a little about my daily routine.',
+    'I usually get up at seven and go to bed before eleven. I like cooking dinner at home and always clean the kitchen afterwards. If I study late, I use headphones so that I do not disturb anyone.',
+    'Since you know the neighborhood well, could you recommend a good place to buy fresh vegetables? I would also appreciate any advice on getting to campus by bus. Thanks for helping me settle in.','c1','p6');
+  letter('l-sale2013',2013,'班级慈善义卖邮件','inform them about the details → encourage participation',
+    '向同学发邮件，开头点明钱帮谁。给有闲置物品和没有物品的同学各一种参与办法。',
+    'classmates','Our class will hold a charity sale on the school square this Saturday to buy books for children in need.',
+    'The sale will run from nine in the morning until noon. If you have books or toys in good condition, please bring them to our classroom by Friday. We will sort them and put a price on each item that afternoon.',
+    'Even if you have nothing to donate, you can help us set up tables or sell books. Please join us and invite your friends along. Every book we sell will make a difference.','c2','p9');
+  letter('l-complaint2012',2012,'投诉电子词典','make a complaint → demand a prompt solution',
+    'prompt 要体现在时间上。说明故障如何复现和影响，再明确要求限期换货，避免只抱怨服务。',
+    'Sir or Madam','I am writing about the electronic dictionary I bought from your online store last week.',
+    'The screen goes blank whenever I try to look up a word. I have charged the battery fully and restarted the dictionary several times, but the problem remains. I need it for a translation course starting next Monday.',
+    'Please arrange a replacement this week and send me a return label for the faulty unit. I have attached my receipt and a photo of the screen. I look forward to your prompt reply.','c8','p7','Zhang Wei');
+  letter('l-con2011',2011,'祝贺升学与入学准备','congratulate Li Ming → prepare for university life',
+    '祝贺一句就够，建议要能在入学前行动。题中 Li Ming 是收件人，署名要与称呼分开。',
+    'Li Ming','Congratulations on getting into university! I know how hard you worked for this opportunity.',
+    'Before you leave home, try making a budget for your first month. List the cost of meals, books and transport, and set aside a little money for emergencies. I also suggest you look at the campus map and find your dormitory and classrooms in advance.',
+    'These small preparations will make your first week easier. If you have any questions, give me a call. I am so happy for you! I hope we can celebrate together this weekend.','c8','p6','Zhang Wei');
+  letter('l-thanks2010',2010,'感谢接待并邀请来华','express thanks → welcome a visit to China',
+    '写出对方帮过的一件事，再说它解决了什么困难。第二问把 welcome 落成一次具体的来华邀请。',
+    'Paul','Now that I am back in China, I want to thank you for making me feel at home during our exchange program.',
+    'I still remember how you met me at the airport and showed me around the office. Thanks to your introductions, I quickly got to know the team and felt comfortable speaking English at work.',
+    'I hope you can visit China this autumn. I would love to show you around Beijing and take you to my favorite local restaurant. Please let me know when you are free. My family would love to meet you.','c6','p6','Zhang Wei');
+  function chart(key,year,title,signal,cue,lead,why,close,task){
+    const page=year>=2020?14:year===2012||year===2015?16:15;
+    papers[key]={title:year+' 真题 · '+title,signal,fig:'e2/figs/'+year+'-w48-p'+page+'.webp',en:[lead,why,close].join('\n\n')};
+    routes[key]=[year<=2012?'至少 150 词':'约 150 词',cue,lead.split(/(?<=\.) /)[0],[2010,2011,2014,2017,2019,2022,2023].includes(year)?'c9':'c10',task];
+  }
+  chart('s-elder2025',2025,'老年人休闲活动调查','多选调查 · 看电视 90.8% / 散步 68.3%',
+    '前两项相加超过 100%，分母是受访者。两件事都能独自做，拿下棋需要搭档作对照，最后就知道社区能帮什么。',
+    'In a survey of older residents in one community, 90.8% reported watching TV and 68.3% reported going for walks. Gardening and reading were less common, at 34.7% and 31.8% respectively. Only 18.4% said they played chess.',
+    'One reason for the popularity of the first two activities may be that people can do either of them at short notice. Someone with half an hour to spare can turn on the TV or take a walk around the block. A game of chess, on the other hand, usually requires a partner. Finding someone who is free at the same time can be difficult.',
+    'The community could set up a chess corner with regular meeting hours. This would give residents a chance to meet new friends and try a different activity without having to make plans in advance. A volunteer could welcome beginners and introduce them to other players of a similar level.','p2');
+  chart('s-labor',2024,'劳动实践课的收获','多选调查 · 知识 91.3% / 动手 84.8%',
+    '按标签读数，心情舒畅 54.4%，合作能力 32.6%。用种菜解释前两项为什么常一起出现，再针对合作这一低项提建议。',
+    'Among the students surveyed at one university, 91.3% said they had gained knowledge from practical labor classes and 84.8% reported better practical skills. A smaller group felt happier after class (54.4%), while 32.6% reported better teamwork skills.',
+    'A simple gardening lesson may explain why the first two benefits often go together. Students learn how much water a plant needs and then put that knowledge to use. If the leaves turn yellow, they must check the soil and adjust the amount of water. This process helps them understand the lesson and develop a useful skill. Yet a student can do all this alone.',
+    'To encourage teamwork, teachers could ask groups to care for a shared garden. Students would need to agree on a schedule, divide the work and report any problems to one another. At the end of each week, each group could explain how one joint decision helped its plants grow.','p10');
+  chart('s-health2023',2023,'我国居民健康素养水平','单线变化 · 2012 年 8.80% → 2021 年 25.40%',
+    '只有一条线，找中间的 14.18% 拆成两段。终点约四分之一，可以同时写进步和继续普及的必要。',
+    'The proportion of Chinese residents with adequate health literacy rose from 8.80% in 2012 to 25.40% in 2021. The increase was particularly marked in the second half of the period. The figure reached 14.18% in 2017 and gained over eleven percentage points in the next four years.',
+    'One possible explanation is that useful information has become easier to find. For example, a short video can show people how to read the instructions on a medicine label. They can pause the video and watch a difficult part again. A clear demonstration like this may be easier to remember than a long list of technical terms.',
+    'Even by 2021, however, only about one in four residents met the standard. Community centers could offer practical workshops where people can ask questions and learn to check the source of information. Participants could bring a leaflet from home and practice identifying who wrote it and when it was published.','p4');
+  chart('s-express2022',2022,'全国及农村快递业务量','总量与部分 · 2018–2020 年 / 十亿件',
+    '农村已经算在全国内。用 15 到 30 写翻倍，单位直接用 billion。想到村里寄货也收货，就能写出两个场景。',
+    'The number of parcels handled in China rose from 51 billion in 2018 to 83 billion in 2020. Rural deliveries grew from 12 billion to 30 billion over the same period. In the last year alone, the rural figure doubled from 15 billion to 30 billion.',
+    'The growth in rural areas may reflect changes on both sides of a sale. A family living far from town can order a replacement part online instead of spending a day looking for it in shops. Meanwhile, a farmer can sell fruit directly to customers in distant cities if a delivery service collects orders nearby.',
+    'Reliable local collection points are therefore important. A shop that handles parcels for several nearby villages could reduce travel time for buyers and make it easier for small producers to reach customers. Posting a regular collection schedule would also help farmers pack fresh fruit just before the driver arrives.','p4');
+  chart('s-ex2021',2021,'居民锻炼方式','多选调查 · 独自 54.3% / 和朋友 47.7%',
+    '同一个人可以独自跑步，也可以周末约朋友。把两者共同的灵活性与团体活动固定的时间对照。',
+    'In a survey of how people exercise in one city, 54.3% said they exercised alone and 47.7% did so with friends. The figures for exercising with family members and joining group activities were 23.9% and 15.8% respectively.',
+    'Flexibility may help explain these differences. A person who finishes work late can still go for a short run without waiting for anyone. On weekends, the same person might enjoy a walk with a friend. Arranging a game for a whole team is more difficult because each member has a different schedule. A fixed starting time may leave some people out.',
+    'Local sports centers could offer short sessions that people can join without booking. This would allow busy residents to enjoy the company of others while keeping control of their own time. For example, a walking group could leave the park entrance every thirty minutes on Saturday and Sunday mornings.','p3');
+  chart('s-read2020',2020,'大学生手机阅读目的','目的分布 · 学习 59.5% / 消磨时间 21.3%',
+    '图上写的是阅读目的，别换成手机使用时长。拿课间查词举例，收尾说明怎样把零碎阅读接回课本。',
+    'Learning was the main purpose of reading on a phone for 59.5% of the students surveyed at one university. Passing the time came second at 21.3%, followed by finding information at 17%. Other purposes accounted for the remaining 2.2%.',
+    'A phone makes it possible to deal with a question the moment it comes up. After a lecture, for instance, a student can look up a new word on the way to lunch and read several examples of how it is used. The same device also offers short stories and articles to fill a few spare minutes while waiting for a bus.',
+    'To make these short reading sessions more useful, students could save unfamiliar words and review them alongside their textbooks at the end of the day. This would help connect scattered examples with a longer lesson. They could also share one useful example with a classmate and explain how the word fits the context.','p10');
+  chart('s-grad2019',2019,'本科毕业生去向','两年对比 · 就业占比下降 / 升学占比上升',
+    '先写两条反向变化。创业从 1.3% 到 2.6%，翻倍后仍是小项。占比下降无法推出就业人数下降。',
+    'At one university, the share of graduates entering employment fell from 68.1% in 2013 to 60.7% in 2018, while the share continuing their studies rose from 26.3% to 34%. The proportion starting a business doubled but remained small at 2.6%.',
+    'The appeal of further study may depend on the kind of work students hope to do. A student who enjoys laboratory research, for example, may need more training before joining a research team. Another student may already have the practical skills an employer needs and prefer to start earning a salary immediately. For many graduates, starting a business also involves financial risks.',
+    'Universities could invite recent graduates from each group to discuss their first year after college. Hearing what each choice involves would help students make decisions that suit their own goals. The speakers could also explain how much time and money they needed to get started and what surprised them.','p1');
+  chart('s-food2018',2018,'选择餐厅的关注因素','构成比例 · 特色 36.3% / 价格 8.4%',
+    '特色排第一但不到一半，写 largest share，别写 majority。让一桌朋友选餐厅，解释为何特色比价格更容易被提起。',
+    'Distinctive features accounted for the largest share of responses in a survey of how people chose restaurants in a city in 2017. The figure was 36.3%, followed by service at 26.8% and the dining environment at 23.8%. Price accounted for only 8.4% of responses.',
+    'When friends decide where to meet, a dish that they cannot easily make at home may give them a reason to choose one restaurant over another. Once they arrive, friendly service and a quiet table can make it easier to enjoy a long conversation. A small difference in price may matter less on such an occasion.',
+    'A restaurant owner with a limited budget could start by improving one signature dish and training staff to explain what makes it special. This may attract customers without relying on constant discounts. For instance, a short story about the local ingredients could give visitors something to remember after they leave.','p11');
+  chart('s-museums2017',2017,'博物馆数量与参观人次','双单位 · 2013–2015 年 / 家与十万人次',
+    '图例比线的高低更重要。7800 个十万人次约 7.8 亿人次。用约数写各自变化，不能直接把两条线相减。',
+    'From 2013 to 2015, museum visits in China rose from roughly 640 million to about 780 million. The number of museums also increased, from around 4,200 to about 4,600. Between 2014 and 2015, visits continued to rise while the number of museums changed very little.',
+    'An existing museum can attract more visitors by giving people reasons to return. For example, a family that has already seen the permanent collection may come back for a special exhibition on local history. Weekend workshops can also bring the same children back several times. Each visit adds to the total even if the building stays the same.',
+    'In my view, museums should devote resources to changing exhibitions and educational activities as well as new buildings. A varied program can keep a familiar place interesting for local families. They might even invite visitors to vote on the next exhibition and suggest topics for future workshops.','p4');
+  chart('s-tour2016',2016,'大学生旅游目的','构成比例 · 欣赏风景 37% / 缓解压力 33%',
+    '前两项只差 4 个百分点，合计 70%。用一次周末徒步把看风景和减压串起来，再给出行建议。',
+    'Enjoying the scenery and reducing stress together accounted for 70% of the reasons given for travel by students at one university. The two figures were close, at 37% and 33% respectively. Making friends accounted for 9% and becoming more independent for 6%.',
+    'It is easy to see why scenery and relaxation appeal to students. After a week of classes and assignments, even a short walk by a lake can offer a welcome change from a crowded library. A quiet afternoon outdoors also gives students time to talk to friends without thinking about deadlines. An expensive trip is hardly necessary for these purposes.',
+    'Student clubs could organize short weekend trips to nearby parks. Leaving time for a slow walk and a picnic may meet these needs better than rushing from one attraction to another. Asking students to choose the route together would also give them a chance to practice making decisions.','p2');
+  chart('s-spring2015',2015,'春节假期花销','构成比例 · 礼物 40% / 其余各 20%',
+    '三个 20% 合用 each。花销分布没有时间轴，评论从送礼的场景落到量力而行，不猜明年总额。',
+    'Gifts accounted for 40% of spending during the Spring Festival in one Chinese city. Meals with family and friends, transport and other expenses each made up 20%. Residents therefore spent as much on gifts as on meals and transport combined.',
+    'A visit to relatives often involves choosing something for several generations of a family. Someone returning home may buy tea for grandparents, fruit for parents and books for children. Even when each item costs little, the total can grow quickly. By contrast, several family members may share the cost of a meal or travel together in one car.',
+    'In my view, the value of a gift lies in the thought behind it. Setting a budget before shopping can help people choose something personal while leaving enough money for the trip home. For example, a carefully chosen book may mean more to a child than a much more expensive toy.','p2');
+  chart('s-pop2014',2014,'城乡人口变化','两线靠近 · 2010 年城镇 666 / 乡村 674 百万人',
+    '末年再做一次减法，乡村仍多 800 万。最省事的表达是 the gap narrowed，别写城镇已经反超。',
+    'Between 1990 and 2010, the urban population of China rose from 300 million to 666 million, while the rural population fell from 834 million to 674 million. The gap narrowed to just eight million in 2010, with the rural population still slightly larger.',
+    'Work and education may explain part of this shift. A young person may move to a city to study and then stay after finding a job nearby. If other family members later move there as well, demand for housing and schools can grow quickly. Meanwhile, people who remain in villages still need access to basic services.',
+    'In my view, planning should take both groups into account. Cities need affordable homes near workplaces, while reliable transport links can help rural residents reach schools and hospitals without moving away. Regular buses between towns and villages would also make it easier for families living apart to visit each other.','p1');
+  chart('s-parttime2013',2013,'学生兼职情况','分组比较 · 大一 67.77% / 大四 88.24%',
+    '四个年级各有自己的分母。先比较首尾两组，拿毕业前求职解释差距，别写成跟踪了同一批人四年。',
+    'At one university, 88.24% of seniors had a part-time job, compared with 67.77% of freshmen. The figures for students in their second and third years were very similar, at 71.13% and 71.93% respectively.',
+    'The difference between seniors and freshmen may have something to do with the approaching job search. A senior applying for a teaching position can use experience as a tutor to show how they explain difficult ideas. A freshman, meanwhile, may still be learning to manage a full course schedule and find time for other activities. Earning some extra money may appeal to both groups.',
+    'The university could offer a list of jobs with flexible hours and clear descriptions of the skills involved. This would help students choose work that supports their studies without taking too much time away from class. It could also ask employers to offer shorter shifts during exam periods, when students need more time to prepare.','p10');
+  chart('s-satisfaction2012',2012,'不同年龄组的工作满意度','同列比较 · 41–50 岁不满意 64% / 50 岁以上 10%',
+    '锁定“不满意”这一列。中间组满意是零，另有 36% 说不清，所以不能写全员不满。先调查原因再提改进。',
+    'The table compares job satisfaction among three age groups in a company. Dissatisfaction was highest among employees aged 41 to 50, at 64%, compared with 33.3% among those aged 40 or younger and 10% among those over 50. None of the employees in the middle group reported being satisfied, although 36% were unsure.',
+    'One possible explanation is that experienced employees in their forties may be asked to train new staff while keeping up with their own work. If the extra effort receives little recognition, some may feel that their contribution is overlooked. The table alone, however, cannot tell us whether this is what happened at the company.',
+    'Managers could begin by asking employees in each age group to describe their biggest concerns in an anonymous survey. They could then discuss possible changes to workloads and repeat the survey after a few months to see whether the changes have helped. Publishing a brief summary of the responses would show employees that the company takes their concerns seriously.','p11');
+  chart('s-car2011',2011,'轿车品牌市场份额','两年对比 · 国产与日系品牌排名互换',
+    '纵轴是份额，柱顶没有精确数值，用 about。先报两年的领先者，再解释买车后在哪里修车如何影响选择。',
+    'In 2008, Japanese brands held about 35% of the Chinese car market, compared with roughly 26% for domestic brands. By 2009, domestic brands had moved ahead with just over 30%, while the Japanese share had fallen to around 26%. American brands saw only a slight change in their share of the market.',
+    'One factor that may influence buyers is the cost of owning a car over several years. A family choosing between two similar models might prefer the one that can be repaired close to home. If spare parts for a domestic model are easy to obtain, the family may save both time and money whenever the car needs repairs.',
+    'In my view, manufacturers should pay as much attention to service after a sale as to the price in the showroom. A dependable repair network can give new customers confidence and encourage existing customers to recommend a brand to friends. A clear estimate of repair costs could be a useful first step towards building that trust.','p1');
+  chart('s-phone2010',2010,'手机订阅量变化','双组比较 · 2000–2008 年 / 十亿份订阅',
+    '先读横轴起点 2000，再找两组交换位置的 2003。2008 年约为四倍。subscriptions 指订阅量，一个人可能有多个号码。',
+    'The chart compares mobile phone subscriptions in developing and developed countries from 2000 to 2008. Developing countries started with fewer subscriptions but moved ahead in 2003. By 2008, they had about four billion subscriptions, roughly four times the figure for developed countries.',
+    'The rapid growth in developing countries may reflect the value of a mobile phone in places where fixed telephone lines are hard to install. A shop owner, for example, can use a mobile phone to check prices and arrange deliveries without having to travel to a nearby town. As basic phones become less expensive, more small businesses may find that the savings on travel easily cover the cost of a subscription.',
+    'In my view, the next challenge is to make sure people can use their phones reliably. Extending network coverage to remote villages and offering affordable plans would help more families and businesses benefit from easier communication. A connection that works only in town is of limited use to a farmer working far away.','p4');
+  // 保留跨卷练习的原 id 与已读状态，去掉“英二真题”暗示。
+  const extras = {
+    'l-invite2018':'毕业典礼邀请','l-reco2017':'推荐长城和故宫','l-debate2019':'低碳辩论安排',
+    'l-notice2020':'唱歌比赛告示','l-sugg2009':'禁塑令建议','l-apolog2008':'忘还音乐 CD 道歉信'
+  };
+  const cartoon = {
+    title:'纯漫画 · 坚持梦想',
+    en:'In the picture, two climbers are resting on a mountain. One is so tired that he wants to give up. His companion suggests taking a short break and then continuing the climb. They face the same difficulty but see different ways of dealing with it.\n\nThe second climber understands that feeling tired is often a reason to change our pace. A student struggling to read a long novel in English may have a similar experience. Trying to finish a chapter every night can soon become discouraging. Reading two pages a day instead may allow the student to enjoy the story and gradually build the habit of reading.\n\nTo me, the lesson is simple. When a goal seems out of reach, we can choose a smaller step, take the rest we need and try again tomorrow.',
+    zh:'画中，两位登山者正在山上休息。一人累得想放弃，同伴建议稍事休息再继续。同样的困难，两人看到了不同的应对办法。\n\n第二位登山者明白，疲惫常常意味着需要调整节奏。艰难阅读英文长篇小说的学生可能也有类似经历。每晚硬读一章很快就会让人泄气。改为每天两页，反而能享受故事，逐渐养成阅读习惯。\n\n我得到的启发很简单。目标看似遥远时，我们可以缩小步子，充分休息，明天再试。'
+  };
+  function sampleMap(){
+    const map={...data().samples,...papers,'s-dream':cartoon};
+    for(const [key,title] of Object.entries(extras)){
+      if(map[key])map[key]={...map[key],title};
+    }
+    return map;
+  }
+  const titleOf=key=>sampleMap()[key]?.title;
+  const templateEdits={
+    x1:['书信与邮件','称呼、两个任务与落款'],
+    x2:['告示','活动介绍与招募 · 2015 夏令营'],
+    t1:['图表作文','先判分母与时间，再选数据句'],
+    t2:['漫画与组合题','人物动作、图表证据与评论'],
+    c12:['图表收尾与漫画','从图中挑一项作建议，谨慎预测']
+  };
+  const templateItem=item=>templateEdits[item.id]?{...item,title:templateEdits[item.id][0],tag:templateEdits[item.id][1]}:item;
+
+  function conciseTemplate(key,c){
+    const link=(id,label)=>btn(c,label,'fb-link','ewtpl:'+id);
+    const example=(id,label)=>btn(c,label+' →','fb-link','ewsamp:'+id);
+    const row=(label,cn,line,action)=>'<h3>'+label+'</h3><p>'+cn+'</p><p class="fb-rule" lang="en">'+line+'</p>'+action;
+    if(key==='x1')return '<div class="wfmt">Dear John,<br><br>第一问　目的与具体内容<br>第二问　对方要做什么，或你能提供什么<br><br>Yours sincerely,<br>Li Ming</div><p>姓名和署名以卷面为准。给熟人直接说事，给不知姓名的客服用 Dear Sir or Madam。</p>'+
+      row('invite / participate','活动写一幕就够，重点给对方一个具体角色。','Would you like to play the Monkey King in our school play?',example('l-play2025','看短剧邀请'))+
+      row('suggest / plan / ask for an opinion','给建议写做法和效果。共同制订计划时，再问对方是否同意。','I suggest we interview the owners first. What do you think of this plan?',example('l-survey2024','看调研计划'))+
+      row('recommend / give reasons','先选，再把朋友的兴趣接到一项具体体验。','Since you enjoy building robots, you might like to try the robotic arm.',example('l-reco2023','看二选一'))+
+      row('apologize / suggest a meeting','交代原因后给出新的可选时间。','Would it be possible to meet next Monday instead?',example('l-cancel2018','看取消拜访'))+
+      '<h3>按任务查句</h3><div class="fb-actions">'+['书信骨架','活动','推荐','建议','道歉','感谢','人物','投诉与询问'].map((t,i)=>link('c'+(i+1),t)).join('')+'</div>';
+    if(key==='x2')return '<div class="wfmt">Notice<br>June 10<br><br>活动与对象<br>任务和条件<br>报名方式与截止时间<br><br>The Students’ Union</div>'+
+      row('先看 write a notice','多人收信也可能要求 email。明确写 notice 才省略 Dear，开头直说找什么人。','We are looking for volunteers to guide high school students around campus.',example('l-camp2015','看夏令营告示'))+
+      row('让人知道如何行动','把报名动作、地点和时间放在同一句里。日期可按题设调整。','Please sign up at the student union office by June 25.',link('c7','查志愿者条件'))+
+      '<div class="fb-actions">'+example('l-food2022','对照多人邮件')+'</div>';
+    if(key==='t1')return '<p class="wlead">先读图题、横轴和单位。首段用两项数字说清差别，中段拿一个生活场景解释，末段给一个可做的建议。</p>'+
+      row('有年份 · 看起点和终点','两组反向变化用 while。末年数值接近时，先做减法再判断有没有反超。','The urban population rose from 300 million to 666 million, while the rural population fell from 834 million to 674 million.',example('s-pop2014','看城乡人口'))+
+      row('同一整体 · 比份额','能加成一个整体时用 account for。遇到相同的数字用 each 合写。','Gifts accounted for 40% of spending. Meals, transport and other expenses each made up 20%.',example('s-spring2015','看春节花销'))+
+      row('多选调查 · 分别报人数比例','两项相加超过 100%，改用受访者作主语。','Of those surveyed, 90.8% reported watching TV and 68.3% reported walking.',example('s-elder2025','看老年休闲'))+
+      row('中段与收尾 · 解释差距','从低项倒推困难。下棋需要搭档，社区就可以安排固定活动。','Finding a partner can be difficult. The community could set up a chess corner with regular meeting hours.',link('c12','查评论句'))+
+      '<div class="fb-actions">'+link('c9','动态数据')+link('c10','静态数据')+link('c11','原因表达')+'</div>';
+    if(key==='c12'||key==='t2')return row('图表评论 · 谁能做什么','只有单次调查时，未来趋势缺乏依据。挑一个小项，写改善它的具体建议。','Teachers could ask students to care for a shared garden to help them learn to work together.',example('s-labor','看劳动实践课'))+
+      row('组合题 · 区分人物和数据','车主说省钱是个人体验，销量增长是图表信息。用 may 把二者连成一种可能的解释。','One driver says that an electric car saves her money. Lower running costs may help explain the rise in sales.',example('s-ev-combo','看电动车组合题'))+
+      row('纯漫画 · 把动作换成自己的例子','一人想放弃，一人要休息后继续。把登山换成每天读两页书，说明坚持也能调整节奏。','When a goal seems out of reach, we can choose a smaller step and try again tomorrow.',example('s-dream','看登山漫画'))+
+      '<div class="fb-actions">'+btn(c,'练预测与漫画句','fb-link','ewdrill:c12')+'</div>';
+    return '';
+  }
+
   function routeHtml(key,c){
     const route=routes[key];
     if(!route)return '';
     const [type,cue,line,group,task,template]=route;
     const tpl=template||(key.startsWith('l-')?'x1':'t1');
-    return `<section class="fb-practice ew-route"><small>${esc(type)}　/　下笔前</small>
+    const paper=papers[key];
+    const taskName=data().preds?.find(p=>p.id===task)?.title;
+    const figure=paper?.fig?`<details class="ew-chart"><summary>看原图</summary><img src="${paper.fig}" alt="${esc(paper.title+' '+paper.signal)}"></details>`:'';
+    const head=paper ? `<small>${esc(type)}　·　${paper.fig?'读图':'题意提炼'}</small><p class="ew-signal" lang="${paper.fig?'zh':'en'}">${esc(paper.signal)}</p>${figure}` : `<small>${esc(type)}　/　下笔前</small>`;
+    return `<section class="fb-practice ew-route">${head}
       <p>${esc(cue)}</p><p lang="en" class="fb-rule">${esc(line)}</p>
       <div class="fb-actions">${btn(c,'看格式','fb-link','ewtpl:'+tpl)}
         ${btn(c,'练句式','fb-link','ewdrill:'+group)}
-        ${btn(c,'换题写一篇 →','fb-link','ewwrite:'+task)}</div></section>`;
+        ${btn(c,taskName?'练笔 · '+esc(taskName)+' →':'换题写一篇 →','fb-link','ewwrite:'+task)}</div></section>`;
   }
 
   function homeHtml(ctx) {
@@ -244,7 +454,7 @@ window.FieldEnglishWriting = (() => {
     const kind = c.kind === 'big' ? 'big' : 'small';
     const seen = c.seen && typeof c.seen === 'object' ? c.seen : {};
     const W = data();
-    const tpls = (kind === 'small' ? W.small : W.big) || [];
+    const tpls = ((kind === 'small' ? W.small : W.big) || []).map(templateItem);
     const entries = kindEntries(kind);
     const infos = entries.map(([k, s]) => infoOf(k, s));
     const reals = infos.filter(i => i.isReal).sort((a, b) =>
@@ -278,7 +488,7 @@ window.FieldEnglishWriting = (() => {
         '<div class="fb-group">' + tpls.map(x => tplRow(c, x)).join('') + '</div>'
       : '';
     const realHtml = reals.length
-      ? groupHead('真题范文 · ' + reals.length + ' 篇', '按年份倒序') +
+      ? groupHead('英语二真题 · ' + reals.length + ' 篇', '按年份倒序') +
         '<div class="fb-group">' + reals.map(i => sampRow(c, i.key, i, seen)).join('') + '</div>'
       : '';
     const predHtml = preds.length
@@ -286,11 +496,11 @@ window.FieldEnglishWriting = (() => {
         '<div class="fb-group">' + preds.map(i => sampRow(c, i.key, i, seen)).join('') + '</div>'
       : '';
     const otherHtml = others.length
-      ? groupHead('其他范文 · ' + others.length + ' 篇', '') +
+      ? groupHead('拓展范文 · ' + others.length + ' 篇', '') +
         '<div class="fb-group">' + others.map(i => sampRow(c, i.key, i, seen)).join('') + '</div>'
       : '';
 
-    const note = '<p class="fb-note ew-note">范文用于拆解写法，词数按英文单词统计。</p>';
+    const note = '<p class="fb-note ew-note">真题按本地英语二试卷归类，拓展练习单列。词数为估算。</p>';
 
     return '<div class="ew-page ew-home">' + tabsHtml + (c.shortcuts||'') + featureHtml + tplHtml + realHtml + predHtml + otherHtml + note + '</div>';
   }
@@ -308,7 +518,7 @@ window.FieldEnglishWriting = (() => {
       '<span class="ew-pill ' + (info.source === '仿写示范' ? 'ew-pill-demo' : 'ew-pill-std') + '">' + esc(info.source) + '</span></div>';
     const meta = '<p class="ew-meta"><span>' + esc(info.kindLabel + ' · ' + info.part) + '</span>' +
       '<span class="ew-dot" aria-hidden="true">·</span><span>' + info.words + ' 词</span>' +
-      '<span class="ew-dot" aria-hidden="true">·</span><span>' + esc(info.source) + '</span></p>';
+      '</p>';
     const keyed = enKeyParas(s.en, drillKeys());
     const keybar = '<input type="checkbox" id="ewOnlyKey" class="ew-only-chk">' +
       '<div class="ew-keybar"><span class="ew-legend">句库关联 ' + keyed.keyCount + ' / ' + keyed.total + ' · 下划线标出与句库相近的表达</span>' +
@@ -318,7 +528,7 @@ window.FieldEnglishWriting = (() => {
       '<header class="ew-head-doc">' + kicker +
       '<h1 class="ew-title">' + esc(info.title) + '</h1>' + meta + '</header>' +
       routeHtml(key,c)+(keyed.keyCount ? keybar : '') +
-      '<div class="ew-sample-body"><div class="ew-en">' + keyed.html + '</div>' + zhBlock(s.zh) + '</div>' +
+      '<div class="ew-sample-body">' + (papers[key]?'<h3>完整示范</h3>':'')+'<div class="ew-en">' + keyed.html + '</div>' + zhBlock(s.zh) + '</div>' +
       '<footer class="ew-foot">' + btn(c, '‹ 返回写作目录', 'fb-link', 'directory') + '</footer>' +
       '</article></div>';
   }
@@ -343,14 +553,15 @@ window.FieldEnglishWriting = (() => {
       return '<div class="ew-page">' + topbar(c, '模板 / 句库') +
         '<p class="fb-note">未找到该模板或句库。</p></div>';
     }
-    let html = String(item.html || '');
+    const displayItem=templateItem(item);
+    let html = conciseTemplate(key,c) || String(item.html || '');
     html = html.replace(/<a href="#\/(drill|t)\/([\w-]+)"[^>]*>(.*?)<\/a>/g,
       (_,action,target,label)=>btn(c,label,'fb-link golink',(action==='drill'?'ewdrill:':'ewtpl:')+target));
     html = html.replace(/<div class="wsample"[^>]*data-sample="([^"]+)"[^>]*>\s*<\/div>/g, (m, k) => embeddedSample(k, c));
     const head = '<header class="ew-doc-head">' +
-      '<h1 class="ew-title">' + esc(item.title || item.id) + '</h1>' +
+      '<h1 class="ew-title">' + esc(displayItem.title || item.id) + '</h1>' +
       '<p class="ew-meta"><span class="ew-pill ew-pill-kind">' + esc(item.no || item.id) + '</span>' +
-      (item.tag ? '<span class="ew-dot" aria-hidden="true">·</span><span>' + esc(item.tag) + '</span>' : '') +
+      (displayItem.tag ? '<span class="ew-dot" aria-hidden="true">·</span><span>' + esc(displayItem.tag) + '</span>' : '') +
       '</p></header>';
     return '<div class="ew-page ew-tpl-page">' + topbar(c, '模板 / 句库') + head +
       '<article class="fb-sheet fb-doc">' + html + '</article></div>';
@@ -359,7 +570,7 @@ window.FieldEnglishWriting = (() => {
   function coreHtml(ctx) {
     const c = ctx || lastCtx;
     const core = data().core || [];
-    const rows = core.map(x => tplRow(c, x, 'ew-core-row')).join('');
+    const rows = core.map(x => tplRow(c, templateItem(x), 'ew-core-row')).join('');
     return '<div class="ew-page ew-core-page">' + topbar(c, '核心句库') +
       '<h1 class="ew-title">核心句库 · ' + (core.length || 12) + ' 组</h1>' +
       '<p class="fb-note ew-lead">12 组背诵句覆盖小作文骨架与素材包、大作文数据句、原因与收尾。模板和范文中反复复现，先背句，再按题干拼装。</p>' +
@@ -367,5 +578,5 @@ window.FieldEnglishWriting = (() => {
       '<p class="fb-note ew-note">每组的英文句型可直接抄进考场作文，中文注释说明用法与替换位置。</p></div>';
   }
 
-  return { homeHtml, sampleHtml, tplHtml, coreHtml };
+  return { homeHtml, sampleHtml, tplHtml, coreHtml, titleOf };
 })();

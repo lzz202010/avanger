@@ -273,3 +273,12 @@
 #bookRoot .gz-index{margin:18px 0 28px}
 #bookRoot .gz-index .gz-stencil{font:var(--qfs)/1.85 var(--read);padding:12px 0}
 #bookRoot .gz-practice #gzTry label{display:block;margin-top:12px}
+
+#bookRoot .gz-practice .gz-plan>summary{color:var(--acc)}
+#bookRoot .gz-plan[open]{padding-bottom:8px}
+#bookRoot .gz-plan ol{padding:0;margin:12px 0;list-style:none}
+#bookRoot .gz-plan li{border-left:3px solid var(--wash);padding-left:12px;margin:0 0 16px}
+#bookRoot .gz-plan strong{display:block;line-height:1.6;margin:3px 0 5px}
+#bookRoot .gz-plan small{color:var(--soft);font:500 13px/1.65 var(--sans);display:block;margin-bottom:4px}
+#bookRoot .gz-practice .gz-clue{font-size:calc(var(--qfs) - 1px);color:var(--soft)}
+#bookRoot .gz-material mark{color:inherit;background:linear-gradient(transparent 55%,color-mix(in srgb,#f4bb35 28%,var(--card)) 55%)}

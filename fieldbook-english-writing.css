@@ -243,3 +243,12 @@
   #bookRoot .ew-pad-f button{padding:0 12px}
   #bookRoot .ew-keybar label{min-height:44px}
 }
+
+/* 英二逐年题意与原图 */
+#bookRoot .ew-route .ew-signal{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+#bookRoot .ew-route .ew-signal[lang=en]{font-family:Georgia,"Times New Roman",serif}
+#bookRoot .ew-route .ew-chart{border-bottom:1px solid var(--line)}
+#bookRoot .ew-route .ew-chart summary{min-height:44px;color:var(--acc);cursor:pointer}
+#bookRoot .ew-route .ew-chart img{display:block;max-width:100%;height:auto;margin:0 auto 12px;background:white}
+#bookRoot .ew-route .fb-actions{gap:4px 14px;flex-wrap:wrap}
+#bookRoot .ew-route .fb-link{white-space:normal;overflow-wrap:anywhere;text-align:left}
