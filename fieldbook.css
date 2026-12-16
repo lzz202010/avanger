@@ -371,7 +371,7 @@ html #bookRoot .fb-tabs.fb-engtabs{margin:-4px 0 12px;gap:20px}
 #bookRoot #fbGuide h2{font-size:18px;line-height:1.5;margin:10px 0}
 #bookRoot #fbGuide .fb-deduce{background:var(--bg);border-radius:8px;text-align:center;padding:10px 4px;font:var(--qfs)/1.85 var(--read)}
 #bookRoot .fb-deduce .fb-arrow{color:var(--acc);font-size:14px}
-#bookRoot button.fb-transfer{margin-top:16px;padding-left:12px;border-left:3px solid #e6ae28;line-height:1.8}
+#bookRoot div.fb-transfer{margin-top:16px;padding-left:12px;border-left:3px solid #e6ae28;line-height:1.8}
 #bookRoot .fb-range{position:relative;display:flex;justify-content:space-between;margin:24px 2% 12px;padding:0 19%;font:14px var(--mono);text-align:center}
 #bookRoot .fb-range:before{content:"";position:absolute;inset:3px 0 auto;height:3px;background:linear-gradient(to right,var(--line) 20%,var(--acc) 20% 80%,var(--line) 80%)}
 #bookRoot .fb-range span:before{content:"";display:block;width:9px;height:9px;border-radius:50%;background:var(--acc);position:relative;margin-bottom:6px}
@@ -478,7 +478,6 @@ html #bookRoot .fb-tabs.fb-engtabs{gap:clamp(6px,4vw,26px)}
 #bookRoot .fs-audit>p{font-size:14px;line-height:1.65;margin:5px 0}
 #bookRoot .fs-audit>strong{color:var(--acc);font-size:15px}
 #bookRoot .fs-audit .fb-row{font-size:13px}
-#bookRoot .fb-evidence{width:100%;text-align:center;border-collapse:collapse;font-size:14px}
 #bookRoot .fb-evidence caption{color:var(--soft);padding:8px}
 #bookRoot .fb-evidence :is(th,td){border:1px solid var(--line);padding:5px}
 #bookRoot button.fb-transfer{display:grid;gap:6px;text-align:left;width:100%;padding:16px;border:1px solid var(--line);background:var(--card);border-radius:14px;color:var(--ink);line-height:1.55}
