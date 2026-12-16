@@ -432,6 +432,82 @@ window.FieldEnglishWriting = (() => {
     return '';
   }
 
+  // 三行依次对应示范的三个自然段。方括号只标记换题时替换的内容。
+  const outlines={
+    'l-play2025':[
+      ['邀 John 演孙悟空','Would you like to play [the Monkey King]?'],
+      ['借扇灭火，点出他有幽默感','The part calls for [exactly that sense of humor].'],
+      ['约周五排练，先发剧本','I can send you [the script] today.']],
+    'l-survey2024':[
+      ['同街选两栋，一栋修好一栋待修','I suggest we start with [two homes in the same street].'],
+      ['问维修费，列表比较','ask the owners about [the cost of repairs]'],
+      ['问 Jack 要不要先访工匠','Should we also talk to [a local builder] before our visit?']],
+    'l-reco2023':[
+      ['周日只看一个，选机器人展','I would go to [the robot show].'],
+      ['他抓取有困难，现场试机械臂','you can try [operating a robotic arm]'],
+      ['带回改进思路，约十点同行','We could meet [at the entrance at ten].']],
+    'l-food2022':[
+      ['周六十点，约大家到广场','Please join us for [our campus food festival]'],
+      ['现场学包饺子，尝两种馅','you can learn to [make dumplings]'],
+      ['请大家带家乡食谱，周四前订摊','You are also welcome to [bring a recipe from home]']],
+    'l-online2021':[
+      ['邀 Jack 周五晚谈校园生活','Would you like to join [our online meeting on campus life]'],
+      ['请他用五分钟讲初来时如何找房','Could you spend five minutes talking about [your first week here]?'],
+      ['周三前回信，再发链接','please reply by [Wednesday] and I will send you the link.']],
+    'l-tour2020':[
+      ['周六去故宫，点明皇帝旧居','we will visit [the Palace Museum in Beijing]'],
+      ['穿过大殿，数屋顶小兽','Look closely at [the small animals on the roofs].'],
+      ['步行两小时，穿舒适的鞋','Please wear [comfortable shoes] as we will be walking for two hours.']],
+    'l-traffic2019':[
+      ['辩题定为周末市中心是否禁车','Should cars be banned from [the city center] on weekends?'],
+      ['一边要安全，一边要开车探亲','while others depend on cars to [visit family]'],
+      ['周五报告厅，每队陈述三分钟再答问','Each team will have [three minutes] to present its case']],
+    'l-cancel2018':[
+      ['道歉，取消下周五拜访','I am sorry that I have to [cancel my trip]'],
+      ['期末考改期，必须留校','My university has moved [a final exam] to that morning'],
+      ['问能否改到原定日期后的周一下午','Would it be possible to meet [the following Monday afternoon] instead?']],
+    's-elder2025':[
+      ['电视和散步居前，下棋仅占 18.4%','Only [18.4%] said they played chess.'],
+      ['前两项随时可做，下棋得找人','usually requires [a partner]'],
+      ['建议社区定时开放棋角','The community could set up [a chess corner]']],
+    's-labor':[
+      ['知识和动手领先，合作最少','[32.6%] reported better teamwork skills'],
+      ['种菜学浇水，再用叶色判断水量','put [that knowledge] to use'],
+      ['小组共管菜园，轮值分工','teachers could ask groups to [care for a shared garden]']],
+    's-health2023':[
+      ['先报起止值，再写后四年涨得快','rose from [8.80% in 2012] to [25.40% in 2021]'],
+      ['短视频能反复演示怎么看药品说明','a short video can show people how to [read the instructions on a medicine label]'],
+      ['约每四人有一人达标，社区可办讲座','Community centers could offer [practical workshops]']],
+    's-express2022':[
+      ['全国增长，农村最后一年翻倍','doubled from [15 billion] to [30 billion]'],
+      ['村民网购配件，农户寄水果进城','a farmer can sell [fruit] directly to customers'],
+      ['设收寄点，公布固定取件时间','Posting [a regular collection schedule] would also help farmers']],
+    's-ex2021':[
+      ['独练最多，朋友结伴其次','[54.3%] said they exercised alone'],
+      ['加班后能独跑，团队难凑时间','each member has [a different schedule]'],
+      ['建议开设免预约短课','offer [short sessions] that people can join without booking']],
+    's-read2020':[
+      ['学习居首，消磨时间第二','[Passing the time] came second at 21.3%'],
+      ['去吃饭路上顺手查生词','a student can [look up a new word] on the way to lunch'],
+      ['存下生词，晚上对照课本复习','students could save [unfamiliar words] and review them']],
+    's-grad2019':[
+      ['就业占比降，升学占比升','while the share [continuing their studies] rose from 26.3% to 34%'],
+      ['想做研究，可能得深造','may need [more training] before joining a research team'],
+      ['请校友讲毕业第一年的经历','Universities could invite [recent graduates]']],
+    's-food2018':[
+      ['特色排首位，价格仅占 8.4%','[Distinctive features] accounted for the largest share'],
+      ['聚餐想吃家里做不出的菜','a dish that they cannot easily make [at home]'],
+      ['建议店家先打磨一道招牌菜','could start by improving [one signature dish]']]
+  };
+  function outlineHtml(key){
+    const rows=outlines[key];
+    if(!rows)return '';
+    const items=rows.map(([idea,phrase])=>'<li>'+esc(idea)+'<br><span lang="en">'+
+      esc(phrase).replace(/\[([^\]]+)\]/g,'<mark>$1</mark>')+'</span></li>').join('');
+    return '<details class="ew-outline"'+(window.matchMedia?.('(min-width: 960px)').matches?' open':'')+
+      '><summary>三段怎么写 · 换题时改高亮部分</summary><div class="ew-fold"><ol>'+items+'</ol></div></details>';
+  }
+
   function routeHtml(key,c){
     const route=routes[key];
     if(!route)return '';
@@ -442,7 +518,7 @@ window.FieldEnglishWriting = (() => {
     const figure=paper?.fig?`<details class="ew-chart"><summary>看原图</summary><img src="${paper.fig}" alt="${esc(paper.title+' '+paper.signal)}"></details>`:'';
     const head=paper ? `<small>${esc(type)}　·　${paper.fig?'读图':'题意提炼'}</small><p class="ew-signal" lang="${paper.fig?'zh':'en'}">${esc(paper.signal)}</p>${figure}` : `<small>${esc(type)}　/　下笔前</small>`;
     return `<section class="fb-practice ew-route">${head}
-      <p>${esc(cue)}</p><p lang="en" class="fb-rule">${esc(line)}</p>
+      <p>${esc(cue)}</p>${outlineHtml(key)||'<p lang="en" class="fb-rule">'+esc(line)+'</p>'}
       <div class="fb-actions">${btn(c,'看格式','fb-link','ewtpl:'+tpl)}
         ${btn(c,'练句式','fb-link','ewdrill:'+group)}
         ${btn(c,taskName?'练笔 · '+esc(taskName)+' →':'换题写一篇 →','fb-link','ewwrite:'+task)}</div></section>`;
@@ -524,13 +600,13 @@ window.FieldEnglishWriting = (() => {
       '<div class="ew-keybar"><span class="ew-legend">句库关联 ' + keyed.keyCount + ' / ' + keyed.total + ' · 下划线标出与句库相近的表达</span>' +
       '<label for="ewOnlyKey">只看关联句</label></div>';
     return '<div class="ew-page ew-sample-page">' + topbar(c, '范文阅读') +
-      '<article class="fb-sheet fb-doc ew-sample">' +
+      '<article class="fb-sheet fb-doc ew-sample fb-twin"><div>' +
       '<header class="ew-head-doc">' + kicker +
       '<h1 class="ew-title">' + esc(info.title) + '</h1>' + meta + '</header>' +
-      routeHtml(key,c)+(keyed.keyCount ? keybar : '') +
+      routeHtml(key,c)+'</div><div>'+(keyed.keyCount ? keybar : '') +
       '<div class="ew-sample-body">' + (papers[key]?'<h3>完整示范</h3>':'')+'<div class="ew-en">' + keyed.html + '</div>' + zhBlock(s.zh) + '</div>' +
       '<footer class="ew-foot">' + btn(c, '‹ 返回写作目录', 'fb-link', 'directory') + '</footer>' +
-      '</article></div>';
+      '</div></article></div>';
   }
 
   function embeddedSample(key, ctx) {
@@ -563,8 +639,8 @@ window.FieldEnglishWriting = (() => {
       '<p class="ew-meta"><span class="ew-pill ew-pill-kind">' + esc(item.no || item.id) + '</span>' +
       (displayItem.tag ? '<span class="ew-dot" aria-hidden="true">·</span><span>' + esc(displayItem.tag) + '</span>' : '') +
       '</p></header>';
-    return '<div class="ew-page ew-tpl-page">' + topbar(c, '模板 / 句库') + head +
-      '<article class="fb-sheet fb-doc">' + html + '</article></div>';
+    return '<div class="ew-page ew-tpl-page">' + topbar(c, '模板 / 句库') +
+      '<div class="fb-twin ew-tpl-twin"><div>'+head+'<div class="ew-wide-index">'+all.map(x=>btn(c,esc(templateItem(x).title||x.id),x.id===key?'fb-link active':'fb-link','ewtpl:'+x.id)).join('')+'</div></div><article class="fb-sheet fb-doc">' + html + '</article></div></div>';
   }
 
   function coreHtml(ctx) {

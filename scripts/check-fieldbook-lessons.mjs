@@ -87,6 +87,16 @@ for(const year of YEARS){
       const hits=g.example?g.example.parts.map(text=>({n:g.example.n,text})):
         FieldReading.evidence(year,unit,q,AV_E2_PLUS?.reading?.[year]?.[key]);
       assert(hits.length && hits.every(x=>x.text.trim() && unit.passage[x.n-1]?.includes(x.text)),key+' 原文依据不匹配');
+      const walk=engScope.window.FieldWalk?.[key];
+      assert.equal(!!walk,year>=2018,key+' 带读范围');
+      if(walk){
+        assert(walk.ask && walk.contrast && /^[ABCD]{2}$/.test(walk.drop) && new Set(walk.drop).size===2 && !walk.drop.includes(q.note.a),key+' 排除错误');
+        assert(walk.core.every(w=>hits.some(h=>h.text.includes(w))),key+' 原文关键词');
+        q.opts.forEach((opt,i)=>{
+          assert(walk.words[i] && walk.choices[i].every(w=>opt.includes(w)),key+' 选项关键词');
+          if('ABCD'[i]!==q.note.a)assert(walk.wrong?.['ABCD'[i]]||q.note.w?.['ABCD'[i]],key+' 错项反馈');
+        });
+      }
       if(g.lesson){
         assert(unit.passage.some(p=>p.includes(g.lesson[2])),key+' 课堂原句不匹配');
         assert(q.opts['ABCD'.indexOf(q.note.a)].includes(g.lesson[3]),key+' 选项不匹配');
@@ -205,3 +215,42 @@ console.log(
   ` / guanzong WR ${WR.items.length} items (lz ${lzCount}, ls ${lsCount}; years ${years.join(',')}) + methods` +
   ` / english writing WR2 ${sampleKeys.length} samples + ${WR2.core.length + WR2.small.length + WR2.big.length} templates`
 );
+
+// 近八年各专项按实际试卷渲染，旧年份及主动关闭时均不提示。
+engScope.esc=String;
+engScope.window.E2DATA=E2DATA;
+for(const file of ['patches/e2-slices.js','patches/e2-trans-ref.js','fieldbook-special.js'])
+  vm.runInContext(fs.readFileSync(file,'utf8'),engScope,{filename:file});
+const special=engScope.window.FieldSpecial;
+const volumes={c:0,b:0,t:0};
+for(const year of YEARS)for(const k of Object.keys(volumes)){
+  const unit=special.paper(k,year);
+  for(const [i,q] of unit.qs.entries()){
+    const id=k+year+'-'+q.n;
+    const html=(enabled,choice)=>special.exercise(k,year,unit,{done:choice?{[i]:choice}:{}},i,(_,label)=>label,enabled);
+    const view=html(true);
+    assert(!view.includes('undefined'),id);
+    assert.equal(view.includes('关闭带读'),year>=2018,id);
+    if(year<2018)continue;
+    assert(!html(false).includes('qg-gloss'),id);
+    assert(view.includes('qg-gloss'),id);
+    if(k==='t')assert(view.includes('qg-core')&&html(true,'seen').includes(q.zh),id);
+    else {
+      assert.equal((view.match(/class="fs-gloss"/g)||[]).length,q.choices.length,id);
+      if(k==='b')assert(view.includes('qg-core'),id);
+      for(const v of q.choices)assert(!html(true,v.k).includes('undefined'),id+v.k);
+    }
+    volumes[k]++;
+  }
+}
+assert.deepEqual(volumes,{c:160,b:40,t:68});
+console.log('带读 2018–2025',Object.keys(engScope.window.FieldWalk).length,'阅读',volumes);
+
+for(const item of WR.items){
+  const html=FieldGuanzong.lessonHtml(item.id,gzCtx);
+  assert.equal((html.match(/data-gz-start=/g)||[]).length,item.y>=2021?(item.part==='lz'?4:5):0,item.id);
+}
+for(const id of ['l-play2025','l-survey2024','l-reco2023','l-food2022','l-online2021','l-tour2020','l-traffic2019','l-cancel2018','s-elder2025','s-labor','s-health2023','s-express2022','s-ex2021','s-read2020','s-grad2019','s-food2018']){
+  const html=FieldEnglishWriting.sampleHtml(id,ewCtx);
+  assert(html.includes('三段怎么写') && (html.match(/<mark>/g)||[]).length>=3,id);
+}

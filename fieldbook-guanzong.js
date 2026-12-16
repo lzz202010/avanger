@@ -457,6 +457,55 @@ window.FieldGuanzong = (() => {
     </details>`;
   }
 
+  // 论效四句与 argumentsById 中的四处推断一一对应。只在真题中提供。
+  const starts={
+    lz2026g:['一些年轻人偏爱租用，未必意味着所有人的消费观念都已改变。','即使租用方便了体验新品，也难说非租不可。','能够使用奢侈品，未必意味着拥有它。','即使减少了浪费，社会财富也未必会快速增长。'],
+    lz2026j:['部分受助者回报了社会，不能据此断定所有人都会如此。','目前七成公园免费，不能证明其余公园也将免费。','博物馆和图书馆的免费做法未必适用于体育场馆。','企业没有提供免费服务，也可能在竞争中生存。'],
+    lz2025g:['鱼的反应难以说明人的主观立场会严重妨碍沟通。','原文将前见等同于偏见，尚缺依据。','思维方式不同，双方也可能得出相同的结论。','读者的个人喜好不足以表明他们如何评判作品的高下。'],
+    lz2025j:['拥有网络设备，未必就能共享各类教育资源。','能听到名师讲课，偏远地区的师资问题也可能依然存在。','观看教学演示未必意味着准确掌握了知识。','预先设计的问答能否实现课堂互动的效果，仍值得商榷。'],
+    lz2024g:['从小学开始培养人才所需的时间，未必适用于单位培训。','部分人才跳槽不能说明培养单位毫无所得。','商鞅变法的成效也不能全部归功于人才引进。','单位引进人才未必增加全国的人才总量。'],
+    lz2024j:['离异后没有复合，未必是受到这句俗语的影响。','熟悉原单位的情况，也未必更容易成功。','不愿回原单位工作，可能另有考虑。','回国工作与重回原有岗位有所不同。'],
+    lz2023g:['老年人享有劳动权，未必意味着他们都应继续工作。','人均预期寿命延长，不能证明每位老人都能胜任工作。','老年人退出劳动力市场后，社会也可能不缺人手。','即便工作能使生活规律，它对健康的整体影响仍不确定。'],
+    lz2023j:['即使家长降低期望，学生的负担也未必马上减轻。','起步领先不能保证最终胜利，却可能影响胜算。','实施素质教育也可能带来新的学习负担。','管理规定更加严格，未必就能实现减负。'],
+    lz2022g:['即使不借助大众媒体，一种德行也可能在社会中广泛流传。','奉献者不事张扬，其事迹仍有传播的可能。','事迹广为人知，奉献者本人也可能依旧默默无闻。','事后获得回报，未必意味着当初有所图。'],
+    lz2022j:['大城市的数字阅读情况未必能代表全国。','数字阅读率持续上升，不能说明它即将占据主导。','购买方便只能说明数字阅读在某一方面占优。','即使电子读物增多，纸质读物仍可能有稳定的需求。'],
+    lz2021g:['表象没有揭示全部真相，不能说明所见的表象就不真实。','看见旭日东升与判断太阳绕地球转属于两个环节。','有形结构的效用大小，难以说明观察结果的真假。','即使彼此讲究礼节，双方的感情也可能很深。'],
+    lz2021j:['能够战胜邪恶，未必能够将其彻底消灭。','许多诈骗犯落网，无法证明其余人都无处藏身。','即使终将落网，也可能有人铤而走险。','识别出文中所列的几种话术，尚不足以防范所有骗局。']
+  };
+  // 论说的立场、顾虑沿用题内素材，这里补承接材料、展开理由、回应和收束。
+  const bridges={
+    ls2026g:['场边观众能看清球员错过的空当，可见身处现场也有观察的局限。','一线人员越要专心处理眼前的事，就越需要有人提供全局信息。','共享信息并不要求事事请示。','让看得全的人及时提醒，让离问题最近的人及时行动，决策才更可靠。'],
+    ls2026j:['陀螺在旋转中保持轴向相对稳定，做事也要分清变与不变。','有了稳定的目标，不同尝试的效果才有可比较的尺度。','目标能否继续沿用，应由实际需求来检验。','守住仍有价值的方向，及时修正具体做法，行动才能有序而灵活。'],
+    ls2025g:['渴望他人认可，常使我们主动接受周围的评价标准。','共同标准方便协作，然而把个人偏好也定为标准，就会压缩探索空间。','关键在于区分协作所需的规范和可以商量的偏好。','既对共同任务负责，又敢于提出不同意见，认可才有助于成长。'],
+    ls2025j:['猫和鱼各有难以越过的禁区，人却常常需要主动约束自己。','发展的愿望能激发干劲，也容易让人低估失败的代价。','控制一次投入的规模，恰好能给下一次尝试留下余地。','把风险限制在能够承受的范围内，追求才有持续的可能。'],
+    ls2024g:['同一个问题可以有多种答案，这提醒我们留意习惯之外的可能。','换个角度提问，才有机会发现原先被忽略的解决办法。','想方案和选方案可以分开限时完成。','敢于多想，再用事实检验，新想法才能解决真问题。'],
+    ls2024j:['袁隆平一生深耕杂交水稻研究，启发我们思考专注的意义。','许多规律只有在反复观察和比较中才会显现。','长期坚持一个方向，恰恰能积累修正旧方法的证据。','把时间用在持续追问同一问题上，专注才会带来新的发现。'],
+    ls2023g:['指挥要让不同声部合成一首乐曲，团队负责人也面临相似的任务。','各人都完成本职工作，团队仍可能在交接处出错。','协调的重点在共同交付的要求和时间。','分工尊重专长，协作把握节奏，团队才有合力。'],
+    ls2023j:['春运牵涉多个环节，只靠一个部门往往难以保障全程顺畅。','旅客的上一段行程，决定了下一段的接驳需求。','把临时协商的事项提前约定，就能减少等待。','信息传得到，责任接得住，跨部门合作才能真正方便旅客。'],
+    ls2022g:['鸟类在演化中有增有减，才形成了适于飞行的身体结构。','企业优化结构，既要强化影响成效的关键环节，也要减少重复劳动。','该减的是重复付出的成本，必要的保障仍要保留。','以整体成效衡量每一项增减，企业才能在发展中不断优化自身结构。'],
+    ls2022j:['同样享有免费乘车资格，老人从中获得的便利却可能不同。','统一的福利形式容易遗漏需求不同的人。','要照顾不同出行频率的老人，可以保留选择的余地。','让老年人按实际需要获得帮助，才是福利政策应有的成效。'],
+    ls2021g:['发展实业离不开人才，人才的培养又离不开道德教育和科学教育。','产品出现异常时，愿不愿正视问题和能不能解决问题同样重要。','可以把技术判断和责任选择放在同一项任务中训练。','以责任引导专业能力的运用，以科学方法兑现责任，实业发展才有坚实基础。'],
+    ls2021j:['食蚁兽及时停止捕食，蚁群才有机会恢复。','眼下取用得越多，留给资源恢复的条件就可能越少。','合理的取用量取决于资源的恢复能力。','根据恢复速度调整当下用量，才能兼顾眼前所需与长久供给。']
+  };
+  function writingSteps(id){
+    if(starts[id]){
+      return starts[id].map((line,i)=>[['首先','其次','再次','最后'][i]+'，'+line,argumentsById[id][i][2]]);
+    }
+    if(!bridges[id])return [];
+    const [intro,reason,reply,close]=bridges[id];
+    const [,,,example,doubt,action]=expansions[id];
+    return [[intro+outline[id][3],'从材料落到主张，题目可直接用主张。'],[reason,example],['有人可能会问，'+doubt,'把顾虑说具体，下一段只解决这个问题。'],[reply,action],[close,'收回到开头的主张，别再另举一例。']];
+  }
+  function startPanel(id){
+    const rows=writingSteps(id);
+    if(!rows.length)return '';
+    const lz=!!starts[id];
+    const labels=lz?['第一点','第二点','第三点','第四点']:['开头','正面理由','反方顾虑','回应','结尾'];
+    return `<small>${lz?'先承认前提，再补一个结论落空的例子。':'先亮立场，写出好处，再替反方发问并回应。'}</small>
+      <div class="fb-actions">${labels.map((name,i)=>`<button type="button" class="fb-link" data-gz-start="${i}">＋${name}</button>`).join('')}</div>
+      <small>点段名追加起句，保留已有草稿</small><div id="gzContinue" aria-live="polite" hidden><small>接着写</small><p class="gz-stencil"></p></div>`;
+  }
+
   function practiceHtml(it,c){
     const id=it.id, drill=critique[id], draft=c.drafts?.[id]||{};
     const [method,,sentence]=patterns[it.part].find(row=>row[3].split(' ').includes(id));
@@ -482,13 +531,19 @@ window.FieldGuanzong = (() => {
       hint='我主张……\n为什么？\n如何做？\n什么情况下要调整？';
       sample=E(it.essay.paras[0]);
     }
-    return `<section class="fb-sheet fb-practice gz-practice">${prompt}
+    const panel=startPanel(id);
+    if(panel){
+      label=drill?'论效草稿 · 四点各写一段':'论说草稿 · 五段围绕一个主张';
+      hint=writingSteps(id)[0][0];
+    }
+    return `<section class="fb-sheet fb-practice gz-practice fb-twin"><div>${prompt}</div>
       <div id="gzTry">
         <details><summary>下笔句式 · ${E(method)}</summary><p class="gz-stencil">${E(sentence)}</p>
           ${btn(c,'查看其他句式与整篇结构','fb-link','wmethod:'+it.part)}</details>
-        <label for="gzLine">${label}</label>
-        <textarea id="gzLine" rows="${drill?3:6}" placeholder="${E(hint)}">${E(draft.line)}</textarea>
+        ${panel}<label for="gzLine">${label}</label>
+        <textarea id="gzLine" rows="${panel?8:drill?3:6}" placeholder="${E(hint)}">${E(draft.line)}</textarea>
         <small id="gzCount"></small>
+        ${panel?'<small>据张乃心课程目录《重点总结》（AI 生成）整理，例句为站内改写。</small>':''}
         <details><summary>${drill?'对照示范 · 一段反驳':'范文开头 · 对照材料与立意'}</summary><p>${sample}</p>
           <small>${drill?'自查　有没有指出原文哪一步缺少依据？反例是否仍然符合原文的前提？':'自查　论点回应了哪句材料？三个要点各自推进了哪一步？其他立意也可以成立。'}</small>
         </details>
@@ -502,6 +557,28 @@ window.FieldGuanzong = (() => {
     const count=()=>{box.querySelector('#gzCount').textContent=line.value.replace(/\s/g,'').length+' 字 · 自动保存在本机';};
     count();
     line.oninput=()=>{draft.line=line.value;count();save();};
+    const steps=writingSteps(id);
+    const guide=box.querySelector('#gzContinue');
+    box.querySelectorAll('[data-gz-start]').forEach(b=>{
+      b.onclick=()=>{
+        const [lead,idea]=steps[Number(b.dataset.gzStart)];
+        guide.hidden=false;
+        guide.querySelector('p').textContent=idea;
+        // 再点同一段回到对应位置，不能因重复点击把草稿刷满。
+        const at=line.value.indexOf(lead);
+        line.focus();
+        if(at<0){
+          const end=line.value.length;
+          const prefix=end&&!line.value.endsWith('\n')?'\n':'';
+          line.setRangeText(prefix+lead,end,end,'end');
+          line.oninput();
+        }else{
+          const end=line.value.indexOf('\n',at);
+          const caret=end<0?line.value.length:end;
+          line.setSelectionRange(caret,caret);
+        }
+      };
+    });
     const drill=critique[id];
     if(!drill)return;
     const choices=box.querySelectorAll('[data-gz]');
@@ -772,7 +849,7 @@ window.FieldGuanzong = (() => {
       '<p class="gz-kicker">方法 · ' + E(pn) + '</p>' +
       '<h1>' + (p === 'lz' ? '论证有效性分析 · 方法' : '论说文 · 方法') + '</h1>' +
       summary + '</header>';
-    return head + hero + patternIndex(p,c) + (p === 'lz' ? lzMethod(M) : lsMethod(M));
+    return head + '<div class="fb-twin"><div>'+hero+patternIndex(p,c)+'</div><div>'+(p==='lz'?lzMethod(M):lsMethod(M))+'</div></div>';
   }
 
   return { homeHtml, lessonHtml, methodHtml, bind };

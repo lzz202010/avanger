@@ -275,7 +275,7 @@ window.Fieldbook = (() => {
     const opts=q.kind==='cond'?COND_OPTS:q.id==='g2024-46'?q.opts.map(o=>o.replace(/他[稷麦豆稻黍①]+的长寿/,'他的长寿')):q.id==='g2023-48'?q.opts.map(o=>o.replace(/这丙√.*?些植物/, '这些植物')):q.opts;
     const compact=q.kind==='cond';
     const head=back()+(blind?`<h1>独立练习　${round.length+1} / 3</h1>`:'');
-    paint(head+`<div class="fb-desk fb-quick"><div class="fb-desk-l"><article class="fb-sheet fb-paper">
+    paint(head+`<div class="fb-desk fb-quick fb-twin"><div class="fb-desk-l"><article class="fb-sheet fb-paper">
       <div class="fb-meta"><small>${esc(q.src)}　·　${current.seen?'已见题材':mode}</small></div>
       <div id="fbSource" class="bare"><div class="stem">${questionBody(q)}</div>
       ${q.fig?'<img class="fig" alt="题图" src="'+q.fig+'">':''}
@@ -551,7 +551,9 @@ window.Fieldbook = (() => {
         typeset(ref);
       });
     });
-    if(result.getBoundingClientRect().top>innerHeight*.38)jump(root.querySelector(".fb-option:is(.correct,.wrong)")||result);
+    const pane=result.closest('.fb-desk-r');
+    if(pane&&getComputedStyle(pane).overflowY==='auto')pane.scrollTop=0;
+    else if(result.getBoundingClientRect().top>innerHeight*.38)jump(root.querySelector(".fb-option:is(.correct,.wrong)")||result);
   }
   function showReason(c){
     const {q,m,mode,rep,pair,choice}=c;

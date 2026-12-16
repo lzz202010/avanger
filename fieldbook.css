@@ -544,3 +544,43 @@ html #bookRoot .fb-tabs.fb-engtabs{gap:4px;justify-content:space-between;margin-
   #bookRoot .qg-ask .fr-question{font-size:calc(var(--qfs) + 3px);margin:10px 0 14px}
   #bookRoot .qg-read{padding-right:12px}
 }
+
+/* 仅有带读数据的题显示双语提示。 */
+#bookRoot .qg-plain{margin:8px 0 12px;font-size:15px;line-height:1.6}
+#bookRoot .qg-plain p{margin-top:3px;font-size:14px;color:var(--soft)}
+#bookRoot .qg-gloss{grid-column:2;background:var(--card);border-left:3px solid var(--acc);border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0;font-size:15px;line-height:1.6}
+#bookRoot .qg-ask .qg-word{display:grid;grid-template-columns:24px minmax(0,1fr);gap:1px 9px;align-items:baseline;padding:8px 0}
+#bookRoot .qg-word small{grid-column:2;color:var(--soft);font-size:14px}
+#bookRoot .qg-tools{gap:8px}
+#bookRoot .qg-tools button{white-space:nowrap}
+#bookRoot .qg-ask:has(.qg-plain){max-height:56%}
+#bookRoot .qg-ask:has(.qg-body[hidden]) .qg-plain{display:none}
+#bookRoot .fs-context,#bookRoot .ew-wide-index{display:none}
+@media(min-width:960px){
+  html #bookRoot:has(.fb-twin){max-width:1230px;padding-bottom:12px}
+  html #bookRoot .fb-twin{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch;gap:22px;max-height:calc(100dvh - var(--hdr,50px) - 125px);grid-template-rows:minmax(0,1fr)}
+  #bookRoot .fb-twin>*{min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;scroll-padding-block:12px}
+  #bookRoot .fb-quick .fb-desk-l .fb-paper,#bookRoot .fb-quick .fb-ans-pane{border:1px solid var(--line);border-radius:14px;padding:22px}
+  #bookRoot .fs-exercise .fs-mobile{display:none}
+  #bookRoot .fs-context{display:block;line-height:1.78}
+  #bookRoot .fs-context mark{color:var(--ink);background:rgba(252,186,32,.34)}
+  #bookRoot .fs-work>.fb-line{position:sticky;bottom:0;padding:8px 0;margin:0;background:var(--bg)}
+  html #bookRoot .gz-practice #gzTry{margin-top:0}
+  #bookRoot .fb-twin:is(.gz-practice,.ew-sample,.ew-drill-card)>:last-child{border-left:1px solid var(--line);padding-left:22px}
+  #bookRoot .fb-twin #gzLine,#bookRoot .fb-twin #ewDraft{min-height:26vh}
+  #bookRoot .ew-wide-index{display:grid}
+  #bookRoot .ew-wide-index button{padding:8px 10px;color:var(--soft);border-bottom:1px solid var(--line)}
+  #bookRoot .ew-wide-index .active{color:var(--acc);background:var(--card)}
+  #bookRoot .qg-ask:has(.qg-plain){max-height:100%}
+}
+#bookRoot .qg-plain .qg-cut{min-height:32px}
+#bookRoot .qg-contrast{padding:9px 12px;border-left:3px solid var(--acc);background:var(--bg);font-size:14px}
+#bookRoot .qg-contrast small{display:block;margin-top:4px}
+#bookRoot .qg-ask .qg-word[hidden]{display:none}
+
+#bookRoot .qg-core{font-weight:700;text-decoration:underline;text-decoration-color:var(--acc,currentColor);text-underline-offset:3px;text-decoration-thickness:1.5px}
+#bookRoot .fs-work .fs-gloss{display:block;font:14px/1.5 var(--read);color:var(--soft)}
+#bookRoot .fs-work .fs-anchor{font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+#bookRoot .fs-work .fb-option:has(.fs-gloss){align-items:baseline;padding:7px 12px;margin:7px 0}
+#bookRoot .fs-work .fb-option:disabled{opacity:1}
+#bookRoot .fs-work .qg-gloss{background:var(--bg)}
