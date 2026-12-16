@@ -297,3 +297,139 @@ window.FieldReading = (() => {
     evidence
   };
 })();
+// 两道定位课试题，按站内英语二真题编号索引。
+window.FieldQG = {
+  '2024-21': {
+    cue:'先圈 economic growth，再找 Coyle 在书里说的话。看到 should 时，先问一句，谁应该怎样？',
+    title:'第一个 should 要跳过',
+    route:'书名里的 Should Be 说的是经济学。往下扫 she writes，回看她写的那句。看到 economy growing，题干的对象才对上了。',
+    n:1, parts:['the economy growing','the gains will have to be more evenly shared'],
+    map:[['should','have to'],['more evenly shared','benefit people equally']],
+    close:'只剩一个判断。增长的收益要分得更均匀，四项里只有 C 在讲谁受益、怎么分。',
+    wrong:{A:'看到 digital economy 很容易联想到创新。把 A 接回去变成“增长要带来创新”，引文没提这个要求。',B:'后一句的 jobs 是在讲岗位受到冲击，推不出要增加职业选择。',D:'把 D 接回去是“要大力推动增长”。原句 have to 后接的是 be shared，要求落在分配上。'},
+    src:'琦哥 · 单独定位课 07「should 建议类定位要诀」04:28–06:09 · 据课堂整理'
+  },
+  '2016-39': {
+    cue:'先找两代人一起发言的地方。agree 换个说法，可能藏在一个冒号前。只说年轻人怎么看的句子先跳过。',
+    title:'不认识 converge 也能定位',
+    route:'young 和 old 同时出现，后面跟着 one key point 和冒号。再往后看，both groups said 又把两组人放在了一起。共识就在 said 后面。',
+    n:5, parts:['Young and old converge on one key point:', 'both groups said', 'harder for young people today to get started in life'],
+    map:[['agree','converge on one key point'],['get started in life','getting established']],
+    close:'先留住 harder，再看难在哪。年轻人起步、立足更难，选 D。后面的工作、住房都是例子。',
+    wrong:{A:'原文说找到好工作更难。岗位一样多、竞争者更多也会更难，所以不能断定岗位变少。',B:'比较的是两代人起步的难度。谁最终成就更多，文中没比。',C:'affordable housing 讲能否住得起，没说申请贷款更容易。'},
+    src:'琦哥 · 专项课「真题训练 1」2016 年课堂画面 · 解法按站内原文整理'
+  }
+};
+
+// 每篇一行，2010–2025。标注只取自题干，不依赖答案或首答记录。
+window.FieldLocator=(()=>{
+  const rows=`
+因last victory/because|义spending of any sort|反NOT true|细three Ds/last paragraph|旨title
+细wives/main expectation|义wreaking havoc|反EXCEPT|旨main idea|续immediately after
+人Dr. Curtis/hand washing|例Bottled water/so as to|反NOT belong|因habits/due to|态attitude/influence
+细principles/US jury system|时elite jurors/prior to 1968|因women/seldom/because|时After/Jury Selection|旨centers on
+因Simmons/criticized for|建outside directors/supposed to|果surprise departure/the firm|细last paragraph/outside directors|态attitude/role
+义their own doom|因distant suburbs/because|因Japanese newspapers/because|细last paragraph/current newspaper business|旨title
+细postwar/housing style|细Paragraph 3/Bauhaus|人Mies/elegance|细apartments/Lake Shore Drive|细Case Study Houses
+果EU/so many problems|因stuck/because|建Germany/proposed|建French proposal|态future of the EU/feel
+时nowadays/homework|因homework/because/poor students|果problem/policy|细question unanswered|旨title
+义rainbow/pink|细Paragraph 2/colours|因psychological development/influenced by|建department stores/advised to|细girls’ attraction/pink
+人biotech companies/would like|人against gene patents|人Hans Sauer/patents|义Each meeting was packed|态attitude/gene patenting
+义silver linings/jobless|果recession/has made|人Benjamin Friedman/recessions|人Till Von Wachter/elite universities|态influence/hard times
+例joke/illustrate|建successful employee/has to|例quotation/explains|建reduce unemployment/most important|旨title
+义Birds of passage|时current immigration system|人today’s/want|建today/should|旨title
+细time needed/making decisions|例fast-food logo/shows|建reverse/should|人John Gottman/based on|态attitude/reversing
+细European corporate workplace|细European Union/intended legislation|人Reding/quotas|态attitude/Reding’s appeal|因headlines/lack of
+人Dunn and Norton/most rewarding|态attitude/watching TV|例McRib/to show|细last paragraph/Happy Money|旨mainly discusses
+人social psychologists/found|细Visual recognition|人Epley/higher self-esteem|义viscerally|因Facebook/because
+果economic downturns|人Race Against the Machine/argue|人Hagel/jobs|人Brynjolfsson and McAfee|旨title
+人author believes/housing sector|细affordable housing|细George Osborne|果stable rental environment|时after 2015/government
+时previous surveys/home|人Damaske/happiest at home|义blurring/working women’s roles|义moola|比home front/differs
+果Recruiting/first-generation students|因optimistic/because|人study/most first-generation|人authors/believe|细last paragraph
+人Nancy Koehn/office language|细Team/related to|目Khurana/aims to|细Lean In|细office speak
+细jobs picture/neglected|因part-time/because|细Involuntary part-time|果Obamacare|旨mainly discusses
+人Cortina/early exposure|细high-schoolers/Flatiron|人Deborah Seehorn/skills|建Flatiron students/expected to|义coax
+因major reason/threatened|因disappointed/in that|条not be prosecuted/if|人Ashe/leading role|人Jay Lininger/support
+因time-management/don’t work/because|例empty bottles/illustrates|人Eberle/regular times|条Carry a book/if|旨title
+同cross-generation/successful life|细Paragraph 3/young people|果priorities and expectations/will|同Both young and old/agree|细Schneider
+细Paragraph 1/Parkrun|人Olympic/failed to|比different from/Olympic|建mass sports/governments should|态attitude/UK governments
+目Jenny Radesky/designed to|例food-testing/shows|例still face experiment/to show|建Tronick/requires|人Tronick/kids
+因reasons/not taking/gap year|果US and Australia/gap year|义acclimation|因save money/by helping|旨title
+因wildfires/because/2015|目Moritz/magnifying glass|人While/Moritz notes|因overly simplified/result of|建Balch/should
+例broken bike chain/to show|人prejudice/vocational education|细Paragraph 5/high school graduates|果headlong push/bachelor’s degrees|态attitude/Koziatek
+义plummeting|细renewable energy/America|细Iowa|细clean energy/Paragraphs 5&6|细last paragraph/renewable energy
+因Facebook/acquired WhatsApp|果Linking phone numbers|人author/competition law|因hardly protect/because|例ants analogy/illustrate
+建key/deep work|例1980s/Harford/shows|人Newport/idleness|人Pillay/shift|旨mainly about
+因guilt/because|人many people/guilt|人Vaish/awareness|人Malti/cooperation|义transgressions
+义harder challenges|建carbon sinks/need to|目Forest Carbon Plan/endeavors to|建essential/California’s plan|态attitude/California’s plan
+细problem/first two paragraphs|细trouble/agricultural workforce|建solution/labor shortage|因complain/H-2A|旨title
+目celebrities/video|态concerned/moral licensing|例citizens/indicates|建DeSombre/best way|人author concludes/individual efforts
+目Quinn/test to see|细asocial robot|因social robot/because|人Janet Wiles/rats|细rats
+因contributed to/CEO pay rise|比predecessors/required to|时since the 1970s/despite|因CEO pay/justified by|旨title
+细Madrid/clean air zone|细weakness/city-level|果extension/Ulez|建Who/should have|细last paragraph/auto companies
+时Generation Zs/this spring|人Generation Zs/aware|义assuage|细Paragraph 3/Generation Zs|比Michelsen/compared with millennials
+人World Economic Forum|例AT&T/to show|果skills mismatch/Canada|细Paragraph 3|细Scandinavian Airlines
+人Some people/self-sufficiency|人University of Leeds|因Crop-growing/due to|细last paragraph/British people|态attitude/self-sufficiency
+时Wunderlist and Sunrise/after|人Microsoft’s critics|人Paul Arnold/small acquisitions|目Federal Trade Commission/intends to|果five biggest/small acquisitions
+细Ambady/study|条rating accuracy/dropped when|例Judith Hall/driving/to show|建complex decisions/advisable|细last paragraph
+细climate-friendly eggs/produced|态Larry Brown/excited|例organic eggs/to suggest|细last paragraph/young people|比John Brunnquell/disagree/Julie Stanton
+人Harris Poll/indicates|人Americans/think|因Retirement/due to|细unretirees/savings|人retirement/Brent Weiss
+细first two paragraphs/dark patterns|例2019 study/to show|建digital deception/businesses should|目CCPA/intended to|建key/dark patterns
+人Scientists/effects|因reason/meat eating|人Schwitzgebel/previous findings|人Nina Strohminger/effect|人Schwitzgebel/suspects
+人RHS/plastic grass|例petitions/reveal|人supporters/fake grass|人government/artificial grass|细fake grass
+细problem/national parks|果privatization/campgrounds|人most respondents/survey|因valuable/in that|旨national park system
+果Sparrow/brain will|义cognitive offloading|人Sparrow/support|果Internet/affects|反Neither Sparrow nor Storm/agree
+时adolescence/tend to|细Paragraph 2/Crone|人Crone/prosocial behavior|细last two paragraphs/teenagers|旨mainly about
+建in her new book/economic growth/should|目digital technologies/used to|态Coyle/fear|例American cities/to show|建author suggests
+建UK/needs to|人fresh incentives|因wood prices/result of|因causes/shortage|建Goodall/government should
+细unsafe aging drivers|建American Medical Association/advice|人Dugan/older drivers|因trouble driving/because|建Dugan/solution
+例research findings/to show|人author/existing health privacy law|建Before/Flo Health/required to|细challenge/FTC|细last paragraph/health data protection
+细Paragraph 1/tipping|比past/today’s tips|因new kinds of services/result of|目no-tipping/intended to|细last paragraph/tipping
+细first two paragraphs/NHS|建answer/crisis|目Reimagining health/aimed to|建maximise/author suggests|建local leaders/should
+目Nagpur/measures to|细problem/existing HAPs|例Mumbai/shows/need to|人Kotharkar/vulnerability map|建researchers/HAPs should
+因desire paths/result of|细Ohio State University|例Reddit/reflect|例Wickguasgeck Trail/illustrates|细last paragraph/desire paths
+`.trim().split(/[|\n]/);
+  const patterns={
+    因:['找原因','把题干给出的结果按住，再找谁造成了它。碰到 because 先核对它解释的是哪件事。'],
+    目:['找目的','先定谁做了什么，再找想达到的目标。to 后面也可能只是动作的宾语。'],
+    果:['找结果','从已知事件往后读，看谁发生了什么变化。别把起因当成结果。'],
+    建:['找建议','锁定提建议的人。找 should、need、have to 或具体方案，核对动作落在谁身上。'],
+    例:['例子证明什么','先跳过例子里的细节，读它前后的判断。把例子放回去，能支持哪一句？'],
+    人:['谁的观点','人名只负责带路。找说话动词或引号，代词换回人名，确认这话是谁说的。'],
+    态:['辨态度','先确认谁评价谁。转折前后有两种声音时，只保留题干要问的那个人的评价。'],
+    时:['对时间','先把过去、现在和将来的说法分开。词很像但时间不对，先排除。'],
+    细:['抓细节','先锁定题干范围，再扫代词、转折和句子后半段。选项里的主语和动作都要对上。'],
+    义:['代回原句','先看上下句，猜这个位置需要表达什么，再把选项代回去读。'],
+    同:['找共同点','把两方都圈出来，找 same、both 一类信号。只适用于一方的说法先放下。'],
+    反:['反向筛选','先认清否定的范围。逐项回文核对，留意题干要求排除哪一种说法。'],
+    比:['对比两边','先把双方写成两列，只比较题干指定的维度，核对方向。'],
+    条:['找条件','把条件和结果分开，确认选项能补全题干缺的那一半。'],
+    旨:['看全文','用开头提出的问题和结尾给出的判断夹住全文。只覆盖一段的选项先放下。'],
+    续:['看下文','从末段还没展开的问题往下接，已经说明白的内容先放下。']
+  };
+  // 课程片段只给核过题干的题标出处。其余按方法迁移。
+  const lessons={
+    '2014-23':['单独定位课 06 · 07:03 起','例子里的 This 指什么','most enjoyable when they are consumed sparingly','rarity generally increases pleasure','问为什么举 McRib。看见 This is … the reason 就回上一句，先抓 enjoyable，再找什么时候最享受。sparingly 表示偶尔才消费，限量供应正好说明这条规律。'],
+    '2023-22':['单独定位课 05 · 05:00 起','两份请愿，找同一个方向','a ban on the sale of plastic grass','resistance to fake grass use','扫到 two petitions，分别看 one 和 another 后的动作。一个要禁售，一个要加税，方向都是限制使用。哪怕只认得 ban，也能先判断他们的立场。'],
+    '2023-23':['单独定位课 05 · 07:11 起','支持假草的人在批评谁','environmental impact with natural lawns','disadvantages of growing real grass','认准 supporters，再往后看到 natural lawns 就换对象。支持假草的人可以通过指出真草的环境代价来替假草辩护。'],
+    '2023-24':['单独定位课 05 · 09:14 起','等到政府自己发言','must comply with','obey existing rules','别人向政府提要求，只能说明别人想做什么。找到政府回答，先排掉另立新法，再看 However 后的 must。in place 表示规则已经存在。'],
+    '2024-26':['单独定位课 07 · 11:06 起','把 needs to 换成呼吁','reduce the country’s reliance on timber imports','increase its domestic wood supply','锁定英国，往 called for 后面找动作。既要少靠进口，又要稳定供给，把两条合起来，就是增加本国供应。'],
+    '2024-30':['单独定位课 07 · 13:56 附近','把已经支持的事划掉','provide secure supplies of wood','productive tree planting','先圈 Goodall。政府原来就支持食品生产和生态恢复，问还应该做什么，就找 also 后新增的用途。建筑、制造需要木材，对应能产木材的树。'],
+    '2024-35':['单独定位课 07 · 14:56 附近','solution 可以换成 need','cars that a 90-year-old can drive comfortably','senior-friendly cars','找到 Dugan 的话，寿命一百岁是背景。只看 we need 后需要什么，九十岁的人也能轻松驾驶的车，就是适老汽车。'],
+    '2024-38':['单独定位课 07 · 15:40 起','先卡住 before，再找要求','express affirmative consent','explicit permission','找到 requiring 后，核对动作对象是 Flo Health。before sharing 限制了时点，分享前必须拿到用户的明确同意。'],
+    '2016-36':['真题训练 1 · 37:10 起','跨代共同点藏在 same 后面','having children','having a family with children'],
+    '2016-37':['真题训练 1 · 49:50 起','并列动作分开比','financially secure before getting married','pre-marital finance'],
+    '2016-38':['真题训练 1 · 59:10 起','will 后面追动词和范围','spread through virtually all aspects','reach almost all aspects'],
+    '2016-40':['真题训练 1 · 71:10 起','先给代词找主人','neither had completed college','a college degree'],
+    '2023-21':['单独定位课 05 · 00:25 起','看到 RHS 先别停','damage plastic grass does to the environment','harmful to the environment','RHS 第一次出现只帮你认人。找它的表态 says，再找禁用的理由 because of。假草造成环境损害，这才回答它怎么看假草。'],
+    '2024-22':['单独定位课 07 · 07:35 起','技术是手段，to 后才是目标','boost productivity','raise overall work efficiency','题干已经给了 digital technologies。顺着它往后找 to，先读 boost productivity，再跳过行业举例。提高生产率对应提高工作效率。'],
+    '2024-25':['单独定位课 07 · 08:33 起','先把 Coyle 和作者分开','broaden our digital imaginations','redefining the role of AI technologies','问的是作者给的办法。看到 A more immediate response 再往下读，抓住 replace jobs 和 expand opportunities 的对照。让 AI 从替人做事转向创造机会，就是重新界定它的作用。']
+  };
+  return (year,q)=>{
+    const id=year+'-'+q.n, row=rows[(year-2010)*20+q.n-21];
+    if(!row)return null;
+    const [title,method]=patterns[row[0]],lesson=lessons[id],example=window.FieldQG[id];
+    const cue=example?.cue||window.FieldReading.cue(year,q.n);
+    return {keys:row.slice(1).split('/'),cue,title,method,example,lesson};
+  };
+})();

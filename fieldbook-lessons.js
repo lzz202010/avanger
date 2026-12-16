@@ -53,10 +53,10 @@ window.FieldLessons = (() => {
     let seq=0,year=data.year||2025,kind=data.kind||'lz';
     let engTab=Object.hasOwn(sections,data.engTab)?data.engTab:'read',ewKind=data.ewKind||'small';
     let unit,meta,history,index,attempts,review=false,marks,fromErrors=false;
-    let view='home',mode='passage',ewId=null,wLessonId=null,wMethodPart=null;
+    let view='home',mode='quiz',ewId=null,wLessonId=null,wMethodPart=null;
     let ewDrillIdx=0,ewPredId=null,wQuiz=null;
     const stack=[];
-    let passageY=0,quizY=0,loadingFrom=null;
+    let passageY=0,loadingFrom=null;
     function beginLoad(prev){loadingFrom=prev;view='loading';}
 
     const link=(v,label,cls='fb-link')=>button('lesson',label,cls,v);
@@ -123,7 +123,7 @@ window.FieldLessons = (() => {
       if(view==='ewwrite')return {view:'ewwrite',y,id:ewPredId};
       if(view==='wquiz')return {view:'wquiz',y};
       if(view!=='text'||!meta)return {view:'home',y,year,kind,engTab,ewKind};
-      return {view:'text',mode,y,passageY,quizY,id:meta.id,index,review,fromErrors,attempts,marks};
+      return {view:'text',mode,y,passageY,id:meta.id,index,review,fromErrors,attempts,marks};
     }
     function pushSnap(snap){stack.push(snap);pushSub?.();}
     function restore(snap){
@@ -180,16 +180,15 @@ window.FieldLessons = (() => {
       const t=byId(snap.id);
       const nextUnit=t&&window.E2DATA?.[t.year]?.units?.find(u=>u.id===t.id);
       if(!nextUnit){view='home';fromErrors=false;renderHome(0);return;}
-      meta=t;unit=nextUnit;
+      meta=t;unit=window.FieldReading?.restore(nextUnit)||nextUnit;
       history=data.texts[t.id]||(data.texts[t.id]={first:{},marks:{}});
       if(!history.first)history.first={};
       if(!history.marks)history.marks={};
       index=snap.index;review=snap.review;fromErrors=snap.fromErrors;
       attempts=snap.attempts;marks=snap.marks;
-      view='text';mode=snap.mode;passageY=snap.passageY||0;quizY=snap.quizY||0;
-      if(mode==='passage')renderPassage(snap.y);
-      else if(mode==='summary')renderSummary(snap.y);
-      else renderQuiz(snap.y);
+      view='text';mode=snap.mode;passageY=snap.passageY||0;
+      if(mode==='summary')renderSummary(snap.y);
+      else renderQuiz();
     }
     function backTo(depth){
       if(depth>=stack.length)return;
@@ -252,7 +251,7 @@ window.FieldLessons = (() => {
       const errors=titles.filter(t=>Object.values(data.texts[t.id]?.first||{}).some(r=>r&&!r.ok));
       const options=Array.from({length:16},(_,i)=>2025-i).map(y=>'<option value="'+y+'" '+(year===y?'selected':'')+'>'+y+' 年</option>').join('');
       const last=data.recent.read;
-      const resume=last?.id.startsWith('text:'+next.id+':');
+      const resume=last?.id.startsWith('text:'+next.id+':')&&!data.texts[next.id]?.first?.[last.id.split(':')[2]];
       const rows=pool.map(t=>{
         const dots=Array.from({length:5},(_,i)=>{
           const r=data.texts[t.id]?.first?.[i];
@@ -509,7 +508,7 @@ window.FieldLessons = (() => {
           window.FieldReading||fetchPart('fieldbook-english').catch(()=>{}),
           t.year>=2016&&t.year<2025&&!window.AV_E2_PLUS?fetchPart('patches/e2-plus').catch(()=>{}):null]);
         if(!live()||ticket!==seq)return;
-        meta=t;passageY=0;quizY=0;
+        meta=t;passageY=0;
         unit=window.E2DATA[t.year]?.units?.find(u=>u.id===id);
         if(!unit)throw new Error('unknown unit '+id);
         if(window.FieldReading)unit=window.FieldReading.restore(unit);
@@ -519,14 +518,13 @@ window.FieldLessons = (() => {
         attempts=history.first;marks=history.marks;review=false;
         fromErrors=prev.view==='errors';
         index=at===undefined?unit.qs.findIndex((q,i)=>!attempts[i]):Number(at);
-        if(at===undefined){data.lastText=id;data.year=t.year;year=t.year;save();}
+        if(!fromErrors){data.lastText=id;data.year=t.year;year=t.year;save();}
         const allDone=at===undefined&&index<0;
         if(index<0)index=0;
         if(prev.view!=='text')pushSnap(prev);
         view='text';
         if(allDone)renderSummary(0);
-        else if(at===undefined&&!count(t))renderPassage(0);
-        else renderQuiz(0);
+        else renderQuiz();
       }catch(err){
         console.error(err);
         if(live()&&ticket===seq){
@@ -536,13 +534,22 @@ window.FieldLessons = (() => {
       }
     }
     const source=()=>meta.year+'　·　Text '+meta.no+(review?'　·　重做':'');
+    const locate=q=>window.FieldLocator?.(meta.year,q);
+    const pairsHtml=map=>'<ul class="qg-pairs" lang="en">'+map.map(([a,b])=>'<li><span>'+esc(a)+'</span><b>→</b><span>'+esc(b)+'</span></li>').join('')+'</ul>';
+    function qgProof(p){
+      return '<h2>'+esc(p.title)+'</h2><p>'+esc(p.route)+'</p>'+
+        '<blockquote lang="en">'+p.parts.map(esc).join(' … ')+'</blockquote>'+
+        pairsHtml(p.map)+'<p>'+esc(p.close)+'</p><small class="qg-src">'+esc(p.src)+'</small>';
+    }
     function readingEvidence(q){
+      const example=locate(q)?.example;
+      if(example)return example.parts.map(text=>({n:example.n,text}));
       return window.FieldReading?.evidence(meta.year,unit,q,plusFor(q))||[];
     }
     function refs(q){
       const cited=readingEvidence(q).map(x=>x.n);
       const indexed=Array.from((q.note?.loc||'').matchAll(/¶(\d+)/g),m=>Number(m[1]));
-      const result=new Set(meta.year===2025||!cited.length?[...indexed,...cited]:cited);
+      const result=new Set(cited.length?cited:indexed);
       return [...result].filter(n=>n>0&&n<=unit.passage.length).sort((a,b)=>a-b);
     }
     function readingCue(q){
@@ -571,53 +578,61 @@ window.FieldLessons = (() => {
       return html+esc(p.slice(end));
     }
     const markFor=i=>attempts[i]?.mark??marks[i]??0;
-      const readingHeader=()=>'<div class="fb-line fr-top">'+link('back',fromErrors?'‹ 错题':'‹ 目录')+'<span>'+meta.name+'</span><small>'+source()+'</small></div>';
-    function renderPassage(y=0,jump=0){
-      view='text';mode='passage';
-      const q=unit.qs[index],r=attempts[index],mark=markFor(index);
-      if(!review&&!fromErrors)remember('text:'+meta.id+':'+index,source()+' · 第 '+q.n+' 题');
-      const menu=unit.qs.map((item,i)=>link('q:'+i,item.n,'fb-num'+(attempts[i]?(attempts[i].ok?' hit':' miss'):''))).join('');
-      const bar='<div class="fb-rail">'+link('passage','原文','active')+menu+'</div>';
-      const ref=r?refs(q):[];
-      const lead=r?'对照原文':mark?'已选第 '+mark+' 段':'点段号选依据，可跳过';
-      const text=unit.passage.map((p,i)=>{
-        const n=i+1;
-        return `<div id="fbP${n}" class="fb-para ${ref.includes(n)?'cited':''}">
-          <button type="button" data-do="lesson" data-v="mark:${n}" aria-label="第 ${n} 段" aria-pressed="${n===mark}" ${r?'disabled':''}>${n}</button>
-          <p lang="en">${r?citedText(p,q,n):esc(p)}</p></div>`;
-      }).join('');
-      display(readingHeader()+bar+`<article class="fb-passage">${text}</article>
-        <div class="fb-dock">
-          <p lang="en" id="fbPeek" hidden>${esc(q.stem)}</p>
-          <button type="button" class="fb-link" aria-controls="fbPeek" aria-expanded="false" data-do="lesson" data-v="peek">看题干</button>
-          <span>${lead}</span>${link('q:'+index,(r?'回看 ':'答 ')+q.n+' →','fb-go')}</div>`,y);
-      if(jump){
-        const target=root.querySelector('#fbP'+jump);
-        if(target){
-          const dy=target.getBoundingClientRect().top-document.querySelector('.top').offsetHeight-root.querySelector('.fb-rail').offsetHeight-6;
-          window.scrollBy(0,dy);
-        }
-      }
+    function savePosition(box){
+      if(!box||review||fromErrors||!history)return;
+      const top=box.getBoundingClientRect().top;
+      const paras=[...box.querySelectorAll('.fb-para')];
+      const at=paras.findIndex(p=>p.getBoundingClientRect().bottom>top);
+      if(at<0)return;
+      const rect=paras[at].getBoundingClientRect();
+      history.position={at,fraction:box.scrollTop?Math.max(0,(top-rect.top)/rect.height):0,top:!box.scrollTop};
+      save();
     }
-    function renderQuiz(y=0){
+    function renderQuiz(reveal=false){
       view='text';mode='quiz';
       const q=unit.qs[index],r=attempts[index],mark=markFor(index);
       if(!review&&!fromErrors)remember('text:'+meta.id+':'+index,source()+' · 第 '+q.n+' 题');
       const menu=unit.qs.map((item,i)=>link('q:'+i,item.n,'fb-num'+(index===i?' active':'')+(attempts[i]?(attempts[i].ok?' hit':' miss'):''))).join('');
-      const bar='<div class="fb-rail">'+link('passage','原文')+menu+'</div>';
+
       const status=Object.keys(attempts).length===5?link('next','看本篇复盘 →','fb-go'):'';
-      const options=q.opts.map((o,i)=>{
+      const options=r?'':q.opts.map((o,i)=>{
         const a=letters[i];
-        const cls=!r?'':q.note.a===a?' correct':r.a===a?' wrong':'';
-        return `<button type="button" class="fb-option${cls}" data-do="lesson" data-v="ans:${a}" ${r?'disabled':''}><b>${a}</b><span lang="en">${esc(o.replace(/^[A-D][.、)]\s*/,''))}</span></button>`;
+        return `<button type="button" class="fb-option" data-do="lesson" data-v="ans:${a}"><b>${a}</b><span lang="en">${esc(o.replace(/^[A-D][.、)]\s*/,''))}</span></button>`;
       }).join('');
 
-      const hint='<details><summary>定位提示</summary>'+readingCue(q)+'</details>';
-      const para=mark||Number(q.stem.match(/\bparagraph\s+(\d+)\b/i)?.[1]);
-      const context=unit.passage[para-1]?'<details class="fr-context"><summary>'+(mark?'已选':'对照')+'第 '+para+' 段</summary><p lang="en">'+esc(unit.passage[para-1])+'</p>'+link('passage','回原文重选 ›')+'</details>':'';
+      const guide=locate(q);
       const prompt=esc(q.stem).replace(/\s*_{2,}([.?!]?)\s*$/,'&nbsp;<span class="fr-blank"></span>$1');
-      display(readingHeader()+bar+'<article class="fb-sheet fb-quiz fr-paper"><p class="fr-question" lang="en">'+prompt+'</p>'+
-        (r?reason(q,r):context+options+hint)+'</article>'+status,y);
+      const parts=guide?.keys.map(k=>esc(k).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+      const stem=parts?.length?prompt.replace(new RegExp(parts.join('|'),'g'),'<mark>$&</mark>'):prompt;
+      const ref=r?refs(q):[];
+      const passage=unit.passage.map((p,i)=>`<div id="fbP${i+1}" class="fb-para ${ref.includes(i+1)?'cited':''}">
+        <button type="button" data-do="lesson" data-v="mark:${i+1}" title="选为依据" aria-label="第 ${i+1} 段" aria-pressed="${mark===i+1}" ${r?'disabled':''}>${i+1}</button>
+        <p lang="en">${r?citedText(p,q,i+1):esc(p)}</p></div>`).join('');
+      const help=guide?.example?.cue?esc(guide.cue):readingCue(q);
+      const cue=guide?.example||guide?.lesson?'琦哥定位':guide?.title||'定位提示';
+      display(`<div class="fb-rail qg-nav">${link('back',fromErrors?'‹ 错题':'‹ 目录')+menu}</div>
+        <section class="qg-split"><article class="qg-read" tabindex="0" aria-label="阅读原文"><small>${source()}　${esc(meta.name)}</small>${passage}</article>
+        <section class="qg-ask fr-paper fb-sheet" tabindex="0" aria-label="第 ${q.n} 题">
+          <div class="qg-tools">${link('fold',r?'收起解析 ⌄':'收起选项 ⌄')}${r?(ref.length?link('goto:'+ref[0],'回看原句 ↑'):''):link('cue',cue+' ›')}</div>
+          <p class="fr-question" lang="en">${stem}</p>
+          <div class="qg-body"><div hidden class="qg-hint">${help}${guide?'<small>'+esc(guide.method)+'</small>':''}</div>${r?reason(q,r)+status:options}</div>
+        </section></section>`,0);
+      const box=root.querySelector('.qg-read'),pos=history.position;
+      if(r&&(reveal||fromErrors||!pos))focusQuote(readingEvidence(q)[0]?.n||ref[0]);
+      else if(!review&&pos&&!pos.top){
+        const p=box.querySelectorAll('.fb-para')[pos.at]?.getBoundingClientRect();
+        if(p)box.scrollTop=p.top-box.getBoundingClientRect().top+pos.fraction*p.height;
+      }else if(review)box.scrollTop=passageY;
+      let delay;
+      box.onscroll=()=>{
+        clearTimeout(delay);
+        delay=setTimeout(()=>{if(box.isConnected)savePosition(box);},180);
+      };
+    }
+    function focusQuote(n){
+      const box=root.querySelector('.qg-read'),para=box?.querySelector('#fbP'+n);
+      const quote=para?.querySelector('mark')||para||box?.querySelector('mark');
+      if(quote)box.scrollTop+=quote.getBoundingClientRect().top-box.getBoundingClientRect().top-18;
     }
     function reason(q,r){
       const note=q.note||{},ref=refs(q),entry=meta.year===2025?(window.FieldEnglish?.[q.n]||null):null;
@@ -626,18 +641,23 @@ window.FieldLessons = (() => {
       const match=!r.mark||!ref.length?'':ref.includes(r.mark)?(r.ok?'':'选段与参考重合。再比一遍两个选项的意思。'):
         (r.ok?'答对了。也看看参考段落能补充什么。':'先对照参考段落，再检查选项。');
       const why=window.FieldReading?.why(meta.year,q.n);
-      const quotes=plus?.minBasis?.length&&!why?plus.minBasis:readingEvidence(q).map(x=>x.text);
-      const evidence=entry?`<h2>${esc(entry.skill)}</h2><blockquote lang="en">${esc(entry.quote)}</blockquote>
-        <p>${esc(entry.why)}</p>`:
-        '<h2>'+esc(note.dwhy||'判断依据')+'</h2>'+
-        quotes.map(t=>'<blockquote>'+esc(t)+'</blockquote>').join('')+
-        '<p>'+esc(why||plus?.decision||note.key||'')+'</p>';
+      const quotes=readingEvidence(q).map(x=>x.text);
+      const guide=locate(q),example=guide?.example,lesson=guide?.lesson;
+      const evidence=example?qgProof(example):
+        '<h2>'+esc(lesson?.[1]||entry?.skill||guide?.title||note.dwhy||'判断依据')+'</h2>'+
+        '<p>'+readingCue(q)+'</p>'+
+        (entry?[entry.quote]:quotes).map(t=>'<blockquote>'+esc(t)+'</blockquote>').join('')+
+        (plus?.minBasis?.some(t=>t.includes('（'))?'<details class="qg-translation"><summary>原句释义</summary>'+plus.minBasis.map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':'')+
+        (lesson?pairsHtml([[lesson[2],lesson[3]]]):'')+
+        '<p>'+esc(lesson?.[4]||entry?.why||why||plus?.decision||note.key||'')+'</p>'+
+        (lesson?'<small class="qg-src">琦哥 · '+esc(lesson[0])+' · 据课堂整理</small>':
+          guide?'<details class="qg-method"><summary>同类题怎么找 · 站内迁移</summary>'+esc(guide.method)+'</details>':'');
       const corrections=meta.year===2025?{
         21:{D:'首段只说部分行业过去没有小费惯例，无法推出大多数商家都让顾客随意决定。'},
         23:{B:'原文解释的是索要小费变得更容易，并未把扩散归因于想多挣钱。'},
         40:{C:'原文只说人和动物有共同习惯，模仿关系没有依据。'}
       }[q.n]:meta.year===2016&&q.n===37?{D:'在外工作的是父母，原文没有说要优先送孩子去外面托管。'}:null;
-      const reasons={...(note.w||{}),...(corrections||{})};
+      const reasons={...(note.w||{}),...(corrections||{}),...example?.wrong};
       const choice=(a,cls,label,why='')=>{
         const txt=q.opts[letters.indexOf(a)].replace(/^[A-D][.、)]\s*/,'');
         return '<div class="fr-choice '+cls+'"><b>'+a+'</b><span lang="en">'+esc(txt)+'</span><small>'+label+'</small>'+
@@ -832,59 +852,62 @@ window.FieldLessons = (() => {
         }
         case 'directory':home();break;
         case 'back':
+          savePosition(root.querySelector('.qg-read'));
           if(view==='loading'&&loadingFrom){restore(loadingFrom);break;}
           if(stack.length)window.history.back();else home();
           break;
         case 'q':{
-          const i=Number(n);
-          if(mode==='passage')passageY=window.scrollY;
-          const resume=mode==='passage'&&index===i;
-          index=i;renderQuiz(resume?quizY:0);
+          const i=Number(n),box=root.querySelector('.qg-read');
+          if(box&&i===index)break;
+          if(box){passageY=box.scrollTop;savePosition(box);}
+          index=i;renderQuiz(!!attempts[i]);
           break;
         }
-        case 'peek':{
-          const peek=root.querySelector('#fbPeek'),toggle=root.querySelector('[data-v="peek"]');
-          if(!peek||!toggle)break;
-          peek.hidden=!peek.hidden;
-          toggle.textContent=peek.hidden?'看题干':'收起';
-          toggle.setAttribute('aria-expanded',String(!peek.hidden));
+        case 'fold':{
+          const panel=root.querySelector('.qg-ask'),body=panel.querySelector('.qg-body');
+          body.hidden=!body.hidden;
+          panel.scrollTop=0;
+          panel.querySelector('[data-v="fold"]').textContent=(body.hidden?'展开':'收起')+(attempts[index]?'解析':'选项')+(body.hidden?' ⌃':' ⌄');
           break;
         }
-        case 'passage':case 'goto':
-          if(mode==='passage'){window.scrollTo(0,0);break;}
-          quizY=window.scrollY;
-          renderPassage(a==='goto'?0:passageY,a==='goto'?Number(n):0);
+        case 'cue':{
+          const panel=root.querySelector('.qg-ask'),hint=panel.querySelector('.qg-hint');
+          if(panel.querySelector('.qg-body').hidden){act('fold');hint.hidden=true;}
+          hint.hidden=!hint.hidden;
+          panel.scrollTop=0;
           break;
+        }
+        case 'goto':focusQuote(Number(n));break;
         case 'mark':{
           if(attempts[index])return;
           marks[index]=marks[index]===Number(n)?0:Number(n);
           if(!review)save();
           root.querySelectorAll('.fb-para button').forEach((b,i)=>b.setAttribute('aria-pressed',String(marks[index]===i+1)));
-          const lead=root.querySelector('.fb-dock span');
-          if(lead)lead.textContent=marks[index]?'已选第 '+n+' 段':'点段号选依据，可跳过';
           break;
         }
         case 'ans':{
           if(attempts[index])return;
           attempts[index]={a:n,ok:unit.qs[index].note.a===n,mark:markFor(index)};
-          if(!review){
+          if(!review&&!fromErrors){
             if(!attempts[index].ok)attempts[index].preview=unit.qs[index].stem;
             data.lastText=meta.id;
             save();
           }
-          renderQuiz(0);
+          renderQuiz(true);
           break;
         }
         case 'next':{
+          const box=root.querySelector('.qg-read');
+          passageY=box?.scrollTop||0;savePosition(box);
           const missing=unit.qs.findIndex((q,i)=>!attempts[i]&&i>index);
           const next=missing>=0?missing:unit.qs.findIndex((q,i)=>!attempts[i]);
           if(next<0)renderSummary(0);
-          else{index=next;renderQuiz(0);}
+          else{index=next;renderQuiz();}
           break;
         }
         case 'again':{
-          passageY=0;quizY=0;review=true;marks={};attempts={};index=0;
-          renderPassage(0);
+          passageY=0;review=true;marks={};attempts={};index=0;
+          renderQuiz();
           break;
         }
       }

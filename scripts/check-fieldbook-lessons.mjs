@@ -72,6 +72,32 @@ assert.equal(questions, 320, 'expected 320 reading questions');
 // 2. 2025 精讲
 const engScope = vm.createContext({window: {}});
 vm.runInContext(fs.readFileSync('fieldbook-english.js', 'utf8'), engScope, {filename: 'fieldbook-english.js'});
+// 检查题干词、原文落点和课堂对照，避免跨年错贴或高亮落空。
+vm.runInContext(fs.readFileSync('patches/e2-plus.js','utf8'),engScope);
+const {FieldReading,FieldLocator,AV_E2_PLUS}=engScope.window;
+let mapped=0, examples=0;
+for(const year of YEARS){
+  for(const id of readingIds(year)){
+    const unit=FieldReading.restore(E2DATA[year].units.find(u=>u.id===id));
+    for(const q of unit.qs){
+      const key=year+'-'+q.n;
+      const g=FieldLocator(year,q);
+      assert(g?.title && g.method && g.cue && g.keys.length,key);
+      assert(g.keys.every(k=>k && q.stem.includes(k)),key+' 题干词不匹配');
+      const hits=g.example?g.example.parts.map(text=>({n:g.example.n,text})):
+        FieldReading.evidence(year,unit,q,AV_E2_PLUS?.reading?.[year]?.[key]);
+      assert(hits.length && hits.every(x=>x.text.trim() && unit.passage[x.n-1]?.includes(x.text)),key+' 原文依据不匹配');
+      if(g.lesson){
+        assert(unit.passage.some(p=>p.includes(g.lesson[2])),key+' 课堂原句不匹配');
+        assert(q.opts['ABCD'.indexOf(q.note.a)].includes(g.lesson[3]),key+' 选项不匹配');
+      }
+      mapped++;
+      if(g.lesson||g.example)examples++;
+    }
+  }
+}
+assert.equal(mapped,320);
+console.log('阅读定位',mapped,'题，课堂材料可核对',examples,'题');
 const FieldEnglish = engScope.window.FieldEnglish;
 assert(FieldEnglish && typeof FieldEnglish === 'object', 'window.FieldEnglish missing');
 const englishKeys = Object.keys(FieldEnglish).map(Number).sort((a, b) => a - b);
