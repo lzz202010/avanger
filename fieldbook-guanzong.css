@@ -282,3 +282,48 @@
 #bookRoot .gz-plan small{color:var(--soft);font:500 13px/1.65 var(--sans);display:block;margin-bottom:4px}
 #bookRoot .gz-practice .gz-clue{font-size:calc(var(--qfs) - 1px);color:var(--soft)}
 #bookRoot .gz-material mark{color:inherit;background:linear-gradient(transparent 55%,color-mix(in srgb,#f4bb35 28%,var(--card)) 55%)}
+
+/* 作文首页，一侧拆材料，另一侧换题。保持页面自然滚动以便定位回目录。 */
+#bookRoot .gz-quick{padding:clamp(14px,2.5vw,26px);background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
+#bookRoot .gz-quick header{border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:16px}
+#bookRoot .gz-quick :is(header small,h2,dt){color:var(--acc);font:650 14px/1.5 var(--sans)}
+#bookRoot .gz-quick h1{font:700 clamp(18px,2vw,24px)/1.45 var(--disp);margin:5px 0 0}
+#bookRoot .gz-quick :is(p,dd){font:var(--qfs)/1.8 var(--read);margin:0;overflow-wrap:anywhere}
+#bookRoot .gz-quick mark{color:inherit;font-weight:650;background:linear-gradient(transparent 58%,color-mix(in srgb,var(--acc) 16%,transparent) 58%)}
+#bookRoot .gz-quick dl{margin:0 0 16px}
+#bookRoot .gz-spread>section{padding-bottom:16px}
+#bookRoot .gz-spread>section p{font-family:var(--read);color:var(--soft)}
+#bookRoot .gz-quick>details>summary{font-weight:600;min-height:44px}
+#bookRoot .gz-library{margin:10px 0 20px}
+#bookRoot .gz-library>summary{color:var(--acc);padding:12px 0;font:600 15px/1.5 var(--sans);cursor:pointer}
+#bookRoot .gz-library>summary small{float:right;color:var(--soft);font-weight:400}
+#bookRoot .gz-quick dl>div{display:grid;grid-template-columns:3.3em minmax(0,1fr);gap:10px}
+#bookRoot .gz-quick dl>div+div{margin-top:14px}
+#bookRoot .gz-quick dt{padding-top:4px}
+#bookRoot .gz-quick h2{margin:17px 0 6px}
+#bookRoot .gz-quick h2:first-child{margin-top:0}
+#bookRoot .gz-quick .gz-frame{padding:9px 13px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 5%,var(--card))}
+#bookRoot .gz-quick .gz-move{font:14px/1.65 var(--sans);color:var(--soft);margin-bottom:6px}
+#bookRoot .gz-quick details{border-top:1px solid var(--line)}
+#bookRoot .gz-quick summary{display:flex;gap:10px;align-items:center;padding:8px 0;cursor:pointer;font:14px/1.55 var(--sans);list-style:none}
+#bookRoot .gz-quick summary::-webkit-details-marker{display:none}
+#bookRoot .gz-quick summary b{flex:0 0 35%}
+#bookRoot .gz-quick summary span{color:var(--soft)}
+#bookRoot .gz-quick summary::after{content:'＋';color:var(--acc);margin-left:auto}
+#bookRoot .gz-quick details[open] summary::after{content:'−'}
+#bookRoot .gz-quick details p{margin-bottom:12px}
+#bookRoot .gz-quick footer{font:12px/1.6 var(--sans);color:var(--soft);border-top:1px solid var(--line);padding-top:11px;margin-top:8px}
+#bookRoot .gz-tools{margin:12px 0 21px;gap:4px 16px}
+@media(min-width:960px){
+  html #bookRoot:has(.gz-quick){max-width:1200px}
+  #bookRoot .gz-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:26px}
+  #bookRoot .gz-spread>dl{padding-left:26px;border-left:1px solid var(--line)}
+  #bookRoot .gz-quick dl>div+div{margin-top:20px}
+  #bookRoot .gz-tools .fb-link:last-child{margin-left:auto}
+}
+@media(max-width:520px){
+  #bookRoot .gz-quick :is(p,dd){font-size:clamp(15px,var(--qfs),17px);line-height:1.7}
+  #bookRoot .gz-quick dl>div{display:block}
+  #bookRoot .gz-quick dt{float:left;margin-right:10px;padding-top:2px}
+  #bookRoot .gz-quick dl>div+div{margin-top:10px}
+}

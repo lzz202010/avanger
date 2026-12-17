@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const ctx=vm.createContext({window:{}});
-for(const name of ['focus','fieldbook-data','fieldbook-fast','data-math','data-logic']){
+for(const name of ['focus','fieldbook-data','fieldbook-fast','fieldbook-math','fieldbook-logic','data-math','data-logic']){
   vm.runInContext(fs.readFileSync(name+'.js','utf8'),ctx,{filename:name+'.js'});
 }
 const {FieldFast:{cards,rules,chains,related},UDATA,buildFieldIndex}=ctx.window;
@@ -15,9 +15,12 @@ for(const key of ['math','logic']){
   }
   const book=buildFieldIndex(key,[...items.values()]);
   const stats={};
+  const bridges=key==='math'?ctx.window.FieldMathBridge:ctx.window.FieldLogicBridge;
+  const why=key==='math'?ctx.window.FieldMathWhy:ctx.window.FieldLogicWhy;
   for(const m of book.methods){
     const id=m.rep.id;
     const r=rules[id];
+    assert(why[id]?.length===2 && why[id].every(Boolean),id+' 缺方法推导');
     assert(r?.signal&&r?.move&&r?.limit,id);
     methods.add(id);
   }
@@ -28,6 +31,7 @@ for(const key of ['math','logic']){
     assert.equal(ids.length,new Set(ids).size);
     const card=cards[q.id];
     if(!card)continue;
+    assert(bridges[q.id]?.length===2 && bridges[q.id].every(Boolean),q.id+' 缺快解推导');
     assert(card.title&&card.hint,q.id);
     assert(['蒙猜','排除','速解'].includes(card.kind));
     if(!['zt2025-12','j2022-43'].includes(q.id))assert(card.move&&card.check,q.id);

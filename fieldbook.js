@@ -147,11 +147,19 @@ window.Fieldbook = (() => {
       '<div class="fb-line"><h2>'+type+'清单</h2>'+(done&&done<group.length?button('unseen',unseenOnly?'显示全部':'只看未看 · '+(group.length-done),'fb-link'):'')+button('log','作答记录'+(count?' · '+count:'')+' ›','fb-link')+'</div><div class="fs-list">'+rows+'</div>'+
       '<p class="fb-note">看过解析才计入进度。原课例题按胡凯课程整理，拓展题和验证由本站补充。</p>';
   }
+  function bridge(c){
+    const math=subject==='math',id=c.q.id;
+    const detail=(math?window.FieldMathBridge:window.FieldLogicBridge)?.[id];
+    const common=(math?window.FieldMathWhy:window.FieldLogicWhy)?.[c.m.rep.id];
+    const step=detail||common;
+    if(!step)return '';
+    return '<details class="fb-gap"><summary>'+esc(step[0])+'</summary><div>'+esc(step[1])+'</div></details>';
+  }
   function fastGuide(c){
     const {q,m}=c,card=caseFor(q),rule=methodFor(m);
     if(card){
       if(q.id==='zt2025-12'||q.id==='j2022-43')return guideBody(c);
-      return '<h2>'+esc(card.title)+'</h2><div class="fb-sprint"><b>'+card.kind+' · '+(card.source?'原课例题':'同招拓展')+'</b><p>'+esc(card.move)+'</p></div>'+
+      return '<h2>'+esc(card.title)+'</h2><div class="fb-sprint"><b>'+card.kind+' · '+(card.source?'原课例题':'同招拓展')+'</b><p>'+esc(card.move)+'</p></div>'+bridge(c)+
         '<div class="fb-transfer"><b>'+(card.kind==='蒙猜'?'怎么验证':'最后核对')+'</b><p>'+esc(card.check)+'</p></div>'+
         (card.source?'<small>胡凯 · '+esc(card.source)+'　验证为本站整理</small>':'');
     }
@@ -440,7 +448,7 @@ window.Fieldbook = (() => {
       });
     };
   }
-  function dividendGuide(){
+  function dividendGuide(c){
     return `<h2>股份比有小数，先把丙放大到 5 股</h2>
       <p>甲是丙的 2.4 倍，乙是 3 倍。这样甲、乙、丙就是 <b>12、15、5</b> 股，合计 <b>32</b> 股。</p>
       <div class="fb-sprint"><b>蒙猜 · 扫一眼整除</b>
@@ -450,12 +458,13 @@ window.Fieldbook = (() => {
         <details><summary>为什么从 32 变成 8？</summary><p>100＝4 × 25，已经提供了一个 4。要凑够 32，还差一个 8。25 是奇数，剩下的 8 得全部由前面的数提供。</p></details></div>
       <details class="fb-formula"><summary>只有八成按股分，整除未必成立</summary><p>比如总额 120 万，八成是 96 万，正好每股 3 万，但 120 并不是 32 的倍数。</p></details>
       <div class="fb-transfer"><b>稳拿这题 · 每 120 万丙拿多少？</b>
+        ${bridge(c)}
         <p>平分的 24 万拿 8 万，按股的 96 万拿 5 × 3＝15 万。一共 23 万。题里给了 460 万，恰好是 20 份，所以总额是 120 × 20＝2400 万。</p></div>
       <details class="fb-formula"><summary>考场怎么想到 120？</summary><div class="fb-formula-note">按股的 80% 要拆成 32 份，先试总额 40，刚好每股 1。剩下的 8 要三人平分，把总额乘 3 就能全用整数算。</div></details>
       <details class="fb-formula"><summary>另一条路 · 用第二大的 2100 排除</summary><div class="fb-formula-note">丙平分拿 20% ÷ 3，不到 7%。按股拿 80% × 5 ÷ 32＝12.5%。两笔加起来不到两成。2100 万的两成才 420 万，B 到 E 都够不到 460 万。</div></details>
       <small>蒙猜出处 · 胡凯数学第 17 讲 06:05、5 月 30 日直播 1:11:29</small>`;
   }
-  function villageGuide(){
+  function villageGuide(c){
     return `<h2>四句话里，哪些村名没消完？</h2>
       <div class="fb-sprint"><b>蒙猜 · 同名两两划掉</b>
         <p>只数四个人的意愿。中、西、南各出现两次，北有三次，划掉一对还剩一个。</p>
@@ -463,6 +472,7 @@ window.Fieldbook = (() => {
         <p>先盯 A 北塔和 C 东山。词频只能帮你猜，不能证明谁入选。</p></div>
       <div class="fb-transfer"><b>定答案 · 抓“除丙以外”</b>
       <p>丙说“捐东或南，就捐西”。这句话落空，说明<b>东、南至少捐一个，西没捐</b>。</p>
+      ${bridge(c)}
       <p>乙说有北就有西。西没捐，北也没捐，A 出局。甲说有中就有北，中也没捐。</p>
       <p>丁要求捐南就得捐北或中。两村都没捐，南也不行。东、南只剩<b>东山 C</b>。</p></div>
       <details class="fb-formula"><summary>压成一行逻辑符号</summary><div class="fb-formula-note">丙假得 (东 ∨ 南) ∧ ¬西。<p>¬西 → ¬北 → ¬中。由 ¬北 ∧ ¬中 得 ¬南，故东。</p>换题碰到“如果 P 就 Q”落空，先写 P 真、Q 假，再沿其他真条件倒推。</div></details>
@@ -470,8 +480,8 @@ window.Fieldbook = (() => {
   }
   function guideBody(c){
     const {q,m,rep,pair}=c;
-    if(q.id==='zt2025-12')return dividendGuide();
-    if(q.id==='j2022-43')return villageGuide();
+    if(q.id==='zt2025-12')return dividendGuide(c);
+    if(q.id==='j2022-43')return villageGuide(c);
     if(q.id==='g2021-50')return '<h2>先数外援要覆盖几个国家</h2><p>'+solution(q)+'</p>';
     const proof=window.FieldMath?.[q.id]||mathProofs[q.id];
     const steps=proof?.steps || (rep?[m.step,m.proof]:pair?[m.bridge]:null);
@@ -533,7 +543,7 @@ window.Fieldbook = (() => {
     }
     const result=$('#fbResult');
     result.innerHTML=`<section id="fbGuide">
-      ${issue?'<div class="fb-miss">'+issue+'</div>':''}${quick}${body}${card&&!custom&&!['zt2025-12','j2022-43'].includes(q.id)?reference(q):''}</section>`;
+      ${issue?'<div class="fb-miss">'+issue+'</div>':''}${quick}${body}${card?'':bridge(c)}${card&&!custom&&!['zt2025-12','j2022-43'].includes(q.id)?reference(q):''}</section>`;
     const after=$('#fbAfter');
     after.innerHTML=`<div class="fb-notes"><details id="fbFull"><summary>原题解析</summary><div class="sol">${solution(q)}</div></details></div>
       <div id="fbContinue">${actions(c)}</div>`;

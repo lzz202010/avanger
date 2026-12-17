@@ -254,3 +254,66 @@ for(const id of ['l-play2025','l-survey2024','l-reco2023','l-food2022','l-online
   const html=FieldEnglishWriting.sampleHtml(id,ewCtx);
   assert(html.includes('三段怎么写') && (html.match(/<mark>/g)||[]).length>=3,id);
 }
+
+// 速成首屏直接读方法，不写入首答记录。验证切换方法、打开范文、返回和原有题库入口。
+let savedState,rendered='';
+const controls={};
+const sprintScope=vm.createContext({
+  window:{...ewScope.window,scrollTo(){}},esc:String,load:(_,fallback)=>fallback,store:(_,obj)=>savedState=obj,
+  ensureStyleSheet:async()=>{},console
+});
+for(const file of ['fieldbook-english-plans.js','fieldbook-sprint.js','fieldbook-lessons.js'])
+  vm.runInContext(fs.readFileSync(file,'utf8'),sprintScope,{filename:file});
+const {FieldSprint,FieldLessons}=sprintScope.window;
+const lib=FieldLessons({s:'english',root:{querySelector:sel=>controls[sel]??={},querySelectorAll:()=>[]},
+  live:()=>true,button:gzCtx.button,tabs:()=>'',paint:html=>rendered=html});
+lib.home();
+assert(rendered.includes('八哥写作保命'));
+let methodsRead=0;
+for(const [group,items] of Object.entries(FieldSprint.groups)){
+  controls['#esKind'].onchange({target:{value:group}});
+  for(const [n,item] of items.entries()){
+    controls['#esMethod'].onchange({target:{value:String(n)}});
+    assert(rendered.includes(item[0])&&!rendered.includes('undefined'),item[0]);
+    assert.equal(savedState.engSprint[group],n);
+    if(item.length===7)assert(!FieldEnglishWriting.sampleHtml(item[5],ewCtx).includes('未找到'),item[5]);
+    methodsRead++;
+  }
+}
+assert.equal(methodsRead,40);
+// 209 告示/纪要/备忘录：速成页、范文与模板的版式、日期、落款保持一致。
+const smallItems=FieldSprint.groups.small;
+const noticeItem=smallItems.find(x=>x[6].includes('告示板书'));
+assert(noticeItem[3].some(s=>s[2].includes('This notice is written to'))&&noticeItem[3].some(s=>s[2].includes('Come on and join us now!')));
+assert(noticeItem[3][0][2].includes('May 1st, 2022')&&noticeItem[3].map(s=>s[1]+s[2]).join('\n').includes('Postgraduate Association')&&noticeItem[3].map(s=>s[1]+s[2]).join('\n').includes('The Student Union'));
+const minutesItem=smallItems.find(x=>x[6].includes('纪要板书'));
+const minutesText=minutesItem[3].map(s=>s[2]).join('\n');
+assert(minutesText.includes('Subject:')&&minutesItem[3][0][2].includes('Present:')&&minutesText.includes('The minutes are as follows:')&&minutesItem[4].includes('write a minute'));
+const memoItem=smallItems.find(x=>x[6].includes('备忘录板书'));
+const memoText=memoItem[3].map(s=>s[2]).join('\n');
+assert(memoText.includes('To:')&&memoText.includes('Date: [May 1st, 2022]')&&memoText.includes('Subject:'));
+const camp=FieldEnglishWriting.sampleHtml('l-camp2015',ewCtx);
+assert(camp.includes('June 10th, 2015')&&camp.includes('The Student Union'));
+const noticeTpl=FieldEnglishWriting.tplHtml('x2',ewCtx);
+assert(noticeTpl.includes('Attention all students')&&noticeTpl.includes('May 1st, 2022'));
+assert(WR2.small.find(x=>x.id==='x2').html.includes('Attention all students'));
+const minutesSample=FieldEnglishWriting.sampleHtml('l-minutes',ewCtx);
+assert(minutesSample.includes('Subject: A Charity Sale')&&minutesSample.includes('The minutes are as follows:'));
+const memoSample=FieldEnglishWriting.sampleHtml('l-memo',ewCtx);
+assert(memoSample.includes('To: All club members')&&memoSample.includes('Subject: Creating Green Culture'));
+const plans=sprintScope.window.FieldEnglishPlans;
+assert(plans.p8.sample.includes('May 5th, 2025')&&plans.p8.sample.includes('This notice is written to')&&plans.p8.sample.includes('The Student Union'));
+assert(plans.p9.sample.startsWith('Subject:')&&plans.p9.sample.includes('The minutes are as follows:')&&!plans.p9.sample.includes('Minutes of the Class Meeting'));
+lib.act('esGroup:small');
+lib.act('esMove:0');
+lib.act('ewsamp:l-survey2024');
+await new Promise(resolve=>setImmediate(resolve));
+assert(rendered.includes('三段怎么写'));
+lib.back(0);
+assert(rendered.includes('提方案，再问意见'));
+lib.act('esBank');
+assert(rendered.includes('速成方法'));
+lib.act('esHome');
+assert(rendered.includes('提方案，再问意见'));
+assert.equal(Object.keys(savedState.texts).length,0);
+console.log('英语二速成',methodsRead,'招，范文和返回目录正常');

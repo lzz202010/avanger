@@ -414,6 +414,7 @@
     </div>
     <ul class="wsent">
       ${sent('This notice is written to inform the international students about the "Hope" singing competition.', '目的句:is written to + 题干动作。', '告示第 1 句')}
+      ${sent('Attention all students! We are delighted to announce that the university is organizing a summer camp for high school students. This notice contains essential information that may interest you.', '高级开头:organizing 后接活动;提供信息换成 providing sb with sth。', '告示升级句')}
       ${sent('Those who are interested in being part of it call 12345678 for further information.', '联系方式句。', '告示倒数第 2 句')}
       ${sent('Come on and join us now!', '口号收尾。', '告示最后一句')}
     </ul>

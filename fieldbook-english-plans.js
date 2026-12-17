@@ -82,39 +82,38 @@ Li Ming`
   p8: {
     read: '看到 notice 就写标题和日期。题目有两个任务，通知国际学生参加比赛，同时招募志愿者。主办方是学生会。',
     plan: [
-      '先写比赛名称、时间、地点和参加对象。题目没有给日期，可以自拟，注意报名截止日在比赛前。',
-      '写志愿者要做的事，如接待选手、解释规则。这样就能自然引出英语沟通能力的要求。',
-      '交代报名地点、截止时间和需要留下的信息。署名 The Student Union。'
+      '标题 Notice 居中，下一行右侧写日期（月日年）。第一段用 This notice is written to 加题干里的两个任务。',
+      '第二段活动挑两句：时间地点和目的；再借志愿者三句，把“解释规则、引导选手”接进能力要求。',
+      '第三段写报名方式和截止时间，加 Come on and join us now!，落款写 The Student Union。'
     ],
-    line: 'We need volunteers who can explain the rules in English and guide contestants to the stage.',
+    line: 'The competition is to be held in the university hall at 7 p.m. on May 20. It aims to enrich our campus life and help students from different countries know each other.',
     sample: `Notice
-May 5
+May 5th, 2025
 
-The Student Union will hold the “Hope” singing competition at 7 p.m. on May 20 in the university hall. All international students are welcome to perform or come along to support their friends. Singers may choose any language.
+This notice is written to inform the international students about the “Hope” singing competition and call for volunteers.
 
-We need volunteers who can explain the rules in English and guide contestants to the stage. Volunteers should also be available for a short rehearsal on the afternoon of May 19.
+The competition is to be held in the university hall at 7 p.m. on May 20. It aims to enrich our campus life and help students from different countries know each other. All international students are welcome to perform or come along to support their friends. Several volunteers are needed for this activity. They should be patient and outgoing. In addition, they ought to have good communication skills and be proficient in English.
 
-To enter the competition or volunteer, please visit the Student Union office by May 12. Leave your name and phone number and tell us which role you would like to take.
+Those who are interested in being part of it call 12345678 or visit the Student Union office by May 12. Come on and join us now!
 
 The Student Union`
   },
   p9: {
     read: 'meeting has been held 表明会议已经开完。纪要写会上确定了什么，义卖本身可以还没举行。先记下受助对象是困难儿童。',
     plan: [
-      '列出会议主题、日期、地点和参会人。把会议时间与义卖时间分开。',
-      '把会议决定分成三项，依次写筹款用途、义卖流程和志愿者分工。',
-      '以负责人或报名期限收尾，让未到会的同学知道下一步做什么。纪要不需要书信落款。'
+      '左顶格写 Subject、Date、Location、Present 四行头。把会议时间与义卖时间分开，题干没给出席者就不编。',
+      'The minutes are as follows: 后编号。第一条借活动流程句，第二条借活动目的句。',
+      '第三条按题干补志愿者要求或下一步安排，不加书信落款。'
     ],
-    line: 'The class agreed to use the money raised to buy school supplies for children in need.',
-    sample: `Minutes of the Class Meeting
-Subject: Charity Sale
-Date: May 6
+    line: 'It aims to raise money to buy school supplies for children in need.',
+    sample: `Subject: Charity Sale
+Date: May 6th, 2025
 Location: Room 201
 Present: The class monitor and 30 students
-
-1. The class agreed to use the money raised to buy school supplies for children in need.
-2. The sale will take place in the school square on May 18. Students will collect donated books and toys during the previous week and put price tags on them before the sale. After the event, the class monitor will report the total amount raised.
-3. Volunteers will set up tables, help buyers and record sales. Students who wish to volunteer should give their names to the class monitor by May 12.`
+The minutes are as follows:
+1. The charity sale includes a variety of processes, such as collecting donated books and toys, putting price tags on them and selling them on the school square.
+2. It aims to raise money to buy school supplies for children in need.
+3. Several volunteers are needed for this sale. They should be patient and good at communication. Those who want to help can give their names to the class monitor by May 12.`
   },
   p10: {
     read: '五项数据先找过半的一项。题目问的是学生获取新闻的渠道，不涉及他们使用设备的总时长。',

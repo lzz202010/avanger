@@ -45,6 +45,7 @@ window.FieldLessons = (() => {
   data.gzDraft=stored?.gzDraft&&typeof stored.gzDraft==='object'?stored.gzDraft:{};
   data.recent=stored?.recent||{};
   data.sets=stored?.sets||{};
+  data.engSprint=stored?.engSprint&&typeof stored.engSprint==='object'?stored.engSprint:{group:'small'};
   const sections={read:'阅读',write:'写作',c:'完形',b:'新题型',t:'翻译'};
   const save=()=>store(key,data);
   const letters='ABCD';
@@ -52,6 +53,7 @@ window.FieldLessons = (() => {
     const writing=s==='writing';
     let seq=0,year=data.year||2025,kind=data.kind||'lz';
     let engTab=Object.hasOwn(sections,data.engTab)?data.engTab:'read',ewKind=data.ewKind||'small';
+    let sprintMode=true;
     let unit,meta,history,index,attempts,review=false,marks,fromErrors=false;
     let view='home',mode='quiz',ewId=null,wLessonId=null,wMethodPart=null;
     let ewDrillIdx=0,ewPredId=null,wQuiz=null;
@@ -60,7 +62,7 @@ window.FieldLessons = (() => {
     function beginLoad(prev){loadingFrom=prev;view='loading';}
 
     const link=(v,label,cls='fb-link')=>button('lesson',label,cls,v);
-    const scope=()=>writing?kind:engTab==='write'?ewKind:engTab;
+    const scope=()=>writing?kind:(engTab==='write'||sprintMode&&view.startsWith('ew'))?ewKind:engTab;
     function markRow(id){
       if(!id)return;
       for(const row of root.querySelectorAll('.fb-row,.fb-recap')){
@@ -105,13 +107,13 @@ window.FieldLessons = (() => {
       if(!window.FieldWriting?.reasons)await fetchPart('fieldbook-writing');
       if(!window.FieldGuanzong)await fetchPart('fieldbook-guanzong');
     }
-    const previousLabel=()=>({ewcore:'核心句库',ewtpl:'上页',ewwrite:'我的作文',ewsamp:'范文',ewpred:'预测练笔',wlesson:'上篇练习',wmethod:'写作方法'}[stack.at(-1)?.view]||'写作目录');
+    const previousLabel=()=>stack.at(-1)?.sprintMode&&stack.at(-1)?.view==='home'?'速成方法':({ewcore:'核心句库',ewtpl:'上页',ewwrite:'我的作文',ewsamp:'范文',ewpred:'预测练笔',wlesson:'上篇练习',wmethod:'写作方法'}[stack.at(-1)?.view]||'写作目录');
     const ewCtx=()=>({kind:ewKind,previous:previousLabel(),seen:data.ewSeen||(data.ewSeen={}),feature,button});
 
     // 每个可返回的画面保存一份快照，历史深度与 stack 长度一一对应。
     function snapshot(){
       const y=window.scrollY;
-      if(view==='home')return {view:'home',y,year,kind,engTab,ewKind};
+      if(view==='home')return {view:'home',y,year,kind,engTab,ewKind,sprintMode};
       if(view==='errors')return {view:'errors',y};
       if(view==='wlesson')return {view:'wlesson',id:wLessonId,y};
       if(view==='wmethod')return {view:'wmethod',part:wMethodPart,y};
@@ -122,7 +124,7 @@ window.FieldLessons = (() => {
       if(view==='ewpred')return {view:'ewpred',y};
       if(view==='ewwrite')return {view:'ewwrite',y,id:ewPredId};
       if(view==='wquiz')return {view:'wquiz',y};
-      if(view!=='text'||!meta)return {view:'home',y,year,kind,engTab,ewKind};
+      if(view!=='text'||!meta)return {view:'home',y,year,kind,engTab,ewKind,sprintMode};
       return {view:'text',mode,y,passageY,id:meta.id,index,review,fromErrors,attempts,marks};
     }
     function pushSnap(snap){stack.push(snap);pushSub?.();}
@@ -135,7 +137,7 @@ window.FieldLessons = (() => {
       seq++;
       if(snap.view==='home'){
         view='home';fromErrors=false;year=snap.year||year;kind=snap.kind||kind;
-        engTab=snap.engTab||engTab;ewKind=snap.ewKind||ewKind;
+        sprintMode=snap.sprintMode??sprintMode;engTab=snap.engTab||engTab;ewKind=snap.ewKind||ewKind;
         data.year=year;save();renderHome(snap.y);return;
       }
       if(snap.view==='errors'){
@@ -204,6 +206,20 @@ window.FieldLessons = (() => {
       renderHome(y);
     }
     function renderHome(y=0){
+      if(!writing&&sprintMode){
+        if(!window.FieldSprint){
+          const ticket=++seq;
+          paint(tabs()+'<p class="fb-note">正在打开英语二速成…</p>',false);
+          fetchPart('fieldbook-sprint').then(()=>{if(ticket===seq&&live())renderHome(y);})
+            .catch(()=>{if(ticket===seq&&live()){sprintMode=false;renderHome(y);}});
+          return;
+        }
+        const state=data.engSprint;
+        paint(tabs()+window.FieldSprint.page(state,link),false,y);
+        root.querySelector('#esKind').onchange=e=>act('esGroup:'+e.target.value);
+        root.querySelector('#esMethod').onchange=e=>act('esMove:'+e.target.value);
+        return;
+      }
       if(writing&&(!window.FieldGuanzong||!window.WR||!window.WR_METHOD||!window.FieldWriting?.reasons)){
         const ticket=++seq;
         paint(tabs()+'<p class="fb-note">正在载入写作资料…</p>',false);
@@ -234,7 +250,7 @@ window.FieldLessons = (() => {
       window.scrollTo(0,y);
     }
     function englishHome(){
-      const subTabs='<div class="fb-tabs fb-kinds fb-engtabs">'+
+      const subTabs='<div class="fb-line es-bank">'+link('esHome','‹ 速成方法')+'<span>真题与练习</span></div><div class="fb-tabs fb-kinds fb-engtabs">'+
         Object.entries(sections).map(([k,t])=>link('engtab:'+k,t,engTab===k?'active':'')).join('')+'</div>';
       if(['c','b','t'].includes(engTab)){
         paint(tabs()+subTabs+resumeHtml()+window.FieldSpecial.directory(engTab,data.sets,link),false);
@@ -789,6 +805,21 @@ window.FieldLessons = (() => {
             .catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});
           break;
         }
+        case 'esGroup':case 'esMove':{
+          const state=data.engSprint,groups=window.FieldSprint.groups;
+          if(a==='esGroup'&&Object.hasOwn(groups,n))state.group=n;
+          if(a==='esMove'&&groups[state.group]?.[Number(n)])state[state.group]=Number(n);
+          if(['small','big'].includes(state.group))ewKind=data.ewKind=state.group;
+          seq++;save();renderHome(0);break;
+        }
+        case 'esBank':{
+          const k=data.engSprint.group;
+          sprintMode=false;
+          if(['small','big'].includes(k)){ewKind=data.ewKind=k;engTab='write';}
+          else engTab=Object.hasOwn(sections,k)?k:'read';
+          data.engTab=engTab;save();seq++;renderHome(0);break;
+        }
+        case 'esHome':sprintMode=true;seq++;renderHome(0);break;
         case 'engtab':{
           const next=Object.hasOwn(sections,n)?n:'read';
           seq++;
@@ -876,7 +907,7 @@ window.FieldLessons = (() => {
           beginLoad(prev);display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">正在打开写作资料…</p>');
           ensureEW().then(()=>{
             if(!live()||ticket!==seq)return;
-            if(a==='ewsamp'){if(!data.ewSeen)data.ewSeen={};data.ewSeen[n]=1;save();pushSnap(prev);renderEWSample(n,0);}
+            if(a==='ewsamp'){if(prev.sprintMode&&prev.view==='home')ewKind=data.ewKind=n.startsWith('l-')?'small':'big';if(!data.ewSeen)data.ewSeen={};data.ewSeen[n]=1;save();pushSnap(prev);renderEWSample(n,0);}
             else if(a==='ewtpl'){pushSnap(prev);renderEWTpl(n,0);}
             else{pushSnap(prev);renderEWCore(0);}
           }).catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});

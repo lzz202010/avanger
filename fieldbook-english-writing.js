@@ -189,9 +189,9 @@ window.FieldEnglishWriting = (() => {
     'l-sugg2009':['建议','先表明对禁塑的态度，再给商家或顾客一个可操作的替代方案。','Shops could offer reusable bags at a small discount.','c4','p7'],
     'l-apply':['申请','从申请条件倒推证据。写做过什么，说明它如何证明你合适。','My experience as a volunteer tutor has prepared me to work with students from different backgrounds.','c7','p8'],
     'l-apolog2008':['道歉','先承认忘还 CD，再说哪天、用什么方式归还。解释原因不能代替补救。','I will send it back by express mail tomorrow and cover the postage.','c5','p7'],
-    'l-notice2020':['告示','学校活动招募要写任务、条件、报名办法。告示面向多人，不用私人信件的称呼。','To sign up, please email your name and availability to the student union by Friday.','c2','p8','x2'],
-    'l-minutes':['纪要','把讨论内容和最终决定分开。用过去时记结果，写清谁负责哪项工作。','The committee agreed to use the proceeds to buy books for children in need.','c2','p9','x3'],
-    'l-memo':['备忘录','先列收件人和主题，再写一项成员从今天起可以执行的行动。','Please bring your own cup to our weekly meetings.','c4','p9','x4'],
+    'l-notice2020':['告示','先写目的句，再写活动两句和志愿者三句，最后联系方式与机构落款。日期写在标题下一行右侧。','This notice is written to inform the international students about the "Hope" singing competition.','c2','p8','x2'],
+    'l-minutes':['纪要','全部左顶格写 Subject、Date、Location、Present，再写 The minutes are as follows: 和三个要点。','The minutes are as follows:','c2','p9','x3'],
+    'l-memo':['备忘录','左顶格写 To、From、Date、Subject 四行头，正文借告示的活动三句和联系方式句。','We are going to hold several activities for a Green Culture and a Low-Carbon campus.','c2','p9','x4'],
     'l-inquire':['询问','把想知道的信息拆成两个可直接回答的问题。间接问句用陈述语序。','Could you tell me when tickets will go on sale and whether students can get a discount?','c8','p7'],
     's-pay':['构成比例','先找同年的前两项，用倍数或百分点表达差距。','Mobile payments accounted for twice the share of credit card payments.','c10','p2'],
     's-commute':['构成比例','先按交通工具比较份额，再从费用、距离或换乘解释选择。','Travel time may influence how people choose to get to work.','c10','p3'],
@@ -209,7 +209,7 @@ window.FieldEnglishWriting = (() => {
   const papers = {};
   function letter(key,year,title,signal,cue,recipient,opening,body,end,group,task,name='Li Ming'){
     const en=recipient ? 'Dear '+recipient+',\n\n'+[opening,body,end].join('\n\n')+'\n\nYours sincerely,\n'+name
-      : 'Notice\nJune 10\n\n'+[opening,body,end].join('\n\n')+'\n\nThe Students’ Union';
+      : 'Notice\nJune 10th, '+year+'\n\n'+[opening,body,end].join('\n\n')+'\n\nThe Student Union';
     papers[key]={title:year+' 真题 · '+title,signal,en};
     routes[key]=[recipient?'邮件 / 书信':'告示',cue,opening,group,task,recipient?'x1':'x2'];
   }
@@ -415,8 +415,9 @@ window.FieldEnglishWriting = (() => {
       row('recommend / give reasons','先选，再把朋友的兴趣接到一项具体体验。','Since you enjoy building robots, you might like to try the robotic arm.',example('l-reco2023','看二选一'))+
       row('apologize / suggest a meeting','交代原因后给出新的可选时间。','Would it be possible to meet next Monday instead?',example('l-cancel2018','看取消拜访'))+
       '<h3>按任务查句</h3><div class="fb-actions">'+['书信骨架','活动','推荐','建议','道歉','感谢','人物','投诉与询问'].map((t,i)=>link('c'+(i+1),t)).join('')+'</div>';
-    if(key==='x2')return '<div class="wfmt">Notice<br>June 10<br><br>活动与对象<br>任务和条件<br>报名方式与截止时间<br><br>The Students’ Union</div>'+
-      row('先看 write a notice','多人收信也可能要求 email。明确写 notice 才省略 Dear，开头直说找什么人。','We are looking for volunteers to guide high school students around campus.',example('l-camp2015','看夏令营告示'))+
+    if(key==='x2')return '<div class="wfmt">Notice<br>May 1st, 2022 <i>（标题下一行右侧，月日年）</i><br><br>This notice is written to + 目的（题干找）<br>活动 2 句（时间地点 / 目的）+ 志愿者 3 句<br>Those who are interested… + Come on and join us now!<br><br>The Student Union <i>（题干指定机构就照抄）</i></div>'+
+      row('先看 write a notice','多人收信也可能要求 email。明确写 notice 才省略 Dear，标题居中、日期写标题下一行右侧。','We are looking for volunteers to guide high school students around campus.',example('l-camp2015','看夏令营告示'))+
+      row('第一段的高级开头','想升级就把 This notice is written to… 换成这句：组织活动用 organizing，提供信息用 providing sb with sth。','Attention all students! We are delighted to announce that the university is organizing a summer camp for high school students. This notice contains essential information that may interest you.',example('l-notice2020','看 2020 告示范文'))+
       row('让人知道如何行动','把报名动作、地点和时间放在同一句里。日期可按题设调整。','Please sign up at the student union office by June 25.',link('c7','查志愿者条件'))+
       '<div class="fb-actions">'+example('l-food2022','对照多人邮件')+'</div>';
     if(key==='t1')return '<p class="wlead">先读图题、横轴和单位。首段用两项数字说清差别，中段拿一个生活场景解释，末段给一个可做的建议。</p>'+

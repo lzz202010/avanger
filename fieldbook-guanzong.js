@@ -17,12 +17,78 @@ window.FieldGuanzong = (() => {
     return '<button type="button" class="' + E(cls || '') + '" data-do="lesson" data-v="' + E(value || '') + '">' + label + '</button>';
   }
 
-  function featureCard(ctx, source, title, cue, actions) {
-    if (ctx && typeof ctx.feature === 'function') {
-      return ctx.feature(source, title, cue, actions);
+  // 首页先讲一题，再用同一写法换题。下方目录继续沿用原来的读写进度。
+  const firstPages={
+    lz:{
+      title:'承认材料说的事，找一个结论不成立的情形',
+      source:'2026 管综 · 以租代买',
+      material:'时下<mark>一些年轻人</mark>选择租物使用，租物范围越来越广。由此可见，现在人们的消费观念<mark>都</mark>转变了，从过去购买所有权转向购买使用权。',
+      steps:[
+        ['圈原文','在“由此可见”前找样本，后找结论。前面只看了<mark>一些年轻人</mark>，后面却说人们<mark>都</mark>变了。'],
+        ['补漏洞','“都”把谁算进去了？游客一年用几次相机，租很划算。摄影师每天要用，也会租吗？'],
+        ['写成段','由一些年轻人选择租用，尚不能断定所有人的消费观念都已转变。比如，游客偶尔出游可以租相机，职业摄影师却可能为了随时取用而购买。材料未考察后一类人的选择，结论因而言之过早。']
+      ],
+      frame:'材料只说了<mark>谁</mark>，却推到了<mark>谁</mark>。例如，另一群人可能因为……而……。因此，尚不能把这一判断推广到……。',
+      transfer:'2022 经综 · 数字阅读',
+      second:'把“一些年轻人”换成“大城市读者”，把“人们”换成“全国读者”。',
+      result:'大城市数字阅读率上升，未必代表全国。若乡镇读者因使用习惯仍偏爱纸书，仅凭大城市的数据，就难以断定数字阅读即将成为国人的主要阅读方式。',
+      more:'同一篇再找三处',
+      swaps:[
+        ['只有租才行','想一条别的路','即使不租相机，也可通过门店试用体验新品。原文没有说明租用为何不可替代。'],
+        ['使用变成拥有','把两个词分开解释','租期届满就要归还，租赁赋予的是限期使用权。能够使用奢侈品，未必就拥有它。'],
+        ['节约就能迅速增富','补上没算的成本','租赁还会增加运输和维修成本。即使扣除后仍有节约，节约的规模也未必足以使财富快速增长。']
+      ]
+    },
+    ls:{
+      title:'用一个场景写到底，让回应接住顾虑',
+      source:'2022 管综 · 鸟类的身体结构',
+      material:'鸟类会飞是因为它们在进化中不断优化了其身体结构……鸟类<mark>增加了</mark>翅膀、胸腔部位的功能又改进了呼吸系统，以便给肌肉持续提供氧气。同时，鸟类在进化过程中<mark>舍弃了</mark>那些沉重的、效率低的身体部件。',
+      steps:[
+        ['立意','鸟为飞行<mark>增加</mark>了供氧能力，又<mark>舍弃</mark>了沉重的部件。企业也应围绕目标，优化自身结构。'],
+        ['正面','维修店想让顾客少等。与其一味催技师，不如合并重复的登记手续，增配常用零件。顾客少填一张表，技师也不用停工等配件。'],
+        ['顾虑','有人担心，既然追求速度，会不会连安全检查也一起省了？'],
+        ['回应','重复登记可以合并，交付前的安全检测却能发现隐患，必须保留。店里还可以同时记录维修时长和返修率，检验提速有没有牺牲质量。'],
+        ['结尾','以目标决定取舍，以实际成效检验调整，企业才能越改越好。']
+      ],
+      frame:'为了<mark>目标</mark>，可以采取<mark>做法</mark>。有人担心这样会……。这个顾虑提醒我们，必须保留……，再用……检验效果。',
+      transfer:'2024 管综 · 不同的答案',
+      second:'仍写“少等一会儿”。把维修店换成食堂，把结构调整换成多想几种办法。',
+      result:'为缩短午餐排队时间，食堂除了加窗口，还能试试分时取餐。有人担心方案越多，决定越慢。那就限定讨论时间，只挑两种各试一周，比较平均等候时间和成本。让想法接受检验，创新才有用。',
+      more:'再换三道题，看顾虑怎样接',
+      swaps:[
+        ['2026 · 观众和球员','补足全局信息，是否会耽误现场决策？','车站调度室实时发布站台余量，检票员发现险情可立即限流。共享信息无须层层请示。'],
+        ['2023 · 团队和乐队','统一指挥，会不会压制专业判断？','负责人约定上线时间和验收要求，排查故障由工程师决定。统一的是交接节点，保留的是专业裁量。'],
+        ['2021 · 实业与教育','课程已排满，如何兼顾道德和科学？','让学生处理一次产品异常，既要用实验查清原因，也要说明怎样告知客户。同一份作业就能训练两种能力。']
+      ]
     }
-    return '<section class="fb-feature"><small>' + E(source) + '</small><h1>' + E(title) +
-      '</h1><p>' + E(cue) + '</p><div class="fb-actions">' + actions + '</div></section>';
+  };
+
+  function quickPage(part){
+    const p=firstPages[part],lz=part==='lz';
+    const rows=p.steps.map(([name,body])=>`<div><dt>${name}</dt><dd>${body}</dd></div>`).join('');
+    const swaps=p.swaps.map(([name,question,answer])=>`<details><summary><b>${name}</b><span>${question}</span></summary><p>${answer}</p></details>`).join('');
+    return `<article class="gz-quick">
+      <header><small>${p.source}</small><h1>${p.title}</h1></header>
+      <div class="gz-spread">
+        <section><h2>材料节选</h2><p>${p.material}</p></section>
+        <dl>${rows}</dl>
+      </div>
+      <details class="gz-transfer"><summary>换一道题 · ${p.transfer}</summary>
+        <p class="gz-frame">${p.frame}</p>
+        <p class="gz-move">${p.second}</p><p>${p.result}</p>
+      </details>
+      <details><summary>${p.more}</summary>${swaps}</details>
+      <footer>方法参考张乃心课程目录《重点总结》（AI 生成），示例由本站改写。</footer>
+    </article>`;
+  }
+
+  function practiceLinks(part,c,next){
+    const lz=part==='lz';
+    return `    <div class="fb-actions gz-tools">
+      ${btn(c,lz?'反驳模板与完整结构':'立意与结构','fb-alt','wmethod:'+part)}
+      ${lz?btn(c,'漏洞速测','fb-link','wquiz:lz'):''}
+      ${btn(c,'练一篇 · '+E(titleFor(next))+' →','fb-link','wlesson:'+next.id)}
+    </div>`;
   }
 
   function section(title, meta, body, cls) {
@@ -67,14 +133,6 @@ window.FieldGuanzong = (() => {
     const allSorted = gItems.concat(jItems, mItems);
     const written=it=>!!c.drafts?.[it.id]?.line?.trim();
     const next=allSorted.find(it=>!written(it))||allSorted[0];
-    const lz=part==='lz';
-    const feature=featureCard(c,sourceLabel(next),titleFor(next),
-      lz?'先练一段，或直接看整篇的四个选点。每处圈两个词，找一个让结论落空的理由。':
-         '圈出材料里的两个词，想清它们的关系。再用一个具体场景写透理由，接住反方的追问。',
-      btn(c,'练这一篇 →','fb-go','wlesson:'+next.id)+
-      btn(c,lz?'反驳模板':'立意与结构','fb-alt','wmethod:'+part)+
-      (lz?btn(c,'漏洞速测','fb-link','wquiz:lz'):''));
-
     const kinds = '<div class="fb-tabs fb-kinds gz-kinds" aria-label="写作题型">' +
       btn(c, '论证有效性分析', part === 'lz' ? 'active' : '', 'wkind:lz') +
       btn(c, '论说文', part === 'ls' ? 'active' : '', 'wkind:ls') +
@@ -96,7 +154,9 @@ window.FieldGuanzong = (() => {
     };
 
     const block=(name,list)=>groupBlock(name,list.filter(written).length+' / '+list.length+' 已写',list);
-    return kinds+feature+block('管综真题 · 2021–2026',gItems)+block('经综真题 · 2021–2026',jItems)+block('模拟练习',mItems);
+    return kinds+quickPage(part)+
+      `<details class="gz-library"><summary>真题、模拟与写作模板<small>${allSorted.filter(written).length} / ${allSorted.length} 已写</small></summary>`+
+      practiceLinks(part,c,next)+block('管综真题 · 2021–2026',gItems)+block('经综真题 · 2021–2026',jItems)+block('模拟练习',mItems)+'</details>';
   }
 
   function lzPoints(it) {

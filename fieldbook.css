@@ -584,3 +584,49 @@ html #bookRoot .fb-tabs.fb-engtabs{gap:4px;justify-content:space-between;margin-
 #bookRoot .fs-work .fb-option:has(.fs-gloss){align-items:baseline;padding:7px 12px;margin:7px 0}
 #bookRoot .fs-work .fb-option:disabled{opacity:1}
 #bookRoot .fs-work .qg-gloss{background:var(--bg)}
+
+/* 快解旁的可选推理 */
+#bookRoot #fbGuide .fb-gap{margin:10px 0;border-radius:9px;background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:15px}
+#bookRoot #fbGuide .fb-gap summary{padding:10px 14px;color:var(--acc);font-weight:600;line-height:1.5;cursor:pointer}
+#bookRoot #fbGuide .fb-gap>div{padding:0 14px 14px;line-height:1.8;white-space:pre-line}
+
+/* 英语二速成：固定题干，顺序阅读同一条思路。 */
+#bookRoot .es-tools{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 13px}
+#bookRoot .es-tools select{background:var(--card);border:1px solid var(--line);border-radius:9px;min-width:0;color:var(--ink);font:inherit;height:41px;padding:0 7px;text-overflow:ellipsis}
+#bookRoot .es-tools .fb-link{font-size:14px}
+#bookRoot .es-bank{margin-bottom:16px}
+#bookRoot .es-page{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#bookRoot .es-prompt{padding:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--honey) 15%,var(--card)),var(--card));border-bottom:1px solid var(--line)}
+#bookRoot .es-prompt small{font-weight:600;letter-spacing:.04em}
+#bookRoot .es-prompt h1{font-size:clamp(20px,2.35vw,29px);margin:7px 0 10px}
+#bookRoot .es-prompt .es-signal{font-size:17px;font-weight:600;line-height:1.45}
+#bookRoot .es-prompt .es-lead{margin-top:9px;color:var(--soft);line-height:1.7}
+#bookRoot .es-flow{padding:3px 20px 14px;min-width:0}
+#bookRoot .es-step{display:grid;grid-template-columns:23px minmax(0,1fr);gap:12px;padding:17px 0;border-bottom:1px solid var(--line)}
+#bookRoot .es-step>span{font:600 13px/23px var(--mono);text-align:center;height:23px;background:var(--bg2);color:var(--acc);border-radius:50%}
+#bookRoot .es-step p{margin-top:4px;font-size:15px;color:var(--soft);line-height:1.6}
+#bookRoot .es-page p[lang=en]{font-family:var(--read);font-weight:400;line-height:1.52;font-size:calc(var(--qfs) + 1px);color:var(--ink)}
+#bookRoot .es-step p[lang=en]{margin-top:7px}
+#bookRoot .es-page mark{background:color-mix(in srgb,var(--honey) 35%,transparent);color:inherit;border-radius:3px}
+#bookRoot .es-caution{font-size:14px;line-height:1.7;margin-bottom:8px}
+#bookRoot .es-caution summary{cursor:pointer;padding:13px 0;color:var(--acc);font-weight:600}
+#bookRoot .es-caution small{display:block;margin-top:8px}
+#bookRoot .es-flow footer{display:flex;align-items:center;gap:14px}
+#bookRoot .es-flow footer .fb-go{margin-left:auto}
+@media(min-width:960px){
+  html #bookRoot:has(.es-book){max-width:1120px}
+  #bookRoot .es-tools{grid-template-columns:125px minmax(0,420px) 1fr;gap:12px}
+  #bookRoot .es-tools .fb-link{justify-self:end}
+  #bookRoot .es-page{display:grid;grid-template-columns:36% 64%;align-items:start;overflow:visible;background:linear-gradient(90deg,color-mix(in srgb,var(--honey) 9%,var(--card)) 36%,var(--card) 36%)}
+  #bookRoot .es-prompt{position:sticky;top:calc(var(--hdr,50px) + 15px);border:0;padding:32px;background:none}
+  #bookRoot .es-flow{border-left:1px solid var(--line);padding:8px 32px 24px}
+  #bookRoot .es-step{padding:21px 0}
+}
+@media(max-width:500px){
+  #bookRoot .es-tools{gap:6px}
+  #bookRoot .es-tools select{font-size:14px;padding:0 3px}
+  #bookRoot .es-tools .fb-link{font-size:13px}
+  #bookRoot .es-prompt{padding:15px}
+  #bookRoot .es-flow{padding-inline:15px}
+  #bookRoot .es-step{gap:9px;padding:14px 0}
+}
