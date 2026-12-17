@@ -175,7 +175,7 @@ window.FieldDay=(()=>{
       ]
     ]
   };
-  const briefs=new Map(sets.math.flat().map(t=>[t.id,t]));
+  const briefs=new Map([...sets.math.flat(),...sets.logic.flat()].map(t=>[t.id,t]));
   // 数学带读优先用 FieldPairs（80 组）与 FieldPairsMore（9 组）；任一加载失败仍回退到原来的 8 组。
   let mathCache=null,mathStamp='';
   function mathGroups(){
@@ -200,11 +200,31 @@ window.FieldDay=(()=>{
     mathStamp=stamp;
     return mathCache;
   }
+  // 逻辑带读用 FieldPairs.logic（29 组，前 7 组与原带读顺序一致）；加载失败仍回退旧 7 组。
+  let logicCache=null,logicStamp='';
+  function logicGroups(){
+    const base=window.FieldPairs?.logic;
+    if(!Array.isArray(base)||!base.length)return null;
+    const fast=window.FieldFast?.cards||{};
+    const stamp=String(base.length);
+    if(logicCache&&logicStamp===stamp)return logicCache;
+    logicCache=base.map((g,gi)=>({
+      number:gi+1,name:g.name||'',section:g.section||'',kind:g.kind||'',
+      items:(g.items||[]).map(ref=>{
+        const id=typeof ref==='string'?ref:ref.id;
+        const brief=briefs.get(id),card=fast[id];
+        const kind=g.kind||brief?.kind||card?.kind||'';
+        if(brief)return {id,brief,card,kind,origin:'原带读'};
+        if(card)return {id,card,kind,origin:'原快选'};
+        return null;
+      }).filter(Boolean)
+    })).filter(g=>g.items.length);
+    logicStamp=stamp;
+    return logicCache;
+  }
   function groupsFor(subject){
-    if(subject==='math'){
-      const merged=mathGroups();
-      if(merged)return merged;
-    }
+    const merged=subject==='math'?mathGroups():subject==='logic'?logicGroups():null;
+    if(merged)return merged;
     return sets[subject].map((items,i)=>({number:i+1,name:'',section:'',kind:'',
       items:items.map(step=>({id:step.id,brief:step,card:null,kind:step.kind||'',origin:'原带读'}))}));
   }
@@ -263,6 +283,40 @@ window.FieldDay=(()=>{
       '<div class="fd-verdict"><span class="fd-label">核对</span><p>'+esc(g.check||'')+' <strong class="fd-ans">选 '+q.ans+'</strong></p></div>'+
       whyHtml+extra+source;
   }
+  function plusHtml(id){
+    const p=window.AV_LOGIC_PLUS?.items?.[id];
+    if(!p)return '';
+    const sym=Array.isArray(p.sym)&&p.sym.length?'<ul class="fd-plus-sym">'+p.sym.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'';
+    const point=Array.isArray(p.point)&&p.point.length?'<ol>'+p.point.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':'';
+    return '<details class="fd-why fd-plus"><summary><span>通透解析</span>'+esc(p.pattern||'完整推导')+'</summary>'+sym+point+
+      (p.intuition?'<p class="fd-plus-intuition">'+esc(p.intuition)+'</p>':'')+
+      (p.trap?'<p class="fd-plus-trap">易错 · '+esc(p.trap)+'</p>':'')+'</details>';
+  }
+  function logicGuide(it,q){
+    const g=it.brief||it.card||{};
+    const why=Array.isArray(g.why)&&g.why.length===2?g.why:(!g.why&&window.FieldLogicBridge?.[it.id]);
+    const whyHtml=why?'<details class="fd-why"><summary><span>补一步</span>'+esc(why[0])+'</summary><p>'+esc(why[1])+'</p></details>':'';
+    const hintText=it.brief?.hint||it.card?.hint||'';
+    const hint=hintText?'<p class="fd-hint">'+esc(hintText)+'</p>':'';
+    const source=it.card?.source?'<small class="fd-src">原课定位 · 胡凯'+esc(it.card.source)+'（讲法与验证为本站整理）</small>':'';
+    const plus=window.AV_LOGIC_PLUS?.items?.[it.id]
+      ?plusHtml(it.id)
+      :'<div class="fd-plus-slot" data-plus="'+esc(it.id)+'" hidden></div>';
+    return '<div class="fd-guide-head"><span class="fd-label">先做这一步</span><h2>'+esc(g.title||'')+'</h2></div>'+
+      hint+'<p class="fd-move">'+esc(g.move||'')+'</p>'+
+      (g.bridge?'<p class="fd-proof">'+esc(g.bridge)+'</p>':'')+
+      '<div class="fd-verdict"><span class="fd-label">核对</span><p>'+esc(g.check||'')+' <strong class="fd-ans">选 '+q.ans+'</strong></p></div>'+
+      whyHtml+plus+source;
+  }
+  // 逻辑通透解析按需加载：先留空槽，补丁就绪后原地填入，不打断当前阅读位置。
+  function fillPlus(root){
+    if(!root||!window.AV_LOGIC_PLUS?.items)return;
+    root.querySelectorAll('.fd-plus-slot[data-plus]').forEach(slot=>{
+      const id=slot.dataset.plus;
+      if(!window.AV_LOGIC_PLUS.items[id]){slot.remove();return;}
+      slot.outerHTML=plusHtml(id);
+    });
+  }
   function mathIndex(list,n,blind,button,seen){
     const keyOf=g=>g.items[0]?.id||'';
     const count=list.filter(g=>seen[keyOf(g)]).length;
@@ -291,11 +345,11 @@ window.FieldDay=(()=>{
     return '<details class="fd-pick"><summary>'+summary+'</summary><div class="fd-panel">'+tools+
       '<div class="fd-index'+(blind?' is-blind':'')+'">'+html+'</div></div></details>';
   }
-  function mathPage(book,state,button){
-    const list=mathGroups();
-    const n=Number.isInteger(state.math)&&list[state.math]?state.math:0;
-    const blind=!!state.blind,group=list[n],seen=state.seen?.math||{};
+  function dayPage(subject,book,state,button,list){
+    const n=Number.isInteger(state[subject])&&list[state[subject]]?state[subject]:0;
+    const blind=!!state.blind,group=list[n],seen=state.seen?.[subject]||{};
     const count=list.filter(g=>seen[g.items[0]?.id||'']).length;
+    const isMath=subject==='math';
     const cards=group.items.map((it,j)=>{
       const owner=book.owner.get(it.id),q=owner?.items.find(x=>x.id===it.id);
       if(!q)return '';
@@ -304,14 +358,14 @@ window.FieldDay=(()=>{
       const marks=(it.brief?.stem||'').match(/\[[^\]]+\]/g)||[];
       const eyeline=!blind&&marks.length?'<div class="fd-eyeline"><span>一眼扫到</span>'+marks.map(m=>'<em>'+esc(m.slice(1,-1))+'</em>').join('')+'</div>':'';
       const question=fullPrompt(q,it.brief);
-      const guide=mathGuide(it,q);
+      const guide=isMath?mathGuide(it,q):logicGuide(it,q);
       return '<section class="fd-pair"><div class="fd-source"><div class="fd-origin">'+
         '<span class="fd-no">'+String(j+1).padStart(2,'0')+'</span>'+
         '<div class="fd-origin-txt"><small>'+esc(q.src)+'</small>'+tags+'</div>'+
         button('extra','看原题 ›','fb-link',q.id)+'</div>'+eyeline+question+'</div>'+
         '<div class="fd-text">'+(blind?'<details class="fd-blindbox"><summary>想好了，展开第一步与判断</summary><div class="fd-guide">'+guide+'</div></details>':'<div class="fd-guide">'+guide+'</div>')+'</div></section>';
     }).join('');
-    const related=!blind?({2:[5,'换到工期和年龄，再试分列拼选项'],6:[2,'回看圆方程里的正负号']}[n]):null;
+    const related=!blind&&isMath?({2:[5,'换到工期和年龄，再试分列拼选项'],6:[2,'回看圆方程里的正负号']}[n]):null;
     const more=related&&list[related[0]]?button('dayStep',esc(related[1])+' ›','fb-link fd-more',related[0]):'';
     const head='<div class="fd-head"><div class="fd-head-main"><span class="fd-kicker">真题对照 · 第 '+(n+1)+' / '+list.length+' 组</span>'+
       (!blind&&group.section?'<div class="fd-eyebrow">'+esc(group.section)+'</div>':'')+
@@ -325,12 +379,15 @@ window.FieldDay=(()=>{
     const foot='<div class="fd-foot">'+
       (n?button('dayStep','‹ 上一组','fd-navbtn',n-1):'<span class="fd-navbtn is-off" aria-hidden="true">‹ 上一组</span>')+
       button('dayStep',n===list.length-1?'回到第一组':'下一组 →','fd-navbtn fd-navbtn-next',(n+1)%list.length)+'</div>';
-    return '<article class="fd-day fdx">'+head+bar+'<div class="fd-paper">'+cards+'</div>'+more+foot+
-      '<small class="fd-note">题面、条件、选项与题图均为题库完整原题；点「看原题」可查完整题面与解析。讲法中「原课带读」「原课快选」为原课线索，「同招拓展」为本站补充。</small></article>';
+    const note=isMath
+      ?'题面、条件、选项与题图均为题库完整原题；点「看原题」可查完整题面与解析。讲法中「原课带读」「原课快选」为原课线索，「同招拓展」为本站补充。'
+      :'题面、条件与选项均为题库完整原题；点「看原题」可查完整题面、通透解析与批注。讲法中「原课带读」「原课快选」为原课线索；补步与验证为本站整理。';
+    return '<article class="fd-day fdx">'+head+bar+'<div class="fd-paper">'+cards+'</div>'+more+foot+'<small class="fd-note">'+note+'</small></article>';
   }
   function page(subject,book,state,button){
-    if(subject==='math'&&mathGroups())return mathPage(book,state,button);
-    // 逻辑页与数学脚本加载失败时的回退渲染，保持原样。
+    const merged=subject==='math'?mathGroups():subject==='logic'?logicGroups():null;
+    if(merged)return dayPage(subject,book,state,button,merged);
+    // 数据脚本加载失败时的回退渲染，保持原样。
     const list=sets[subject],n=Number.isInteger(state[subject])&&list[state[subject]]?state[subject]:0;
     const blind=!!state.blind;
     const cards=list[n].map((step,j)=>{
@@ -352,5 +409,5 @@ window.FieldDay=(()=>{
     const list=groupsFor(subject),g=list[Number.isInteger(index)&&list[index]?index:0];
     return g?.items[0]?.id||'';
   }
-  return {page,sets,findGroup,groupKey};
+  return {page,sets,findGroup,groupKey,fillPlus};
 })();

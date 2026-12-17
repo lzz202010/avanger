@@ -113,11 +113,11 @@ window.Fieldbook = (() => {
   let unseenOnly=false;
   const sprint=state.sprint||(state.sprint={});
   const seenFast=state.seenFast||(state.seenFast={});
-  // 同招真题：FieldPairs（80 组）＋FieldPairsMore（9 组）。加载失败时退回旧快选。
-  let pairCache=null,pairStamp='',briefMap=null;
+  // 同招真题：数学 FieldPairs（80 组）＋FieldPairsMore（9 组），逻辑 FieldPairs.logic（29 组）。加载失败时退回旧快选。
+  let pairCache=null,pairStamp='',briefMap=null,briefMapSub='';
   function pairGroups(){
-    const a=window.FieldPairs?.math,b=window.FieldPairsMore?.math;
-    const stamp=(a?.length||0)+'/'+(b?.length||0);
+    const a=window.FieldPairs?.[subject],b=subject==='math'?window.FieldPairsMore?.math:null;
+    const stamp=subject+':'+(a?.length||0)+'/'+(b?.length||0);
     if(pairCache&&pairStamp===stamp)return pairCache;
     const all=[...(a||[]),...(b||[])]
       .map((g,gi)=>({number:gi+1,name:g.name||'',section:g.section||'',kind:g.kind||'',
@@ -133,9 +133,10 @@ window.Fieldbook = (() => {
     if(ref&&typeof ref==='object'){
       return {id,kind:entry.group.kind||ref.kind||'',title:ref.title||'',hint:ref.move||'',move:ref.move||'',check:ref.check||'',why:ref.why,origin:'同招拓展',pair:true};
     }
-    if(!briefMap){
-      const list=window.FieldDay?.sets?.math;
-      if(Array.isArray(list))briefMap=new Map(list.flat().map(t=>[t.id,t]));
+    if(!briefMap||briefMapSub!==subject){
+      const list=window.FieldDay?.sets?.[subject];
+      briefMap=Array.isArray(list)?new Map(list.flat().map(t=>[t.id,t])):null;
+      briefMapSub=subject;
     }
     const brief=briefMap?.get(id);
     if(!brief)return null;
@@ -148,7 +149,7 @@ window.Fieldbook = (() => {
   };
   const deck=()=>{
     const base=Object.values(window.FieldFast?.cards||{}).filter(x=>book.owner.has(x.id));
-    const p=subject==='math'?pairGroups():null;
+    const p=(subject==='math'||subject==='logic')?pairGroups():null;
     if(!p)return base;
     const have=new Set(base.map(x=>x.id)),extra=[];
     for(const [id,entry] of p.map){
@@ -160,7 +161,7 @@ window.Fieldbook = (() => {
   };
   const lane=()=>sprint[subject]||'蒙猜';
   const methodFor=m=>window.FieldFast?.rules[m.rep.id];
-  const caseFor=q=>window.FieldFast?.cards[q.id]||(subject==='math'&&q?pairCardFor(q.id):null);
+  const caseFor=q=>window.FieldFast?.cards[q.id]||((subject==='math'||subject==='logic')&&q?pairCardFor(q.id):null);
   function reviewRule(){
     const r=window.FieldFast.audit(subject,book.eligible);
     const rows=items=>items.map(q=>button('extra',esc(q.src)+'<span>'+(records[q.id]?'做过':'去试')+' ›</span>','fb-row',q.id)).join('');
@@ -170,9 +171,9 @@ window.Fieldbook = (() => {
       '<details><summary>全部样本 · '+r.samples.length+' 题</summary>'+rows(r.samples)+'</details></details>';
   }
   function pairBar(){
-    const p=subject==='math'?pairGroups():null;
+    const p=(subject==='math'||subject==='logic')?pairGroups():null;
     if(!p)return '';
-    const seen=dayState().seen?.math||{};
+    const seen=dayState().seen?.[subject]||{};
     const done=p.list.filter(g=>seen[g.items[0]?.id||'']).length;
     return '<div class="fs-pairbar"><div><strong>真题对照 · '+p.list.length+' 组</strong><small>已看 '+done+' / '+p.list.length+' 组 · 同招成对，先试第一步再核对</small></div>'+
       button('edition','去带读 ›','fb-link')+'</div>';
@@ -237,11 +238,12 @@ window.Fieldbook = (() => {
     if(book.library) return book.home();
     if(day&&window.FieldDay){
       const ds=dayState();
-      if(subject==='math'){
+      if(subject==='math'||subject==='logic'){
         const key=window.FieldDay.groupKey?.(subject,Number.isInteger(ds[subject])?ds[subject]:0);
-        if(key){const seen=ds.seen||(ds.seen={});const m=seen.math||(seen.math={});if(!m[key]){m[key]=1;saveBook();}}
+        if(key){const seen=ds.seen||(ds.seen={});const m=seen[subject]||(seen[subject]={});if(!m[key]){m[key]=1;saveBook();}}
       }
       paint(tabs()+window.FieldDay.page(subject,book,ds,button),true,position);
+      if(subject==='logic')window.FieldDay.fillPlus?.(root);
       return;
     }
     const count=book.eligible.filter(q=>records[q.id]).length;
@@ -320,7 +322,7 @@ window.Fieldbook = (() => {
       }
       const [d]=await Promise.all([loadData(s),loadMathProofs(),window.FieldFast||scriptInject('fieldbook-fast.js?v='+window.UFILES.b).catch(()=>null),s==='logic'?loadProofs():null,
         day&&!window.FieldDay?scriptInject('fieldbook-day.js?v='+window.UFILES.b):null,
-        s==='math'&&!window.FieldPairs?scriptInject('fieldbook-pairs.js?v='+window.UFILES.b).catch(()=>null):null,
+        (s==='math'||s==='logic')&&!window.FieldPairs?scriptInject('fieldbook-pairs.js?v='+window.UFILES.b).catch(()=>null):null,
         s==='math'&&!window.FieldPairsMore?scriptInject('fieldbook-pairs-more.js?v='+window.UFILES.b).catch(()=>null):null]);
       if(id!==token || !root?.isConnected) return;
       book=window.buildFieldIndex(s,d.qs);
@@ -677,7 +679,7 @@ window.Fieldbook = (() => {
     const related=window.FieldFast?.related(subject,book,q,id=>!!(records[id]||seenFast[id]))||
       m.items.filter(x=>x.id!==q.id).map(x=>({x,label:'同考点',note:m.cue}));
     let [first,...more]=related;
-    const pm=subject==='math'?pairGroups()?.map.get(q.id):null;
+    const pm=(subject==='math'||subject==='logic')?pairGroups()?.map.get(q.id):null;
     const mateQ=pm?.mate?book.owner.get(pm.mate.id)?.items.find(x=>x.id===pm.mate.id):null;
     if(mateQ){
       more=related.filter(r=>r.x.id!==mateQ.id);
@@ -922,6 +924,7 @@ window.Fieldbook = (() => {
     };
   }
   document.addEventListener('av:bundle',e=>{
+    if(day&&subject==='logic'&&e.detail?.subj==='logic')window.FieldDay?.fillPlus?.(root);
     const box=root?.querySelector('#fbFull .sol');
     if(box&&e.detail.subj===subject&&current){
       box.innerHTML=solution(current.q);typeset(box);
