@@ -76,7 +76,7 @@ window.FieldSprintDay=(()=>{
   // 写作只摘任务词或图中数字。补充文体仍保留在原速成页。
   const writingTasks={
     small:[
-      ['2024 · 古镇调研','a survey on the protection of old houses …\n1) [put forward your plan], and\n2) [ask for his opinion].','2019 · 辩论赛','tell him about your arrangements','We could [hold the debate on Friday] and [give each speaker three minutes].'],
+      ['2024 · 古镇调研','Suppose you and Jack are going to do a survey on the protection of old houses in an ancient town. Write him an email to\n1) [put forward your plan], and\n2) [ask for his opinion].','2019 · 辩论赛','tell him about your arrangements','We could [hold the debate on Friday] and [give each speaker three minutes].'],
       ['2025 · 名著短剧','1) [introduce the play], and\n2) [invite him to take part in it].','2021 · 线上会议','invite him to participate','Would you like to [give a five-minute talk at our online meeting]?'],
       ['2023 · 艺展还是机器人展','which one he should go to …\n1) [make a suggestion], and\n2) [give your reason(s)].','2019 · 辩论赛','suggest a specific topic with your reasons','I recommend [a debate on free bus travel] because [it affects all of us].'],
       ['2018 · 取消拜访','1) [apologize and explain] the situation, and\n2) [suggest a future meeting].','2021 · 线上会议','invite him to participate','Would it be possible for you to [join our online meeting]?'],
@@ -85,7 +85,7 @@ window.FieldSprintDay=(()=>{
     big:[
       ['2023 · 居民健康素养','[2012 年]　8.8%\n[2021 年]　25.4%','2022 · 农村快递量','2018 年 120 亿件，2020 年 300 亿件','Rural deliveries rose [from 12 billion in 2018 to 30 billion in 2020].'],
       ['2018 · 选餐厅的因素','特色　[36.3%]（首位）\n价格　8.4%','2020 · 手机阅读目的','学习 59.5%，消磨时间 21.3%','[Learning] accounted for the largest share at [59.5%].'],
-      ['2025 · 老年人休闲活动','看电视　[90.8%]\n散步　　 [68.3%]','2021 · 居民锻炼方式','独自 54.3%，和朋友 47.7%','Of those surveyed, [54.3%] exercised alone and [47.7%] did so with friends.'],
+      ['2025 · 老年人休闲活动','看电视　[90.8%]\n散步　　[68.3%]\n下棋　　 18.4%','2021 · 居民锻炼方式','独自 54.3%，和朋友 47.7%','Of those surveyed, [54.3%] exercised alone and [47.7%] did so with friends.'],
       ['2019 · 毕业去向','2013 年至 2018 年\n就业　[68.1% → 60.7%]\n升学　[26.3% → 34%]','2022 · 两组同升','2018 至 2020 年全国和农村快递量均增长','Parcel volumes rose [both nationwide and in rural areas].'],
       ['2021 · 居民锻炼方式','[独自锻炼]　54.3%\n和朋友锻炼　47.7%','2025 · 老年人休闲','散步者占 68.3%','[Those who went for walks] made up 68.3% of those surveyed.'],
       ['2020 · 手机阅读目的','学习　[59.5%]\n消磨时间　21.3%','2024 · 劳动实践课','动手能力提升 84.8%','Practical classes allow students to [learn how to use tools safely].'],
@@ -96,6 +96,48 @@ window.FieldSprintDay=(()=>{
   const core=['small-0','small-1','big-0','big-2','big-5','read-0','read-2','read-1','read-4','c-0','b-0','t-0'];
   const route=core.concat(Object.keys(names).flatMap(k=>groups[k].map((_,i)=>k+'-'+i)).filter(id=>!core.includes(id)));
   const plain=s=>s.replace(/[\[\]]/g,'');
+  // 正文与范文页共用同一份英文。批注只对应这两题，不能套到其他题。
+  const models={
+    'l-survey2024':{
+      title:'Jack 要知道你打算怎么查，还要有机会提意见',
+      cue:'“老屋保护”太大。缩到一件能问屋主的事，修房花多少钱？有了这个问题，选哪两户、问什么、怎么整理就都能写了。',
+      paragraphs:[
+        ['先定调查对象','I suggest we','为了调查老屋保护，我建议先从同一条街上的两户人家入手。','把题里的 a survey on 改成 our survey on，保留 old houses。把“我建议咱们先从……开始”写成 I suggest we start with，后面接调查对象。同一条街是自拟细节。'],
+        ['把“调查”写成看得见的动作','ask the owners about','选一栋修过的、一栋待修的。征得同意后拍照，问屋主维修费用。我再把回答制成表，比较两户面临的困难。','想不出第二句时，抓住 survey。问谁、问什么？用 ask the owners about the cost of repairs 一次写完。再用 so that we can compare 说明制表的用途。'],
+        ['第二问单独收尾','What do you think of this plan?','你觉得这个计划怎么样？走访前要不要也找当地的建筑工人聊聊？有别的想法我也很想听。','题干用 his 指 Jack，写信时直接问 you。第一句已完成征求意见，第二句给他一个具体选择。只写 Looking forward to your reply 没有说想听他对什么的意见。']
+      ],
+      transfer:'2019 年写给 Smith 教授。第一问要给辩题和理由，第二问却是告知安排。写完辩题后，把结尾的征求意见换成时间和赛制。',
+      other:'l-traffic2019'
+    },
+    's-elder2025':{
+      title:'看电视随时能开始，下棋得先找人',
+      cue:'图里只有活动和比例。写完数字，想象自己突然空出半小时，哪件事马上能做？哪件还得约人？用这一点解释高低差，再写社区能做什么。',
+      paragraphs:[
+        ['先写图上能读出的事实','reported watching TV','某社区受访老人中，90.8% 看电视，68.3% 散步。养花和阅读分别占 34.7% 和 31.8%，下棋的只有 18.4%。','前两项加起来就超过 100%，不能把各项当作互斥的份额。用百分数作主语，reported 后接 doing。两项并列时，respectively 表示数字按前面的顺序对应。'],
+        ['同样是休闲，差别在要不要等人','may be that','前两项受欢迎，可能因为随时能做。有半小时空闲就能开电视或出门走走。下棋通常要有搭档，两个人未必同时有空。','图只证明下棋的人少。写原因要留余地，用 One reason … may be that。接着写半小时的具体情境，最后用 on the other hand 转到下棋，少写一句空泛的“原因很多”。'],
+        ['把“很难约到人”变成一条建议','with regular meeting hours','社区可以设个定时开放的棋角。居民不用事先约人，就有机会交朋友、试试新的活动。志愿者还能帮新手找到水平相近的棋友。','上一段难在同一时间没搭档。只写 set up a chess corner 解决了地点，再加 with regular meeting hours 才解决时间。This would 接着写这样做的好处。']
+      ],
+      transfer:'2021 年问跟谁锻炼。数字句可以沿用，但和朋友锻炼不等于下棋。“各自时间难凑”可以解释为什么独自锻炼略多。',
+      extra:'People who exercise alone can start whenever they are free, while friends have to agree on a time.',
+      other:'s-ex2021'
+    }
+  };
+  function modelText(model,en,writing,scene,link){
+    const parts=en.split(/\n\n/);
+    const letter=parts.length===5;
+    const blocks=model.paragraphs.map(([title,focus,zh,note],i)=>{
+      let line=parts[i+(letter?1:0)];
+      if(letter&&i===0)line=parts[0]+'\n\n'+line;
+      if(letter&&i===2)line+='\n\n'+parts[4];
+      return '<div><h2>'+esc(title)+'</h2><p lang="en">'+esc(line).replace(esc(focus),'<mark>'+esc(focus)+'</mark>')+
+        '</p><p class="es-zh">'+esc(zh)+'</p><p class="es-note">'+esc(note)+'</p></div>';
+    }).join('');
+    return '<div class="es-model"><div class="es-mode"><small>本站示范 · '+en.trim().split(/\s+/).length+' 词</small><label><input type="checkbox">只看英文</label></div>'+
+      '<div class="es-intro"><h1>'+esc(model.title)+'</h1><p>'+esc(model.cue)+'</p></div>'+
+      '<div class="es-model-lines">'+blocks+'</div>'+
+      '<section class="es-repeat">'+scene(1)+'<p>'+esc(model.transfer)+'</p><p lang="en">'+rich(writing[4])+'</p>'+
+      (model.extra?'<p lang="en">'+esc(model.extra)+'</p>':'')+link('ewsamp:'+model.other,'看这篇完整示范 ›','fb-link')+'</section></div>';
+  }
   function page(state,link){
     const key=Object.hasOwn(groups,state.group)?state.group:'small';
     const list=groups[key],i=Number.isInteger(state[key])&&list[state[key]]?state[key]:0;
@@ -104,30 +146,37 @@ window.FieldSprintDay=(()=>{
     const progress=first?'先看 '+(idx+1)+' / '+core.length:'补充 '+(idx+1-core.length)+' / '+(route.length-core.length);
     const groupSelect='<select aria-label="选择题型" id="esKind">'+Object.entries(names).map(([v,t])=>option(v,t,key)).join('')+'</select>';
     const jump='<select aria-label="选择方法" id="esMethod">'+list.map((row,n)=>option(n,String(n+1).padStart(2,'0')+'　'+(blind?'第 '+(n+1)+' 招':row[0]),i)).join('')+'</select>';
-    const menu='<details class="es-switch"><summary>换题型或方法</summary><div class="es-tools">'+groupSelect+jump+link('esBank','真题与练习','fb-link')+'</div></details>';
+    const menu='<details class="es-switch"><summary>换题型或方法</summary><div class="es-tools">'+groupSelect+jump+link('esBank','真题与练习','fb-link')+'</div>'+link('pred','预测小样 · 邮件 / 图表 / 阅读迁移 ›','fb-link rp-entry')+'</details>';
     const source=writing?'参考八哥写作保命及终极模板 · '+item[6]+'。示范为站内改写。':key==='read'?'方法参考琦哥定位与四步杀。真题节选与对照由本站整理。':'真题节选与对照由本站整理。';
     const scene=(n,hide=false)=>{
       const j=3+3*n;
       const [stem,...opts]=tasks[key]?.[i]?.[n]||[''];
       const quote=writing?writing[1+n*2]:item[j+1];
       const label=writing?writing[n*2]:item[j]+' 题';
-      return '<div class="es-scene"><small>'+(n?'换一题　':'')+esc(label)+(writing?' · 任务节选':'')+'</small>'+
+      if(!n&&item[5]==='s-elder2025'){
+        return '<div class="es-scene"><small>'+esc(label)+' · 约 150 词</small>'+
+          '<img class="es-chart" src="e2/figs/2025-w48-p14.webp" alt="某社区老年人主要日常休闲活动，电视 90.8%，散步 68.3%，养花 34.7%，阅读 31.8%，下棋 18.4%">'+
+          '<p lang="en">Describe and interpret the chart, and give your comments.</p></div>';
+      }
+      return '<div class="es-scene"><small>'+(n?'换一题　':'')+esc(label)+(writing?(key==='small'&&!n&&i===0?' · 约 100 词':' · 任务节选'):'')+'</small>'+
         (stem?'<p lang="en">'+esc(stem)+'</p>':'')+
         '<p class="es-excerpt"'+(key==='big'?'':' lang="en"')+'>'+rich(hide?plain(quote):quote)+'</p>'+
         (opts.length?'<div class="es-choices"><small>易混两项</small>'+opts.map(t=>'<p lang="en"><b>'+t[0]+'</b>'+esc(t.slice(3))+'</p>').join('')+'</div>':'')+'</div>';
     };
     const step=([label,zh,en],j)=>'<section class="es-step"><span aria-hidden="true">'+(j+1)+'</span><div><h2>'+esc(label)+'</h2><p lang="en">'+rich(en)+'</p><p>'+esc(zh)+'</p></div></section>';
-    const guide='<div class="es-reason"><h1>'+esc(title)+'</h1><p>'+esc(lead)+'</p></div>'+
+    const en=writing&&models[item[5]]&&window.FieldEnglishWriting?.sampleText?.(item[5]);
+    const model=en&&models[item[5]];
+    const guide=model?modelText(model,en,writing,scene,link):'<div class="es-reason"><h1>'+esc(title)+'</h1><p>'+esc(lead)+'</p></div>'+
       (writing?item[3].map(step).join(''):'<p class="es-proof">'+esc(item[5])+'</p>')+
       '<section class="es-repeat">'+scene(1)+(writing?'<p lang="en">'+rich(writing[4])+'</p>':'<p class="es-proof">'+esc(item[8])+'</p>')+'</section>'+
       '<p class="es-limit">'+esc(item[writing?4:9])+'</p>'+
       '<details class="es-caution"><summary>'+(writing?'句式与出处':'认题提示与出处')+'</summary><p>'+esc(signal)+'</p><small>'+esc(source)+'</small></details>';
     const next=route[(idx+1)%route.length],nextKey=next.split('-')[0];
     const nextLabel=idx===route.length-1?'回到第一招':idx===core.length-1?'继续补充 →':nextKey!==key?'下一招 · '+names[nextKey]+' →':'下一招 →';
-    const nav='<footer>'+(idx?link('esJump:'+route[idx-1],'‹ 上一招','fb-link'):'')+(writing?link('ewsamp:'+item[5],'完整示范','fb-link'):'')+link('esJump:'+next,nextLabel,'fb-go')+'</footer>';
+    const nav='<footer>'+(idx?link('esJump:'+route[idx-1],'‹ 上一招','fb-link'):'')+(writing&&!model?link('ewsamp:'+item[5],'完整示范','fb-link'):'')+link('esJump:'+next,nextLabel,'fb-go')+'</footer>';
     return '<div class="es-book es-transfer"><div class="es-line"><span>'+names[key]+' · '+progress+'</span>'+link('esBlind',blind?'恢复带读':'遮住提示','fb-link')+'</div>'+
       '<article class="es-page"><div class="es-prompt">'+scene(0,blind)+'</div><div class="es-flow">'+
-      (blind?'<details class="es-reveal"><summary>看这题怎么想</summary>'+guide+'</details>':guide)+
+      (blind?'<details class="es-reveal"><summary>展开解析</summary>'+guide+'</details>':guide)+
       (idx===core.length-1?'<p class="es-finish">六个题型都看过了。时间紧可以停在这里。</p>':'')+
       nav+'</div></article>'+menu+'</div>';
   }

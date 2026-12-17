@@ -113,10 +113,54 @@ window.Fieldbook = (() => {
   let unseenOnly=false;
   const sprint=state.sprint||(state.sprint={});
   const seenFast=state.seenFast||(state.seenFast={});
-  const deck=()=>Object.values(window.FieldFast?.cards||{}).filter(x=>book.owner.has(x.id));
+  // 同招真题：FieldPairs（80 组）＋FieldPairsMore（9 组）。加载失败时退回旧快选。
+  let pairCache=null,pairStamp='',briefMap=null;
+  function pairGroups(){
+    const a=window.FieldPairs?.math,b=window.FieldPairsMore?.math;
+    const stamp=(a?.length||0)+'/'+(b?.length||0);
+    if(pairCache&&pairStamp===stamp)return pairCache;
+    const all=[...(a||[]),...(b||[])]
+      .map((g,gi)=>({number:gi+1,name:g.name||'',section:g.section||'',kind:g.kind||'',
+        items:(g.items||[]).map(ref=>typeof ref==='string'?{id:ref,ref}:{id:ref.id,ref})}));
+    if(!all.length)return null;
+    const map=new Map();
+    for(const g of all)for(const it of g.items)map.set(it.id,{group:g,item:it,mate:g.items.find(x=>x.id!==it.id)});
+    pairCache={list:all,map};pairStamp=stamp;
+    return pairCache;
+  }
+  function pairCard(id,entry){
+    const ref=entry.item.ref;
+    if(ref&&typeof ref==='object'){
+      return {id,kind:entry.group.kind||ref.kind||'',title:ref.title||'',hint:ref.move||'',move:ref.move||'',check:ref.check||'',why:ref.why,origin:'同招拓展',pair:true};
+    }
+    if(!briefMap){
+      const list=window.FieldDay?.sets?.math;
+      if(Array.isArray(list))briefMap=new Map(list.flat().map(t=>[t.id,t]));
+    }
+    const brief=briefMap?.get(id);
+    if(!brief)return null;
+    return {id,kind:entry.group.kind||brief.kind||'',title:brief.title||'',hint:brief.move||'',move:brief.move||'',check:brief.check||'',why:brief.why,origin:'原课带读',pair:true};
+  }
+  const pairCardFor=id=>{
+    const p=pairGroups();
+    const entry=p?.map.get(id);
+    return entry?pairCard(id,entry):null;
+  };
+  const deck=()=>{
+    const base=Object.values(window.FieldFast?.cards||{}).filter(x=>book.owner.has(x.id));
+    const p=subject==='math'?pairGroups():null;
+    if(!p)return base;
+    const have=new Set(base.map(x=>x.id)),extra=[];
+    for(const [id,entry] of p.map){
+      if(have.has(id)||!book.owner.has(id))continue;
+      const card=pairCard(id,entry);
+      if(card&&['蒙猜','排除','速解'].includes(card.kind))extra.push(card);
+    }
+    return base.concat(extra);
+  };
   const lane=()=>sprint[subject]||'蒙猜';
   const methodFor=m=>window.FieldFast?.rules[m.rep.id];
-  const caseFor=q=>window.FieldFast?.cards[q.id];
+  const caseFor=q=>window.FieldFast?.cards[q.id]||(subject==='math'&&q?pairCardFor(q.id):null);
   function reviewRule(){
     const r=window.FieldFast.audit(subject,book.eligible);
     const rows=items=>items.map(q=>button('extra',esc(q.src)+'<span>'+(records[q.id]?'做过':'去试')+' ›</span>','fb-row',q.id)).join('');
@@ -124,6 +168,14 @@ window.Fieldbook = (() => {
       '<p>'+esc(r.title)+'</p><strong>'+esc(r.score)+'</strong><p>'+esc(r.detail)+'</p><small>'+esc(r.source)+' · 本站题库统计</small>'+
       '<details><summary>先看会失手的 '+r.exceptions.length+' 题</summary>'+rows(r.exceptions)+'</details>'+
       '<details><summary>全部样本 · '+r.samples.length+' 题</summary>'+rows(r.samples)+'</details></details>';
+  }
+  function pairBar(){
+    const p=subject==='math'?pairGroups():null;
+    if(!p)return '';
+    const seen=dayState().seen?.math||{};
+    const done=p.list.filter(g=>seen[g.items[0]?.id||'']).length;
+    return '<div class="fs-pairbar"><div><strong>真题对照 · '+p.list.length+' 组</strong><small>已看 '+done+' / '+p.list.length+' 组 · 同招成对，先试第一步再核对</small></div>'+
+      button('edition','去带读 ›','fb-link')+'</div>';
   }
   function fastHome(count){
     const all=deck();
@@ -136,15 +188,15 @@ window.Fieldbook = (() => {
       return '<button data-do="lane" data-v="'+k+'" aria-pressed="'+(k===type)+'">'+k+' <small>'+(total||book.methods.length)+'</small></button>';
     }).join('');
     const nav='<div class="fs-tabs" aria-label="选择练习方式">'+menu+'</div>';
-    if(!first)return nav;
+    if(!first)return nav+pairBar();
     const subtitle={蒙猜:'拿不准时先试',排除:'先划掉不可能的选项',速解:'满足条件就能定答案'}[type];
     if(done===group.length)unseenOnly=false;
     const rows=group.map((x,i)=>{
       if(unseenOnly&&seenFast[x.id])return '';
       const last=recent[subject]?.id===x.id;
-      return button('fast','<span class="fs-no">'+String(i+1).padStart(2,'0')+'</span><span><strong>'+esc(x.title)+'</strong><small>'+(x.source?'原课例题':'同招拓展')+' · '+(x.id.startsWith('j')?'经综 ':'')+x.id.replace(/^\D+/,'')+'</small></span><span class="fs-state">'+(last?'上次 · ':'')+(seenFast[x.id]?'已看':'未看')+'　›</span>','fs-row'+(last?' fs-last':''),x.id);
+      return button('fast','<span class="fs-no">'+String(i+1).padStart(2,'0')+'</span><span><strong>'+esc(x.title)+'</strong><small>'+(x.origin||(x.source?'原课例题':'同招拓展'))+' · '+(x.id.startsWith('j')?'经综 ':'')+x.id.replace(/^\D+/,'')+'</small></span><span class="fs-state">'+(last?'上次 · ':'')+(seenFast[x.id]?'已看':'未看')+'　›</span>','fs-row'+(last?' fs-last':''),x.id);
     }).join('');
-    return nav+'<section class="fs-panel"><div class="fs-meta"><span>'+type+' · '+subtitle+'</span><span>'+done+' / '+group.length+' 已看</span></div>'+
+    return nav+pairBar()+'<section class="fs-panel"><div class="fs-meta"><span>'+type+' · '+subtitle+'</span><span>'+done+' / '+group.length+' 已看</span></div>'+
       '<progress value="'+done+'" max="'+group.length+'" aria-label="已看解析"></progress>'+
       '<h1>'+esc(first.title)+'</h1><p>'+esc(first.hint)+'</p><div class="fb-actions">'+
       button('fast',done===group.length?'再练一次 →':'做这道题 →','fb-go',first.id)+button('fastRead','直接学招','fb-link',first.id)+'</div></section>'+
@@ -164,6 +216,13 @@ window.Fieldbook = (() => {
     const {q,m}=c,card=caseFor(q),rule=methodFor(m);
     if(card){
       if(q.id==='zt2025-12'||q.id==='j2022-43')return guideBody(c);
+      if(card.pair){
+        const why=Array.isArray(card.why)&&card.why.length===2
+          ?'<details class="fb-formula"><summary>'+esc(card.why[0])+'</summary><div class="fb-formula-note">'+esc(card.why[1])+'</div></details>':'';
+        return '<h2>'+esc(card.title)+'</h2><div class="fb-sprint"><b>'+esc(card.kind)+' · '+esc(card.origin)+'</b><p>'+esc(card.move)+'</p></div>'+bridge(c)+
+          '<div class="fb-transfer"><b>'+(card.kind==='蒙猜'?'怎么验证':'最后核对')+'</b><p>'+esc(card.check)+'</p></div>'+why+
+          (card.source?'<small>胡凯 · '+esc(card.source)+'　验证为本站整理</small>':'');
+      }
       return '<h2>'+esc(card.title)+'</h2><div class="fb-sprint"><b>'+card.kind+' · '+(card.source?'原课例题':'同招拓展')+'</b><p>'+esc(card.move)+'</p></div>'+bridge(c)+
         '<div class="fb-transfer"><b>'+(card.kind==='蒙猜'?'怎么验证':'最后核对')+'</b><p>'+esc(card.check)+'</p></div>'+
         (card.source?'<small>胡凯 · '+esc(card.source)+'　验证为本站整理</small>':'');
@@ -177,7 +236,12 @@ window.Fieldbook = (() => {
     clearSub();
     if(book.library) return book.home();
     if(day&&window.FieldDay){
-      paint(tabs()+window.FieldDay.page(subject,book,dayState(),button),true,position);
+      const ds=dayState();
+      if(subject==='math'){
+        const key=window.FieldDay.groupKey?.(subject,Number.isInteger(ds[subject])?ds[subject]:0);
+        if(key){const seen=ds.seen||(ds.seen={});const m=seen.math||(seen.math={});if(!m[key]){m[key]=1;saveBook();}}
+      }
+      paint(tabs()+window.FieldDay.page(subject,book,ds,button),true,position);
       return;
     }
     const count=book.eligible.filter(q=>records[q.id]).length;
@@ -236,6 +300,12 @@ window.Fieldbook = (() => {
   }
   async function open(s) {
     const id=++token;
+    if(day&&entry.get('day')==='1'&&entry.get('s')!==s){
+      const url=new URL(location.href);
+      url.searchParams.set('s',s);url.searchParams.delete('sample');
+      entry.set('s',s);entry.delete('sample');
+      history.replaceState(history.state,'',url);
+    }
     subject=state.subject=s;unseenOnly=false;directoryAnchor=null;
     query=''; section=''; featured=null; position=0; current=null; book=null; saveBook();
     root.textContent='正在整理真题…';
@@ -249,9 +319,18 @@ window.Fieldbook = (() => {
         return;
       }
       const [d]=await Promise.all([loadData(s),loadMathProofs(),window.FieldFast||scriptInject('fieldbook-fast.js?v='+window.UFILES.b).catch(()=>null),s==='logic'?loadProofs():null,
-        day&&!window.FieldDay?scriptInject('fieldbook-day.js?v='+window.UFILES.b):null]);
+        day&&!window.FieldDay?scriptInject('fieldbook-day.js?v='+window.UFILES.b):null,
+        s==='math'&&!window.FieldPairs?scriptInject('fieldbook-pairs.js?v='+window.UFILES.b).catch(()=>null):null,
+        s==='math'&&!window.FieldPairsMore?scriptInject('fieldbook-pairs-more.js?v='+window.UFILES.b).catch(()=>null):null]);
       if(id!==token || !root?.isConnected) return;
       book=window.buildFieldIndex(s,d.qs);
+      if(day&&entry.has('sample')&&window.FieldDay){
+        const sample=entry.get('sample'),groups=window.FieldDay.sets[s];
+        const target=s==='math'?{circle:'zt2019-5',balls:'zt2021-13',pair:'zt2025-18',columns:'zt2015-12',swap:'zt2013-8',spread:'zt2017-4'}[sample]:{pair:'g2021-40',columns:'j2022-48',chain:'g2023-41'}[sample];
+        const index=target?(window.FieldDay.findGroup?window.FieldDay.findGroup(s,target):groups.findIndex(([q])=>q.id===target)):sample==='pair'?groups.length-1:-1;
+        if(index>=0)dayState()[s]=index;
+        entry.delete('sample');
+      }
       loadPatchBundle(s,d);
       home();
     } catch(err) {
@@ -595,18 +674,50 @@ window.Fieldbook = (() => {
   function actions({m,mode,q}) {
     if(mode==='盲测')return button('next',queue.length?'下一题 →':'查看本组记录','fb-go');
     if(day)return button('home','‹ 回到带读','fb-link');
-    const [first,...more]=window.FieldFast?.related(subject,book,q,id=>!!(records[id]||seenFast[id]))||
+    const related=window.FieldFast?.related(subject,book,q,id=>!!(records[id]||seenFast[id]))||
       m.items.filter(x=>x.id!==q.id).map(x=>({x,label:'同考点',note:m.cue}));
+    let [first,...more]=related;
+    const pm=subject==='math'?pairGroups()?.map.get(q.id):null;
+    const mateQ=pm?.mate?book.owner.get(pm.mate.id)?.items.find(x=>x.id===pm.mate.id):null;
+    if(mateQ){
+      more=related.filter(r=>r.x.id!==mateQ.id);
+      first={x:mateQ,label:'同招对照',note:pm.group.name};
+    }
     const home=button('directory','返回目录','fb-link');
     if(!first)return home;
     const {x,label,note}=first;
     const title=caseFor(x)?.title||book.owner.get(x.id).title;
-    const main=button('extra',`<small>下一题 · ${esc(label)}　${esc(x.src)}</small><strong>${esc(title)} →</strong>${note&&note!==title?'<span>'+esc(note)+'</span>':''}`,'fb-transfer',x.id);
+    const kicker=label==='同招对照'?label:'下一题 · '+label;
+    const main=button('extra',`<small>${esc(kicker)}　${esc(x.src)}</small><strong>${esc(title)} →</strong>${note&&note!==title?'<span>'+esc(note)+'</span>':''}`,'fb-transfer',x.id);
     const list=more.map(({x,label,seen})=>button('extra',
       `<small>${esc(x.src)} · ${esc(label)}　${records[x.id]?(records[x.id].last.ok?'已答对':'待复习'):seen?'已看':'未做'}</small><span class="fb-preview">${caseFor(x)?esc(caseFor(x).title):recordPreview(x)}</span>`,'fb-hit',x.id)).join('');
     return main+'<div class="fb-more">'+home+(list?'<details><summary>更多关联题（'+more.length+'）</summary>'+list+'</details>':'')+'</div>';
   }
+  function filterPicker(pick){
+    if(!pick)return;
+    const input=pick.querySelector('.fd-find');
+    const chip=pick.querySelector('.fd-chip.is-on');
+    const kw=(input?.value||'').trim().toLowerCase();
+    const sec=chip?chip.dataset.sec:'';
+    let any=false;
+    for(const b of pick.querySelectorAll('.fd-jump')){
+      const hit=(!kw||(b.dataset.q||'').includes(kw))&&(!sec||b.dataset.sec===sec);
+      b.hidden=!hit;if(hit)any=true;
+    }
+    for(const s of pick.querySelectorAll('.fd-sec'))s.hidden=![...s.querySelectorAll('.fd-jump')].some(b=>!b.hidden);
+    const empty=pick.querySelector('.fd-empty');
+    if(empty)empty.hidden=any;
+  }
   function click(e) {
+    const chip=e.target.closest('.fd-chip');
+    if(chip){
+      const pick=chip.closest('.fd-pick');
+      if(pick){
+        for(const c of pick.querySelectorAll('.fd-chip'))c.classList.toggle('is-on',c===chip);
+        filterPicker(pick);
+      }
+      return;
+    }
     const b=e.target.closest('[data-do]');
     if(!b)return;
     if(b.tagName==='A')e.preventDefault();
@@ -618,7 +729,7 @@ window.Fieldbook = (() => {
         day=!day;dayState().enabled=day;
         if(!day&&entry.get('day')==='1'){
           const url=new URL(location.href);
-          url.searchParams.delete('day');url.searchParams.delete('s');
+          url.searchParams.delete('day');url.searchParams.delete('s');url.searchParams.delete('sample');entry.delete('day');
           history.replaceState(history.state,'',url);
         }
         open(subject);break;
@@ -685,7 +796,19 @@ window.Fieldbook = (() => {
     root.onkeydown=e=>{
       if(e.target.type==='search' && e.key==='Enter' && !e.isComposing) e.target.blur();
     };
-    root.oninput=e=>{if(e.target.id==='fbSearch'){query=e.target.value.trim();list();}};
+    root.oninput=e=>{
+      if(e.target.id==='fbSearch'){query=e.target.value.trim();list();}
+      else if(e.target.classList.contains('fd-find'))filterPicker(e.target.closest('.fd-pick'));
+    };
+    // 展开选组器时把当前组滚到可视区中间，长列表里也能立刻看到上次位置。
+    node.addEventListener('toggle',e=>{
+      const d=e.target;
+      if(!d.classList?.contains('fd-pick')||!d.open)return;
+      const box=d.querySelector('.fd-index'),cur=d.querySelector('.fd-jump.is-cur');
+      if(!box||!cur||box.scrollHeight<=box.clientHeight+4)return;
+      const br=box.getBoundingClientRect(),cr=cur.getBoundingClientRect();
+      box.scrollTop+=(cr.top+cr.height/2)-(br.top+br.height/2);
+    },true);
     open(subject);
   }
   function close(){

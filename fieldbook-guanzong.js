@@ -68,7 +68,7 @@ window.FieldGuanzong = (() => {
     const rows=p.steps.map(([name,body])=>`<div><dt>${name}</dt><dd>${body}</dd></div>`).join('');
     const swaps=p.swaps.map(([name,question,answer])=>`<details><summary><b>${name}</b><span>${question}</span></summary><p>${answer}</p></details>`).join('');
     return `<article class="gz-quick">
-      <header><small>${p.source}</small><h1>${p.title}</h1></header>
+      <header><small>${p.source} · 本站改写</small><h1>${p.title}</h1></header>
       <div class="gz-spread">
         <section><h2>材料节选</h2><p>${p.material}</p></section>
         <dl>${rows}</dl>
@@ -241,9 +241,9 @@ window.FieldGuanzong = (() => {
   };
 
   // 分开保留两种作文的阅读位置，进真题再返回时不打断当前这一招。
-  const quickIndex={lz:0,ls:0};
-  function quickPage(part){
-    const pages=quickPairs[part],i=quickIndex[part],p=pages[i],lz=part==='lz';
+  // 分开保留两种作文的阅读位置，进真题再返回时不打断当前这一招。
+  function quickPage(part,position){
+    const pages=quickPairs[part],i=Number.isInteger(position)&&pages[position]?position:0,p=pages[i],lz=part==='lz';
     const item=id=>window.WR.items.find(it=>it.id===id);
     const a=item(p.base[0]),b=item(p.other[0]);
     if(!a||!b)return '';
@@ -251,13 +251,18 @@ window.FieldGuanzong = (() => {
     const source=it=>E(it.y+' '+it.kind+' · '+titleFor(it));
     const prev=i?'<button type="button" class="fb-link" data-gz-page="'+(i-1)+'">‹ 上一招</button>':'';
     const end=i===pages.length-1;
+    if(i===0)return `<article class="gz-quick gz-day" tabindex="-1">
+      <header><small><span>${a.y} 管综 · ${lz?'论证有效性分析':'论说文'}</span><span>1 / ${pages.length}</span></small><h1>${E(titleFor(a))}</h1></header>
+      <section><h2>题库材料</h2>${a.material.map(t=>'<p>'+E(t)+'</p>').join('')}</section>
+      <div class="gz-next">${btn(null,'原题与草稿 ›','fb-link','wlesson:'+a.id)}<button type="button" data-gz-page="1" class="fb-link">旧版示例 ›</button></div>
+    </article>`;
     return `<article class="gz-quick gz-day" tabindex="-1">
       <header><small><span>${source(a)}</span><span>${i+1} / ${pages.length}</span></small><h1>${E(p.title)}</h1></header>
       <div class="gz-spread">
         <section><h2>材料节选</h2><p>${quote(p.base)}</p></section>
         <div class="gz-answer">
-          <h2>${lz?'从哪句下手':'怎样转到现实'}</h2><p>${E(p.think)}</p>
-          <h2>示范段</h2>
+          <h2>${lz?'论证缺口':'立意'}</h2><p>${E(p.think)}</p>
+          <h2>本站改写 · 未经教师核对</h2>
           <div class="gz-ink"><p><strong>${E(p.lead)}</strong>${E(p.body)}</p>${p.turn?'<p>'+E(p.turn)+'</p>':''}</div>
           <p class="gz-catch">${E(p.trap)}</p>
         </div>
@@ -267,7 +272,7 @@ window.FieldGuanzong = (() => {
         <p>${quote(p.other)}</p>
         <p class="gz-day-move">${E(p.move)}</p><p>${E(p.reply)}</p>
       </section>
-      <div class="gz-next">${prev}<button type="button" data-gz-page="${end?0:i+1}" class="fb-go">${end?'回看第一招':'下一招 →'}</button></div>
+      <div class="gz-next">${prev}<button type="button" data-gz-page="${end?0:i+1}" class="fb-go">${end?'回看材料':'下一招 →'}</button></div>
       ${p.swaps?`<details><summary>${p.more}</summary>${p.swaps.map(([name,q,answer])=>`<details><summary><b>${name}</b><span>${q}</span></summary><p>${answer}</p></details>`).join('')}</details>`:''}
       <details><summary>看原题、范文与草稿</summary>
         ${[a,b].map(it=>btn(null,source(it)+' ›','fb-link','wlesson:'+it.id)).join('')}
@@ -276,14 +281,15 @@ window.FieldGuanzong = (() => {
     </article>`;
   }
 
-  function bindQuick(root,part){
+  function bindQuick(root,part,remember){
     const page=root.querySelector('.gz-quick');
     if(!page)return;
     page.querySelectorAll('[data-gz-page]').forEach(button=>{
       button.onclick=()=>{
-        quickIndex[part]=Number(button.dataset.gzPage);
-        page.outerHTML=quickPage(part);
-        bindQuick(root,part);
+        const position=Number(button.dataset.gzPage);
+        remember(position);
+        page.outerHTML=quickPage(part,position);
+        bindQuick(root,part,remember);
         const next=root.querySelector('.gz-quick');
         next.focus({preventScroll:true});
         next.scrollIntoView({block:'start'});
@@ -363,7 +369,7 @@ window.FieldGuanzong = (() => {
     };
 
     const block=(name,list)=>groupBlock(name,list.filter(written).length+' / '+list.length+' 已写',list);
-    return kinds+(c.day?quickPage(part):originalPage(part))+
+    return kinds+(c.day?quickPage(part,c.position):originalPage(part))+
       `<details class="gz-library"><summary>真题、模拟与写作模板<small>${allSorted.filter(written).length} / ${allSorted.length} 已写</small></summary>`+
       practiceLinks(part,c,next)+block('管综真题 · 2021–2026',gItems)+block('经综真题 · 2021–2026',jItems)+block('模拟练习',mItems)+'</details>';
   }

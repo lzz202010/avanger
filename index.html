@@ -15,9 +15,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26120414">
 <link rel="manifest" href="manifest.json?v=26120414">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=26120414">
-<link rel="preload" as="style" href="style.css?v=26121716" fetchpriority="high">
-<link rel="preload" as="script" href="files.js?v=26121716" fetchpriority="high">
-<link rel="preload" as="script" href="app.js?v=26121716" fetchpriority="high">
+<link rel="preload" as="style" href="style.css?v=26121726" fetchpriority="high">
+<link rel="preload" as="script" href="files.js?v=26121726" fetchpriority="high">
+<link rel="preload" as="script" href="app.js?v=26121726" fetchpriority="high">
 <script>
 // 只提前请求当前科目，沿用入口的版本戳。首屏不执行大题库脚本。
 try {
@@ -32,18 +32,31 @@ try {
     link.href = 'data-' + subject + '.js' + new URL(document.querySelector('link[as="script"]').href).search;
     document.head.append(link);
   }
+  // 奶龙模式：与 app.js 同时并发预取带读所需脚本与样式，避免逐层等待。
+  const qs = new URLSearchParams(location.search);
+  if (localStorage.getItem('next.nailong') === '1' || qs.get('day') === '1') {
+    const search = new URL(document.querySelector('link[as="script"]').href).search;
+    const s = ['math','logic'].includes(qs.get('s')) ? qs.get('s') : (state.subj === 'logic' ? 'logic' : 'math');
+    const add = (rel, as, href, prio) => {
+      const l = document.createElement('link'); l.rel = rel; l.as = as; l.fetchPriority = prio; l.href = href; document.head.append(l);
+    };
+    add('preload', 'style', 'fieldbook.css' + search, 'high');
+    ['fieldbook.js','fieldbook-fast.js','fieldbook-math.js','fieldbook-day.js','fieldbook-data.js',
+      s === 'math' ? 'fieldbook-pairs.js' : 'fieldbook-logic.js', s === 'math' ? 'fieldbook-pairs-more.js' : null,
+      s === 'math' ? 'data-math.js' : 'data-logic.js'].forEach(f => { if (f) add('preload', 'script', f + search, 'low'); });
+  }
 } catch (e) {}
 </script>
 <link rel="stylesheet" href="vendor/katex/katex.min.css" media="print" onload="this.media='all'">
 <noscript>
 <link rel="stylesheet" href="vendor/katex/katex.min.css"></noscript>
-<link rel="stylesheet" href="writing.css?v=26121716" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="writing.css?v=26121716"></noscript>
-<link rel="stylesheet" href="style.css?v=26121716">
+<link rel="stylesheet" href="writing.css?v=26121726" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="writing.css?v=26121726"></noscript>
+<link rel="stylesheet" href="style.css?v=26121726">
 <script>try{var r=document.documentElement.dataset,_s=localStorage.getItem('next.style'),_f=localStorage.getItem('next.font'),_z=localStorage.getItem('next.size');if(new URLSearchParams(location.search).get('day')==='1'||localStorage.getItem('next.nailong')==='1')r.style='nailong';else if(_s)r.style=_s;if(_f)r.font=_f;if(_z)r.size=_z;}catch(e){}</script>
-<script defer src="files.js?v=26121716"></script>
-<script defer src="focus.js?v=26121716"></script>
-<script defer src="app.js?v=26121716"></script>
+<script defer src="files.js?v=26121726"></script>
+<script defer src="focus.js?v=26121726"></script>
+<script defer src="app.js?v=26121726"></script>
 </head>
 <body>
 <header class="top">

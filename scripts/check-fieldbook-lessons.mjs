@@ -317,3 +317,45 @@ lib.act('esHome');
 assert(rendered.includes('提方案，再问意见'));
 assert.equal(Object.keys(savedState.texts).length,0);
 console.log('英语二速成',methodsRead,'招，范文和返回目录正常');
+
+// 英语二预测小样：2 篇写作预测（自拟）+ 1 篇阅读迁移（2023 Text 3 第 33 题）。
+const predScope = vm.createContext({window: {}});
+vm.runInContext(fs.readFileSync('fieldbook-english-pred.js', 'utf8'), predScope, {filename: 'fieldbook-english-pred.js'});
+const {FieldEnglishPred} = predScope.window;
+assert(FieldEnglishPred && typeof FieldEnglishPred.html === 'function', 'FieldEnglishPred missing');
+assert.equal(FieldEnglishPred.ids.join(','), 'mail,chart,read2', 'FieldEnglishPred.ids');
+const pLink = (v, label) => '<button data-v="' + v + '">' + label + '</button>';
+const predHtml = {
+  hub: FieldEnglishPred.html('pred', {}, pLink),
+  mail: FieldEnglishPred.html('mail', {}, pLink),
+  chart: FieldEnglishPred.html('chart', {}, pLink),
+  read: FieldEnglishPred.html('read2', {s1: null, s2: null, pick: null, s1bad: [], s2bad: [], tried: []}, pLink),
+  readSolved: FieldEnglishPred.html('read2', {s1: 'ok', s2: 'ok', pick: 'A', s1bad: [], s2bad: [], tried: ['C']}, pLink)
+};
+for (const [k, html] of Object.entries(predHtml)) {
+  assert(nonEmpty(html) && !html.includes('undefined'), 'FieldEnglishPred ' + k + ' empty/undefined');
+}
+const {MAIL, CHART, READ} = FieldEnglishPred.data;
+assert.equal(FieldEnglishPred.wc(MAIL.en), 100, 'mail model word count');
+assert(FieldEnglishPred.wc(MAIL.short) >= 70 && FieldEnglishPred.wc(MAIL.short) < FieldEnglishPred.wc(MAIL.en), 'mail short version');
+assert(MAIL.prompt.includes('introduce the workshop') && MAIL.prompt.includes('invite him to take part in it'), 'mail prompt');
+assert(predHtml.mail.includes('预测练习 · 自拟') && predHtml.mail.includes('不是真题'), 'mail self-made label');
+assert(predHtml.mail.includes('第二问怎么接') && predHtml.mail.includes('真题对照'), 'mail sections');
+assert(predHtml.mail.includes('2025 · 小作文') && predHtml.mail.includes('2024 · 小作文'), 'mail real-exam comparison');
+assert(FieldEnglishPred.wc(CHART.en) >= 145 && FieldEnglishPred.wc(CHART.en) <= 160, 'chart model word count');
+const chartRows = [[38, 51], [46, 28], [16, 21]];
+assert.equal(chartRows.reduce((n, r) => n + r[0], 0), 100, 'chart 2020 sum');
+assert.equal(chartRows.reduce((n, r) => n + r[1], 0), 100, 'chart 2024 sum');
+assert(CHART.en.includes('rose to 51%') && CHART.en.includes('fell to 28%') && CHART.en.includes('18-percentage-point'), 'chart model data');
+assert(predHtml.chart.includes('图表与数据均为自拟') && predHtml.chart.includes('percentage points'), 'chart self-made/pp note');
+assert(predHtml.chart.includes('2023 · 48') && predHtml.chart.includes('2022 · 48'), 'chart real-exam comparison');
+const q2023 = E2DATA[2023].units.find(u => u.id === '2023-r3').qs.find(q => q.n === 33);
+assert.equal(READ.stem, q2023.stem, 'read stem');
+assert.equal(READ.opts.map(o => o[1]).join('|'), q2023.opts.map(o => o.replace(/^[A-D][.、)]\s*/, '')).join('|'), 'read options');
+assert.equal(READ.answer, q2023.note.a, 'read answer');
+assert(READ.passage.length === 4 && READ.passage[1].includes(READ.evidence), 'read evidence in ¶2');
+assert(READ.passage[0].includes(READ.trap), 'read trap in ¶1');
+assert(predHtml.read.includes('2023 · Text 3 · 第 33 题'), 'read header');
+assert(!predHtml.read.includes('答案 A') && !predHtml.read.includes('可迁移记录'), 'read answer hidden before judgment');
+assert(predHtml.readSolved.includes('答案 A') && predHtml.readSolved.includes('可迁移记录') && predHtml.readSolved.includes('主语被换'), 'read solved reveal');
+console.log('英语二预测小样 3 篇：邮件', FieldEnglishPred.wc(MAIL.en), '词 / 图表', FieldEnglishPred.wc(CHART.en), '词 / 阅读 2023-33 答案', READ.answer, '正常');

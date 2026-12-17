@@ -655,5 +655,5 @@ window.FieldEnglishWriting = (() => {
       '<p class="fb-note ew-note">每组的英文句型可直接抄进考场作文，中文注释说明用法与替换位置。</p></div>';
   }
 
-  return { homeHtml, sampleHtml, tplHtml, coreHtml, titleOf };
+  return { homeHtml, sampleHtml, tplHtml, coreHtml, titleOf, sampleText:key=>papers[key]?.en };
 })();

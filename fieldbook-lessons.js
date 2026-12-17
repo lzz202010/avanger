@@ -44,6 +44,8 @@ window.FieldLessons = (() => {
   if(!data.ewDrill.bad)data.ewDrill.bad={};
   data.gzDraft=stored?.gzDraft&&typeof stored.gzDraft==='object'?stored.gzDraft:{};
   data.recent=stored?.recent||{};
+  data.gzDay=stored?.gzDay&&typeof stored.gzDay==='object'?stored.gzDay:{};
+  data.pred=stored?.pred&&typeof stored.pred==='object'?stored.pred:{};
   data.sets=stored?.sets||{};
   if(stored?.engDay&&typeof stored.engDay==='object')data.engDay=stored.engDay;
   data.engSprint=stored?.engSprint&&typeof stored.engSprint==='object'?stored.engSprint:{group:'small'};
@@ -55,14 +57,17 @@ window.FieldLessons = (() => {
     const course=()=>day?window.FieldSprintDay:window.FieldSprint;
     async function loadCourse(){
       if(!window.FieldSprint)await fetchPart('fieldbook-sprint');
-      if(day)await Promise.all([fetchPart('fieldbook-sprint-day'),ensureStyleSheet('fieldbook-sprint.css')]);
+      if(day)await Promise.all([fetchPart('fieldbook-sprint-day'),
+        window.FieldEnglishWriting||fetchPart('fieldbook-english-writing').catch(()=>null),ensureStyleSheet('fieldbook-sprint.css')]);
     }
     const writing=s==='writing';
+    const sample=day&&window.location?new URLSearchParams(window.location.search).get('sample'):null;
+    let firstOpen=true;
     let seq=0,year=data.year||2025,kind=data.kind||'lz';
     let engTab=Object.hasOwn(sections,data.engTab)?data.engTab:'read',ewKind=data.ewKind||'small';
     let sprintMode=true;
     let unit,meta,history,index,attempts,review=false,marks,fromErrors=false;
-    let view='home',mode='quiz',ewId=null,wLessonId=null,wMethodPart=null;
+    let view='home',mode='quiz',ewId=null,wLessonId=null,wMethodPart=null,predId=null;
     let ewDrillIdx=0,ewPredId=null,wQuiz=null;
     const stack=[];
     let passageY=0,loadingFrom=null;
@@ -130,6 +135,7 @@ window.FieldLessons = (() => {
       if(view==='ewdrill')return {view:'ewdrill',y};
       if(view==='ewpred')return {view:'ewpred',y};
       if(view==='ewwrite')return {view:'ewwrite',y,id:ewPredId};
+      if(view==='pred')return {view:'pred',y,id:predId};
       if(view==='wquiz')return {view:'wquiz',y};
       if(view!=='text'||!meta)return {view:'home',y,year,kind,engTab,ewKind,sprintMode};
       return {view:'text',mode,y,passageY,id:meta.id,index,review,fromErrors,attempts,marks};
@@ -186,6 +192,10 @@ window.FieldLessons = (() => {
         if(window.WR_METHOD)renderWQuiz(snap.y);
         else{view='home';renderHome(0);}return;
       }
+      if(snap.view==='pred'){
+        if(window.FieldEnglishPred)renderPred(snap.id,snap.y,false);
+        else{view='home';renderHome(0);}return;
+      }
       const t=byId(snap.id);
       const nextUnit=t&&window.E2DATA?.[t.year]?.units?.find(u=>u.id===t.id);
       if(!nextUnit){view='home';fromErrors=false;renderHome(0);return;}
@@ -210,6 +220,18 @@ window.FieldLessons = (() => {
       stack.length=0;
       view='home';fromErrors=false;wLessonId=null;wMethodPart=null;ewId=null;
       seq++;
+      if(firstOpen&&sample){
+        firstOpen=false;
+        if(!writing&&sample==='read'){
+          engTab='read';year=2025;sprintMode=false;
+          start('text:2025-r1:1');return;
+        }
+        if(!writing&&['mail','chart','read2','pred'].includes(sample)){openPred(sample);return;}
+        if(!writing&&['small','big'].includes(sample)){
+          progress.group=sample;progress[sample]=sample==='big'?2:0;
+        }
+        if(writing&&['ls','lz'].includes(sample))kind=sample;
+      }
       renderHome(y);
     }
     function renderHome(y=0){
@@ -249,8 +271,8 @@ window.FieldLessons = (() => {
         return;
       }
       if(writing){
-        paint(tabs()+resumeHtml()+window.FieldGuanzong.homeHtml({day,part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),false);
-        if(day)window.FieldGuanzong.bindQuick?.(root,kind);
+        paint(tabs()+resumeHtml()+window.FieldGuanzong.homeHtml({day,position:data.gzDay[kind],part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),false);
+        if(day)window.FieldGuanzong.bindQuick?.(root,kind,i=>{data.gzDay[kind]=i;save();});
       }else{
         englishHome();
       }
@@ -564,7 +586,30 @@ window.FieldLessons = (() => {
         '<blockquote lang="en">'+p.parts.map(esc).join(' … ')+'</blockquote>'+
         pairsHtml(p.map)+'<p>'+esc(p.close)+'</p><small class="qg-src">'+esc(p.src)+'</small>';
     }
+    // 2025 Text 1 的定位片段按原文取，保留主语和转折。题 22 需要前后两段。
+    const closeRead=()=>day&&meta?.id==='2025-r1';
+    const excerpts={
+      21:[[1,'U.S. customers historically','minimum wage.']],
+      22:[[2,'Customers in the past','a service'],[3,'It’s becoming','beforehand.']],
+      23:[[4,'The prevalence','a tip.']],
+      24:[[6,'To ensure','increased prices']],
+      25:[[7,'they are being asked','too often']]
+    };
+    const meanings={
+      21:'顾客认为，服务员的大部分收入靠小费。',
+      22:'过去先服务再付钱，现在提前索要小费越来越常见。',
+      23:'数字支付设备让商家更容易开口索要小费。',
+      24:'目的是让全体员工拿到公平的工资，涨价是做法。',
+      25:'顾客嫌小费要得太高、太频繁。'
+    };
     function readingEvidence(q){
+      if(closeRead()&&excerpts[q.n]){
+        const hits=excerpts[q.n].map(([n,a,b])=>{
+          const p=unit.passage[n-1],start=p?.indexOf(a),end=p?.indexOf(b,start);
+          if(start>=0&&end>=start)return {n,text:p.slice(start,end+b.length)};
+        });
+        if(hits.every(Boolean))return hits;
+      }
       const example=locate(q)?.example;
       if(example)return example.parts.map(text=>({n:example.n,text}));
       return window.FieldReading?.evidence(meta.year,unit,q,plusFor(q))||[];
@@ -622,6 +667,60 @@ window.FieldLessons = (() => {
       history.position={at,fraction:box.scrollTop?Math.max(0,(top-rect.top)/rect.height):0,top:!box.scrollTop};
       save();
     }
+    // ── 英语二预测小样（状态与真题记录分开） ──
+    function predState(id){
+      if(!['mail','chart','read2'].includes(id))return {};
+      const key=id==='read2'?'read':id;
+      const s=data.pred[key]&&typeof data.pred[key]==='object'?data.pred[key]:{};
+      if(key==='read'){
+        s.s1=s.s1||null;s.s2=s.s2||null;s.pick=s.pick||null;
+        s.s1bad=Array.isArray(s.s1bad)?s.s1bad:[];
+        s.s2bad=Array.isArray(s.s2bad)?s.s2bad:[];
+        s.tried=Array.isArray(s.tried)?s.tried:[];
+      }
+      data.pred[key]=s;return s;
+    }
+    let predScrollTimer=null;
+    function bindPredScroll(id){
+      const r=root.querySelector('.qg-read'),a=root.querySelector('.qg-ask');
+      if(!r&&!a)return;
+      const saveScroll=()=>{
+        if(view!=='pred'||predId!==id)return;
+        const s=predState(id);s.scroll={r:r?.scrollTop||0,a:a?.scrollTop||0};
+        clearTimeout(predScrollTimer);predScrollTimer=setTimeout(save,160);
+      };
+      if(r)r.onscroll=saveScroll;
+      if(a)a.onscroll=saveScroll;
+    }
+    function renderPred(id,y=0,keep=true){
+      const key=id==='read2'?'read':id;
+      const prev=keep?{r:root.querySelector('.qg-read')?.scrollTop,a:root.querySelector('.qg-ask')?.scrollTop}:null;
+      view='pred';predId=id;meta=null;
+      const st=predState(id);
+      display(tabs()+window.FieldEnglishPred.html(id,st,link),y);
+      if(key==='read'){
+        const r=root.querySelector('.qg-read'),a=root.querySelector('.qg-ask');
+        const sc=st.scroll||{};
+        if(r)r.scrollTop=prev&&prev.r!=null?prev.r:(sc.r||0);
+        if(a)a.scrollTop=prev&&prev.a!=null?prev.a:(sc.a||0);
+        bindPredScroll(id);
+      }
+    }
+    async function openPred(id){
+      const prev=snapshot();const ticket=++seq;
+      beginLoad(prev);
+      display(tabs()+'<p class="fb-note">正在打开预测小样…</p>');
+      try{
+        await Promise.all([window.FieldEnglishPred||fetchPart('fieldbook-english-pred'),ensureStyleSheet('fieldbook-sprint.css'),ensureStyleSheet('fieldbook-english-pred.css')]);
+        if(!live()||ticket!==seq)return;
+        pushSnap(prev);
+        renderPred(id,0,false);
+        window.scrollTo(0,0);
+      }catch(err){
+        console.error(err);
+        if(live()&&ticket===seq){view=prev.view||'home';display(tabs()+'<p class="fb-note">预测小样载入失败。</p>'+link('reload','重试'));}
+      }
+    }
     let guided=true;
     function walkFor(q){
       const walk=window.FieldWalk?.[meta.year+'-'+q.n];
@@ -645,21 +744,32 @@ window.FieldLessons = (() => {
       const guide=locate(q);
       const prompt=esc(q.stem).replace(/\s*_{2,}([.?!]?)\s*$/,'&nbsp;<span class="fr-blank"></span>$1');
       const parts=guide?.keys.map(k=>esc(k).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
-      const stem=parts?.length?prompt.replace(new RegExp(parts.join('|'),'g'),'<mark>$&</mark>'):prompt;
+      const stem=parts?.length&&(!closeRead()||assist)?prompt.replace(new RegExp(parts.join('|'),'g'),'<mark>$&</mark>'):prompt;
       const ref=r||assist?refs(q):[];
-      const target=assist&&readingEvidence(q).find(hit=>walk.core.some(w=>hit.text.includes(w)))?.n||ref[0];
+      const target=closeRead()&&q.n===22?ref[0]:assist&&readingEvidence(q).find(hit=>walk.core.some(w=>hit.text.includes(w)))?.n||ref[0];
+      const close=closeRead()&&assist;
       const passage=unit.passage.map((p,i)=>`<div id="fbP${i+1}" class="fb-para ${ref.includes(i+1)?'cited':''}">
         <button type="button" data-do="lesson" data-v="mark:${i+1}" title="选为依据" aria-label="第 ${i+1} 段" aria-pressed="${mark===i+1}" ${r?'disabled':''}>${i+1}</button>
-        <p lang="en">${r||assist?citedText(p,q,i+1,assist?walk.core:null):esc(p)}</p>${assist&&target===i+1?'<aside class="qg-gloss">'+esc(walk.gloss)+'</aside>':''}</div>`).join('');
+        <p lang="en">${r||assist?citedText(p,q,i+1,assist?walk.core:null):esc(p)}</p>${assist&&!close&&target===i+1?'<aside class="qg-gloss">'+esc(walk.gloss)+'</aside>':''}</div>`).join('');
       const help=guide?.example?.cue?esc(guide.cue):readingCue(q);
       const cue=guide?.example||guide?.lesson?'琦哥定位':guide?.title||'定位提示';
       const toggle=walk?link('guided',guided?'关闭带读':'开启带读'):'';
-      const narrow=assist&&!r?link('narrow','帮我排两项','fb-link qg-cut')+'<div hidden class="qg-contrast">'+(walk.keep?'':'先排 '+walk.drop.split('').join('、')+'。')+esc(walk.contrast)+'<small>四步杀 · 对照关键词，排除法参考冲刺课第 34、39 节讲义</small></div>':'';
-      const readHelp=assist&&!r?'<div class="qg-plain"><b>'+esc(walk.ask)+'</b><p>'+esc(walk.lead)+'</p>'+narrow+'</div>':'';
-      display(`<div class="fb-rail qg-nav">${link('back',fromErrors?'‹ 错题':'‹ 目录')+menu}</div>
-        <section class="qg-split"><article class="qg-read" tabindex="0" aria-label="阅读原文"><small>${source()}　${esc(meta.name)}</small>${passage}</article>
+      const cut=assist&&!r?link('narrow',close?'只看易混项':'帮我排两项','fb-link qg-cut'):'';
+      const contrast=assist&&!r?'<div hidden class="qg-contrast">'+(walk.keep?'':'先排 '+walk.drop.split('').join('、')+'。')+esc(walk.contrast)+'<small>四步杀 · 对照关键词，排除法参考冲刺课第 34、39 节讲义</small></div>':'';
+      const focus=close?'<div class="rq-evidence">'+readingEvidence(q).map(hit=>
+        '<div>'+link('goto:'+hit.n,'第 '+hit.n+' 段','fb-link')+'<p lang="en">'+focusWords(hit.text,walk.core)+'</p></div>'
+      ).join('')+'</div>':'';
+      const readHelp=close?
+        '<div class="rq-cue">'+esc(walk.ask)+'</div>'+focus+
+        '<div class="rq-meaning">'+esc(meanings[q.n])+'</div>'+
+        contrast:
+        assist&&!r?'<div class="qg-plain"><b>'+esc(walk.ask)+'</b><p>'+esc(walk.lead)+'</p>'+cut+contrast+'</div>':'';
+      const tools=close?'<span>'+meta.year+' · Text '+meta.no+'</span>'+cut+toggle+link('goto:'+target,'定位','fb-link rq-locate'):
+        link('fold',r?'收起解析 ⌄':'收起选项 ⌄')+toggle+(r||assist?(ref.length?link('goto:'+target,'回看原句 ↑'):''):link('cue',cue+' ›'));
+      display(`<div class="fb-rail qg-nav${close?' rq-nav':''}">${link('back',fromErrors?'‹ 错题':'‹ 目录')+menu+(close?link('rqText','全文','fb-link rq-toggle'):'')}</div>
+        <section class="qg-split${close?' rq-reader':''}"><article class="qg-read" tabindex="0" aria-label="阅读原文"><small>${source()}　${esc(meta.name)}</small>${passage}</article>
         <section class="qg-ask fr-paper fb-sheet" tabindex="0" aria-label="第 ${q.n} 题">
-          <div class="qg-tools">${link('fold',r?'收起解析 ⌄':'收起选项 ⌄')}${toggle}${r||assist?(ref.length?link('goto:'+target,'回看原句 ↑'):''):link('cue',cue+' ›')}</div>
+          <div class="qg-tools">${tools}</div>
           <p class="fr-question" lang="en">${stem}</p>${readHelp}
           <div class="qg-body"><div hidden class="qg-hint">${help}${guide?'<small>'+esc(guide.method)+'</small>':''}</div>${r?reason(q,r)+status:options}</div>
         </section></section>`,0);
@@ -675,13 +785,23 @@ window.FieldLessons = (() => {
         delay=setTimeout(()=>{if(box.isConnected)savePosition(box);},180);
       };
     }
+    function showPassage(n){
+      const reader=root.querySelector('.rq-reader'),toggle=root.querySelector('.rq-toggle');
+      if(reader&&toggle?.offsetWidth){
+        const opened=!!n||!reader.classList.contains('rq-full');
+        reader.classList.toggle('rq-full',opened);
+        toggle.textContent=opened?'回题':'全文';
+        if(!opened)return;
+      }
+      if(n)focusQuote(n);
+    }
     function focusQuote(n){
       const box=root.querySelector('.qg-read'),para=box?.querySelector('#fbP'+n);
-      const quote=para?.querySelector('.qg-core')||para?.querySelector('mark')||para||box?.querySelector('mark');
+      const quote=(closeRead()&&para?.querySelector('mark'))||para?.querySelector('.qg-core')||para?.querySelector('mark')||para||box?.querySelector('mark');
       if(quote){
         const note=para?.querySelector('.qg-gloss');
         const top=quote.getBoundingClientRect().top;
-        const offset=note?Math.min(top-12,Math.max(top-65,note.getBoundingClientRect().bottom-box.clientHeight+8)):top-18;
+        const offset=closeRead()?top-56:note?Math.min(top-12,Math.max(top-65,note.getBoundingClientRect().bottom-box.clientHeight+8)):top-18;
         box.scrollTop+=offset-box.getBoundingClientRect().top;
       }
     }
@@ -782,6 +902,33 @@ window.FieldLessons = (() => {
     function act(v){
       const [a,n]=v.split(':');
       switch(a){
+        case 'pred':openPred(n||'pred');break;
+        case 'predAct':{
+          const parts=v.split(':'),pid=parts[1],what=parts[2],val=parts[3];
+          if(pid!=='read2')break;
+          const s=predState(pid);
+          if(what==='reset'){data.pred.read={};save();renderPred(pid,0,false);break;}
+          if(what==='s1'){
+            if(s.s1==='ok')break;
+            if(val==='sparrow')s.s1='ok';
+            else if(!s.s1bad.includes(val))s.s1bad.push(val);
+          }else if(what==='s2'){
+            if(s.s1!=='ok'||s.s2==='ok')break;
+            if(val==='2')s.s2='ok';
+            else if(!s.s2bad.includes(Number(val)))s.s2bad.push(Number(val));
+          }else if(what==='pick'){
+            if(s.s2!=='ok'||s.pick==='A')break;
+            if(val==='A')s.pick='A';
+            else if(!s.tried.includes(val))s.tried.push(val);
+          }else break;
+          save();
+          renderPred(pid,window.scrollY);
+          const ask=root.querySelector('.qg-ask');
+          const next=what==='s1'&&s.s1==='ok'?'[data-step="2"]':what==='s2'&&s.s2==='ok'?'[data-step="3"]':null;
+          if(ask&&next){const el=root.querySelector(next);if(el)ask.scrollTop+=el.getBoundingClientRect().top-ask.getBoundingClientRect().top-8;}
+          if(what==='s2'&&s.s2==='ok')focusQuote(2);
+          break;
+        }
         case 'reload':home();break;
         case 'set':startSet(n,Number(v.split(':')[2]));break;
         case 'step':showStep(Number(n));break;
@@ -950,7 +1097,8 @@ window.FieldLessons = (() => {
           const walk=walkFor(unit.qs[index]);
           info.hidden=!info.hidden;
           for(const a of walk.drop)box.querySelector('[data-v="ans:'+a+'"]').hidden=!info.hidden;
-          box.querySelector('[data-v="narrow"]').textContent=info.hidden?'帮我排两项':'恢复四项';
+          box.querySelector('[data-v="narrow"]').textContent=info.hidden?(closeRead()?'只看易混项':'帮我排两项'):'恢复四项';
+          if(closeRead())return;
           if(!info.hidden)box.scrollTop+=info.getBoundingClientRect().top-box.getBoundingClientRect().top-70;
           else box.scrollTop=0;
           break;
@@ -971,7 +1119,8 @@ window.FieldLessons = (() => {
           panel.scrollTop=0;
           break;
         }
-        case 'goto':focusQuote(Number(n));break;
+        case 'rqText':showPassage();break;
+        case 'goto':showPassage(Number(n));break;
         case 'mark':{
           if(attempts[index])return;
           marks[index]=marks[index]===Number(n)?0:Number(n);
