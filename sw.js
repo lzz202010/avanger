@@ -1,13 +1,13 @@
 /* avanger 离线缓存（极简壳层预缓存 + 首页联网优先，离线回退到缓存） */
-const CACHE = 'avanger-26121710';
+const CACHE = 'avanger-26121716';
 const SHELL = [
   './',
   'index.html',
   'manifest.json?v=26120414',
-  'style.css?v=26121710',
-  'files.js?v=26121710',
-  'focus.js?v=26121710',
-  'app.js?v=26121710',
+  'style.css?v=26121716',
+  'files.js?v=26121716',
+  'focus.js?v=26121716',
+  'app.js?v=26121716',
   'vendor/katex/katex.min.css',
   'icon-192.png?v=26120414'
 ];

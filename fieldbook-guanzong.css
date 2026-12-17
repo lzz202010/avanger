@@ -304,7 +304,16 @@
 #bookRoot .gz-quick h2:first-child{margin-top:0}
 #bookRoot .gz-quick .gz-frame{padding:9px 13px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 #bookRoot .gz-quick .gz-move{font:14px/1.65 var(--sans);color:var(--soft);margin-bottom:6px}
-#bookRoot .gz-quick details{border-top:1px solid var(--line)}
+#bookRoot .gz-day{scroll-margin-top:calc(var(--hdr,50px) + 10px)}
+#bookRoot .gz-day header small{display:flex;justify-content:space-between;gap:8px}
+#bookRoot .gz-day header small span:last-child{color:var(--soft);white-space:nowrap}
+#bookRoot .gz-day .gz-transfer{border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
+#bookRoot .gz-day .gz-transfer p:first-of-type{color:var(--soft)}
+#bookRoot .gz-day .gz-day-move{font:600 var(--qfs)/1.7 var(--sans);margin:10px 0 6px}
+#bookRoot .gz-day .gz-next{display:flex;align-items:center;margin:18px 0 14px}
+#bookRoot .gz-day .gz-next .fb-go{margin-left:auto}
+#bookRoot .gz-day details .fb-link{display:block;text-align:left}
+#bookRoot .gz-day details{border-top:1px solid var(--line)}
 #bookRoot .gz-quick summary{display:flex;gap:10px;align-items:center;padding:8px 0;cursor:pointer;font:14px/1.55 var(--sans);list-style:none}
 #bookRoot .gz-quick summary::-webkit-details-marker{display:none}
 #bookRoot .gz-quick summary b{flex:0 0 35%}
@@ -317,6 +326,7 @@
 @media(min-width:960px){
   html #bookRoot:has(.gz-quick){max-width:1200px}
   #bookRoot .gz-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:26px}
+  #bookRoot .gz-spread>section{align-self:start;position:sticky;top:calc(var(--hdr,50px) + 14px)}
   #bookRoot .gz-spread>dl{padding-left:26px;border-left:1px solid var(--line)}
   #bookRoot .gz-quick dl>div+div{margin-top:20px}
   #bookRoot .gz-tools .fb-link:last-child{margin-left:auto}
@@ -327,3 +337,13 @@
   #bookRoot .gz-quick dt{float:left;margin-right:10px;padding-top:2px}
   #bookRoot .gz-quick dl>div+div{margin-top:10px}
 }
+#bookRoot .gz-day .gz-answer{min-width:0}
+#bookRoot .gz-day .gz-answer h2,#bookRoot .gz-day .gz-spread h2{font-size:13px;letter-spacing:.05em;margin-bottom:6px}
+#bookRoot .gz-day .gz-ink{padding:12px 16px;background:color-mix(in srgb,var(--acc) 5%,var(--card));border-radius:4px 10px 10px 4px;border-left:3px solid var(--acc)}
+#bookRoot .gz-day .gz-ink p+p{margin-top:8px}
+#bookRoot .gz-day .gz-catch{font:14px/1.7 var(--sans);color:var(--soft);margin:12px 0 0}
+#bookRoot .gz-day .gz-transfer{padding-top:18px;margin:20px 0 0}
+#bookRoot .gz-day .gz-spread>section p{color:var(--ink)}
+#bookRoot .gz-day details[open]>summary::after{content:'−'}
+#bookRoot .gz-day details:not([open])>summary::after{content:'＋'}
+@media(min-width:960px){#bookRoot .gz-day .gz-answer{padding-left:26px;border-left:1px solid var(--line)}#bookRoot .gz-day .gz-spread>section{padding:4px 0 0}#bookRoot .gz-day .gz-transfer{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:26px}#bookRoot .gz-day .gz-transfer h2{grid-area:1/1}#bookRoot .gz-day .gz-transfer p:first-of-type{grid-area:2/1}#bookRoot .gz-day .gz-transfer p:not(:first-of-type){grid-column:2;padding-left:26px}#bookRoot .gz-day .gz-transfer .gz-day-move{grid-row:1;margin-top:0}}

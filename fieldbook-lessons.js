@@ -45,11 +45,18 @@ window.FieldLessons = (() => {
   data.gzDraft=stored?.gzDraft&&typeof stored.gzDraft==='object'?stored.gzDraft:{};
   data.recent=stored?.recent||{};
   data.sets=stored?.sets||{};
+  if(stored?.engDay&&typeof stored.engDay==='object')data.engDay=stored.engDay;
   data.engSprint=stored?.engSprint&&typeof stored.engSprint==='object'?stored.engSprint:{group:'small'};
   const sections={read:'阅读',write:'写作',c:'完形',b:'新题型',t:'翻译'};
   const save=()=>store(key,data);
   const letters='ABCD';
-  return ({s,root,live,button,feature,tabs,paint,pushSub,clearSub})=>{
+  return ({s,root,live,button,feature,tabs,paint,pushSub,clearSub,day=false})=>{
+    const progress=day?(data.engDay ||= {group:'small'}):data.engSprint;
+    const course=()=>day?window.FieldSprintDay:window.FieldSprint;
+    async function loadCourse(){
+      if(!window.FieldSprint)await fetchPart('fieldbook-sprint');
+      if(day)await Promise.all([fetchPart('fieldbook-sprint-day'),ensureStyleSheet('fieldbook-sprint.css')]);
+    }
     const writing=s==='writing';
     let seq=0,year=data.year||2025,kind=data.kind||'lz';
     let engTab=Object.hasOwn(sections,data.engTab)?data.engTab:'read',ewKind=data.ewKind||'small';
@@ -207,15 +214,15 @@ window.FieldLessons = (() => {
     }
     function renderHome(y=0){
       if(!writing&&sprintMode){
-        if(!window.FieldSprint){
+        if(!course()){
           const ticket=++seq;
           paint(tabs()+'<p class="fb-note">正在打开英语二速成…</p>',false);
-          fetchPart('fieldbook-sprint').then(()=>{if(ticket===seq&&live())renderHome(y);})
+          loadCourse().then(()=>{if(ticket===seq&&live())renderHome(y);})
             .catch(()=>{if(ticket===seq&&live()){sprintMode=false;renderHome(y);}});
           return;
         }
-        const state=data.engSprint;
-        paint(tabs()+window.FieldSprint.page(state,link),false,y);
+        const state=progress;
+        paint(tabs()+course().page(state,link),false,y);
         root.querySelector('#esKind').onchange=e=>act('esGroup:'+e.target.value);
         root.querySelector('#esMethod').onchange=e=>act('esMove:'+e.target.value);
         return;
@@ -242,7 +249,8 @@ window.FieldLessons = (() => {
         return;
       }
       if(writing){
-        paint(tabs()+resumeHtml()+window.FieldGuanzong.homeHtml({part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),false);
+        paint(tabs()+resumeHtml()+window.FieldGuanzong.homeHtml({day,part:kind,read:data.drafts,drafts:data.gzDraft,feature,button}),false);
+        if(day)window.FieldGuanzong.bindQuick?.(root,kind);
       }else{
         englishHome();
       }
@@ -805,15 +813,21 @@ window.FieldLessons = (() => {
             .catch(err=>{console.error(err);if(live()&&ticket===seq){view=prev.view||'home';display(button('lesson','‹ 写作目录','fb-link','back')+'<p class="fb-note">载入失败，请返回重试。</p>');}});
           break;
         }
-        case 'esGroup':case 'esMove':{
-          const state=data.engSprint,groups=window.FieldSprint.groups;
+        case 'esBlind':progress.blind=!progress.blind;save();renderHome(0);break;
+        case 'esJump':case 'esGroup':case 'esMove':{
+          const state=progress,groups=course().groups;
+          if(a==='esJump'){
+            const [group,i]=n.split('-');
+            if(!Object.hasOwn(groups,group)||!/^\d+$/.test(i)||!groups[group][Number(i)])break;
+            state.group=group;state[group]=Number(i);
+          }
           if(a==='esGroup'&&Object.hasOwn(groups,n))state.group=n;
           if(a==='esMove'&&groups[state.group]?.[Number(n)])state[state.group]=Number(n);
           if(['small','big'].includes(state.group))ewKind=data.ewKind=state.group;
           seq++;save();renderHome(0);break;
         }
         case 'esBank':{
-          const k=data.engSprint.group;
+          const k=progress.group;
           sprintMode=false;
           if(['small','big'].includes(k)){ewKind=data.ewKind=k;engTab='write';}
           else engTab=Object.hasOwn(sections,k)?k:'read';

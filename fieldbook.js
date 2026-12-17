@@ -27,7 +27,11 @@ window.Fieldbook = (() => {
   let root, book, current, query='', position=0, queue=[], round=[], subject=state.subject, token=0;
   let hdrObs=null, fbDepth=0, ignorePop=false;
   const button = (act,label,cls='',value='') => '<button type="button" class="'+cls+'" data-do="'+act+'" data-v="'+value+'">'+label+'</button>';
-  const back = () => '<div class="fb-line">'+button('home',window.FieldFast&&lane()!=='全部题型'?'‹ '+lane()+'清单':'‹ 全部题型','fb-link')+'<span>'+SUBJ[subject].name+' · 真题速解</span></div>';
+  const entry=window.location?new URLSearchParams(window.location.search):new Map();
+  let day=entry.get('day')==='1'||!!state.day?.enabled;
+  if(entry.get('day')==='1'&&['math','logic','writing','english'].includes(entry.get('s')))subject=entry.get('s');
+  const dayState=()=>state.day ||= {};
+  const back = () => '<div class="fb-line">'+button('home',day?'‹ 回到带读':window.FieldFast&&lane()!=='全部题型'?'‹ '+lane()+'清单':'‹ 全部题型','fb-link')+'<span>'+SUBJ[subject].name+' · 真题速解</span></div>';
   function syncHdr(){
     const h=document.querySelector('.top')?.offsetHeight;
     if(h)document.documentElement.style.setProperty('--hdr',h+'px');
@@ -75,8 +79,9 @@ window.Fieldbook = (() => {
     writing:'<path d="M8 73H98M8 60H31M8 47H41M8 34H52M41 65L50 45 90 5 102 17 62 57Z M50 45L62 57M43 64L56 51M83 12L95 24"/><circle cx="43" cy="64" r="3"/>',
     english:'<path d="M55 27Q36 11 9 16V63Q36 59 55 75Q74 59 101 63V16Q74 11 55 27V75 M17 29Q34 27 47 36M17 39Q34 37 47 46M17 49Q34 47 47 56 M63 36Q76 27 93 29M63 46Q76 37 93 39M63 56Q76 47 85 49"/>'
   };
-  const tabs=()=>'<div class="fb-tabs" aria-label="科目">'+Object.entries(subjects).map(([k,name])=>
-    '<button type="button" data-do="tab" data-v="'+k+'" aria-pressed="'+(subject===k)+'" class="'+(subject===k?'active':'')+'">'+name+'</button>').join('')+'</div>';
+  const tabs=()=>'<div class="fb-edition-bar"><div class="fb-tabs" aria-label="科目">'+Object.entries(subjects).map(([k,name])=>
+    '<button type="button" data-do="tab" data-v="'+k+'" aria-pressed="'+(subject===k)+'" class="'+(subject===k?'active':'')+'">'+name+'</button>').join('')+'</div>'+
+    button('edition',day?'回原版':'考前带读 ›','fb-edition')+'</div>';
   function feature(source,title,cue,actions) {
     return `<section class="fb-feature"><svg aria-hidden="true" viewBox="0 0 110 90"><circle class="fb-sun" cx="73" cy="38" r="32"/>${motifs[subject]}</svg>
       <small>${esc(source)}</small><h1>${esc(title)}</h1><p>${esc(cue)}</p><div class="fb-actions">${actions}</div></section>`;
@@ -171,6 +176,10 @@ window.Fieldbook = (() => {
     current=null;
     clearSub();
     if(book.library) return book.home();
+    if(day&&window.FieldDay){
+      paint(tabs()+window.FieldDay.page(subject,book,dayState(),button),true,position);
+      return;
+    }
     const count=book.eligible.filter(q=>records[q.id]).length;
     const quick=fastHome(count),full=!quick||lane()==='全部题型';
     paint(tabs()+lastQuestion()+quick+'<div id="fsLibrary"'+(full?'':' hidden')+'>'+cover()+
@@ -235,11 +244,12 @@ window.Fieldbook = (() => {
         const live=()=>id===token && root?.isConnected;
         if(!window.FieldLessons)await scriptInject('fieldbook-lessons.js?v='+window.UFILES.b);
         if(!live())return;
-        book=window.FieldLessons({s,root,live,button,feature,tabs,paint,pushSub,clearSub});
+        book=window.FieldLessons({day,s,root,live,button,feature,tabs,paint,pushSub,clearSub});
         home();
         return;
       }
-      const [d]=await Promise.all([loadData(s),loadMathProofs(),window.FieldFast||scriptInject('fieldbook-fast.js?v='+window.UFILES.b).catch(()=>null),s==='logic'?loadProofs():null]);
+      const [d]=await Promise.all([loadData(s),loadMathProofs(),window.FieldFast||scriptInject('fieldbook-fast.js?v='+window.UFILES.b).catch(()=>null),s==='logic'?loadProofs():null,
+        day&&!window.FieldDay?scriptInject('fieldbook-day.js?v='+window.UFILES.b):null]);
       if(id!==token || !root?.isConnected) return;
       book=window.buildFieldIndex(s,d.qs);
       loadPatchBundle(s,d);
@@ -274,7 +284,7 @@ window.Fieldbook = (() => {
     return html;
   }
   function ask(q,m,mode) {
-    if (!current && $('#fbList')) position=window.scrollY;
+    if (!current && (day||$('#fbList'))) position=window.scrollY;
     pushSub();
     const rep=q===m.rep, pair=q===m.pair, blind=mode==='盲测';
     current={q,m,mode,rep,pair,seen:known(q),hint:0};
@@ -584,6 +594,7 @@ window.Fieldbook = (() => {
   }
   function actions({m,mode,q}) {
     if(mode==='盲测')return button('next',queue.length?'下一题 →':'查看本组记录','fb-go');
+    if(day)return button('home','‹ 回到带读','fb-link');
     const [first,...more]=window.FieldFast?.related(subject,book,q,id=>!!(records[id]||seenFast[id]))||
       m.items.filter(x=>x.id!==q.id).map(x=>({x,label:'同考点',note:m.cue}));
     const home=button('directory','返回目录','fb-link');
@@ -603,6 +614,16 @@ window.Fieldbook = (() => {
     if(b.closest('.fs-audit'))directoryAnchor={id:v,top:b.getBoundingClientRect().top,audit:b.closest('.fs-audit>details')===root.querySelector('.fs-audit>details')?0:1};
     if(b.closest('#fbList,.fs-list'))directoryAnchor={id:v,top:b.getBoundingClientRect().top};
     switch(b.dataset.do) {
+      case 'edition':
+        day=!day;dayState().enabled=day;
+        if(!day&&entry.get('day')==='1'){
+          const url=new URL(location.href);
+          url.searchParams.delete('day');url.searchParams.delete('s');
+          history.replaceState(history.state,'',url);
+        }
+        open(subject);break;
+      case 'dayStep':dayState()[subject]=Number(v);saveBook();position=0;home();break;
+      case 'dayBlind':dayState().blind=!dayState().blind;saveBook();position=0;home();break;
       case 'unseen':unseenOnly=!unseenOnly;position=0;home();break;
       case 'lane':unseenOnly=false;sprint[subject]=v;saveBook();position=0;directoryAnchor=null;home();break;
       case 'fast':case 'fastRead':{

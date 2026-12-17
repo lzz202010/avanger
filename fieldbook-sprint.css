@@ -1,0 +1,42 @@
+/* 单侧题面，另一侧沿第一步、第二个例子向下读。 */
+#bookRoot .es-transfer .es-line,
+#bookRoot .es-transfer footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}
+#bookRoot .es-transfer .es-line{margin:0 2px 8px;font-weight:600}
+#bookRoot .es-transfer .es-line span{color:var(--soft)}
+#bookRoot .es-transfer .es-prompt{min-width:0}
+#bookRoot .es-transfer .es-page{overflow-wrap:anywhere}
+#bookRoot .es-transfer p{margin:6px 0;font-size:16px;line-height:1.72}
+#bookRoot .es-transfer .es-scene small{display:block;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--acc)}
+#bookRoot .es-transfer .es-scene .es-excerpt{margin:9px 0 0}
+#bookRoot .es-transfer .es-scene p+.es-excerpt{border-left:2px solid var(--honey);padding-left:12px}
+#bookRoot .es-transfer .es-scene .es-choices{margin-top:16px}
+#bookRoot .es-transfer .es-choices small{color:var(--soft);font-size:12px}
+#bookRoot .es-transfer .es-choices p{display:flex;gap:10px;font-size:var(--qfs)}
+#bookRoot .es-transfer .es-choices b{font:600 14px/1.9 var(--mono);color:var(--soft)}
+#bookRoot .es-transfer h1{margin:15px 0 5px;font-size:clamp(19px,2.1vw,24px);line-height:1.4}
+#bookRoot .es-transfer .es-step h2{font-size:16px}
+#bookRoot .es-transfer .es-step p:not([lang]){margin-bottom:0;font-size:14px}
+#bookRoot .es-transfer .es-step,
+#bookRoot .es-transfer .es-repeat{padding-block:15px}
+#bookRoot .es-transfer .es-repeat{margin-top:15px;border-top:1px solid var(--line)}
+#bookRoot .es-transfer .es-step+.es-repeat{border:0;margin:0}
+#bookRoot .es-transfer .es-proof,
+#bookRoot .es-transfer .es-repeat>p[lang]{margin-top:12px;color:var(--ink)}
+#bookRoot .es-transfer .es-limit,
+#bookRoot .es-transfer .es-finish{border-left:3px solid var(--honey);padding-left:11px;font-size:14px;color:var(--soft)}
+#bookRoot .es-transfer summary{font-size:14px;cursor:pointer;color:var(--acc);padding:12px 0}
+#bookRoot .es-transfer .es-reveal>summary{font-size:16px;font-weight:600}
+#bookRoot .es-transfer footer{border-top:1px solid var(--line);padding-top:12px}
+#bookRoot .es-transfer footer button{font-size:14px}
+#bookRoot .es-transfer .es-switch{margin-top:5px}
+#bookRoot .es-transfer .es-switch summary{color:var(--soft)}
+@media(min-width:960px){
+  #bookRoot .es-transfer .es-page{grid-template-columns:42% 58%;background:linear-gradient(90deg,color-mix(in srgb,var(--honey) 8%,var(--card)) 42%,var(--card) 42%)}
+  #bookRoot .es-transfer .es-prompt{padding:28px}
+  #bookRoot .es-transfer .es-flow{padding-top:11px}
+}
+#bookRoot .es-transfer .es-page p[lang=en]{font:normal calc(var(--qfs) + 2px)/1.58 Georgia,"Times New Roman",var(--read);letter-spacing:.004em;white-space:pre-line}
+#bookRoot .es-transfer .es-page .es-choices p[lang=en]{font-size:calc(var(--qfs) + 1px)}
+#bookRoot .es-transfer .es-choices b{flex:none;min-width:1em;line-height:2}
+#bookRoot .es-transfer .es-page p.es-excerpt{white-space:pre-line;font-variant-numeric:tabular-nums}
+#bookRoot .es-transfer .es-step p:not([lang]){font-size:15px;line-height:1.7}
