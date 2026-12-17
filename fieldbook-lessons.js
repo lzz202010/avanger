@@ -117,6 +117,7 @@ window.FieldLessons = (() => {
       if(!window.WR)await fetchPart('writing-data');
       if(!window.WR_METHOD)await fetchPart('writing-method-data');
       if(!window.FieldWriting?.reasons)await fetchPart('fieldbook-writing');
+      if(!window.GZ_SAMPLES)await fetchPart('fieldbook-guanzong-samples').catch(()=>null);
       if(!window.FieldGuanzong)await fetchPart('fieldbook-guanzong');
     }
     const previousLabel=()=>stack.at(-1)?.sprintMode&&stack.at(-1)?.view==='home'?'速成方法':({ewcore:'核心句库',ewtpl:'上页',ewwrite:'我的作文',ewsamp:'范文',ewpred:'预测练笔',wlesson:'上篇练习',wmethod:'写作方法'}[stack.at(-1)?.view]||'写作目录');

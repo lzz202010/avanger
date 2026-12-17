@@ -131,7 +131,7 @@ for (const n of expected2025) {
 
 // 3. 管综写作：WR 真题 + WR_METHOD 方法 + 万能理由
 const wrScope = vm.createContext({window: {}});
-for (const f of ['writing-data.js', 'writing-method-data.js', 'fieldbook-writing.js', 'fieldbook-guanzong.js']) {
+for (const f of ['writing-data.js', 'writing-method-data.js', 'fieldbook-writing.js', 'fieldbook-guanzong-samples.js', 'fieldbook-guanzong.js']) {
   vm.runInContext(fs.readFileSync(f, 'utf8'), wrScope, {filename: f});
 }
 const {WR, WR_METHOD, FieldWriting, FieldGuanzong} = wrScope.window;
@@ -184,6 +184,54 @@ for (const html of [FieldGuanzong.homeHtml(gzCtx), FieldGuanzong.lessonHtml('lz2
   assert(nonEmpty(html) && !html.includes('undefined'), 'FieldGuanzong rendered empty/undefined');
 }
 assert(FieldGuanzong.methodHtml('lz', gzCtx).includes('经济周期'), '万能理由未出现在论证有效性分析方法页');
+
+// 管综写作 2021–2026 十二篇逐句成文示例（奶龙写作带读）
+const GZ_SAMPLES = wrScope.window.GZ_SAMPLES;
+assert(GZ_SAMPLES && GZ_SAMPLES.items && GZ_SAMPLES.order, 'GZ_SAMPLES missing');
+assert.equal(GZ_SAMPLES.order.lz.join(','), 'lz2026g,lz2025g,lz2024g,lz2023g,lz2022g,lz2021g', 'GZ_SAMPLES lz order');
+assert.equal(GZ_SAMPLES.order.ls.join(','), 'ls2026g,ls2025g,ls2024g,ls2023g,ls2022g,ls2021g', 'GZ_SAMPLES ls order');
+assert.equal(Object.keys(GZ_SAMPLES.items).length, 12, 'GZ_SAMPLES expected 12 items');
+for (const part of ['lz', 'ls']) {
+  for (const id of GZ_SAMPLES.order[part]) {
+    const d = GZ_SAMPLES.items[id], item = wrById.get(id), tag = 'GZ_SAMPLES.' + id;
+    assert(d && item, tag + ': item missing');
+    assert(d.part === part && d.year === item.y, tag + ': part/year mismatch');
+    assert(nonEmpty(d.title) && d.essay && nonEmpty(d.essay.title), tag + ': title empty');
+    assert(Array.isArray(d.steps) && d.steps.length >= 4, tag + ': steps too few');
+    for (const st of d.steps) {
+      assert(nonEmpty(st.title) && Array.isArray(st.rows) && st.rows.length >= 2, tag + ': bad step');
+      for (const [k, v] of st.rows) assert(nonEmpty(k) && nonEmpty(v), tag + ': empty step row');
+      if (!st.title.startsWith('备用')) assert(st.rows.some(([k]) => /可以(直接)?写/.test(k)), tag + ': step missing write hint');
+    }
+    assert(Array.isArray(d.essay.paragraphs) && d.essay.paragraphs.length >= 5, tag + ': essay paragraphs too few');
+    for (const p of d.essay.paragraphs) assert(nonEmpty(p), tag + ': empty essay paragraph');
+    const chars = d.essay.paragraphs.join('').replace(/\s/g, '').length;
+    const claimed = Number((d.words.match(/\d+/) || [])[0]);
+    assert(claimed && Math.abs(chars - claimed) <= 6, tag + ': word count mismatch ' + chars + ' vs ' + claimed);
+    assert(Array.isArray(d.checks) && d.checks.length >= 4, tag + ': checks too few');
+    assert(Array.isArray(d.sourceRows) && d.sourceRows.length >= 1, tag + ': sourceRows empty');
+    assert(d.read && (d.read.lead || (d.read.rows && d.read.rows.length) || (d.read.reasons && d.read.reasons.length)), tag + ': read empty');
+    assert(!JSON.stringify(d).includes('题库材料.json'), tag + ': internal filename leaked');
+  }
+}
+const gzDayCtx = (part, position) => ({ ...gzCtx, part, day: true, position, drafts: {}, read: {} });
+const gzDayLz = FieldGuanzong.homeHtml(gzDayCtx('lz', 0));
+assert(nonEmpty(gzDayLz) && !gzDayLz.includes('undefined'), 'gz day lz empty/undefined');
+for (const s of ['以租代买未必让生活更美好', '题库材料', '读题', '一次只推进一个判断', '考场成文', '逐条检查', '来源说明与边界', '旧版示例', 'data-v="wlesson:lz2026g"', 'data-gz-page="1"', '1 / 6'])
+  assert(gzDayLz.includes(s), 'gz day lz missing: ' + s);
+assert.equal((gzDayLz.match(/class="gz-sp-step"/g) || []).length, GZ_SAMPLES.items.lz2026g.steps.length, 'gz day lz step cards');
+assert((gzDayLz.match(/class="is-write"/g) || []).length >= 5, 'gz day lz write hints');
+const gzDayLs = FieldGuanzong.homeHtml(gzDayCtx('ls', 0));
+assert(gzDayLs.includes('评价之前，先走进他的赛场') && gzDayLs.includes('1 / 6') && gzDayLs.includes('论说文'), 'gz day ls first sample');
+const gzDayLzLast = FieldGuanzong.homeHtml(gzDayCtx('lz', 5));
+assert(gzDayLzLast.includes('眼见者未必实吗') && gzDayLzLast.includes('6 / 6') && gzDayLzLast.includes('回到第一组'), 'gz day lz last sample');
+const gzDayLsLast = FieldGuanzong.homeHtml(gzDayCtx('ls', 5));
+assert(gzDayLsLast.includes('一肩道义，一肩科学') && gzDayLsLast.includes('6 / 6'), 'gz day ls last sample');
+const gzDayLegacy = FieldGuanzong.homeHtml(gzDayCtx('lz', 6));
+assert(gzDayLegacy.includes('旧版示例') && gzDayLegacy.includes('新稿示例') && gzDayLegacy.includes('换题') && !gzDayLegacy.includes('undefined'), 'gz day legacy page');
+const gzDayLegacyLs = FieldGuanzong.homeHtml(gzDayCtx('ls', 10));
+assert(gzDayLegacyLs.includes('旧版示例') && gzDayLegacyLs.includes('回到新稿示例') && !gzDayLegacyLs.includes('undefined'), 'gz day ls legacy last page');
+console.log('管综写作小样 12 篇：2021–2026 lz/ls 逐句推进、成文、检查与旧版入口正常');
 
 // 4. 英语二写作：WR2 模板 / 句库 / 范文
 const ewScope = vm.createContext({window: {}});

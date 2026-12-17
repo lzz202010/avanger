@@ -240,9 +240,87 @@ window.FieldGuanzong = (() => {
     ]
   };
 
-  // 分开保留两种作文的阅读位置，进真题再返回时不打断当前这一招。
-  // 分开保留两种作文的阅读位置，进真题再返回时不打断当前这一招。
+  // 2021–2026 管综真题十二篇逐句成文示例；旧版「一招一页」保留在末尾的旧版示例页。
+  const sampleEntries=part=>{
+    const S=window.GZ_SAMPLES;
+    if(!S||!S.items||!S.order||!Array.isArray(S.order[part]))return [];
+    const items=arr(window.WR&&window.WR.items);
+    return S.order[part].map(id=>({id,data:S.items[id],item:items.find(it=>it.id===id)}))
+      .filter(x=>x.data&&x.item);
+  };
+
+  function samplePage(part,position,samples){
+    const i=Number.isInteger(position)&&samples[position]?position:0;
+    const s=samples[i],d=s.data,it=s.item,lz=part==='lz';
+    const read=d.read||{},readRows=arr(read.rows),reasons=arr(read.reasons);
+    const readHtml=(read.lead?`<p class="gz-read-lead">${E(read.lead)}</p>`:'')+
+      (readRows.length?`<dl class="gz-read-rows">${readRows.map(([k,v])=>`<div><dt>${E(k)}</dt><dd>${E(v)}</dd></div>`).join('')}</dl>`:'')+
+      (reasons.length?`<p class="gz-read-title">${E(read.reasonsTitle||'材料给的理由')}</p><ol class="gz-read-reasons">${reasons.map(r=>`<li>${E(r)}</li>`).join('')}</ol>`:'');
+    const steps=arr(d.steps).map((st,si)=>{
+      const rows=arr(st.rows).map(([k,v])=>
+        `<div${/可以(直接)?写/.test(k)?' class="is-write"':''}><dt>${E(k)}</dt><dd>${E(v)}</dd></div>`).join('');
+      return `<article class="gz-sp-step"><h3><span aria-hidden="true">${String(si+1).padStart(2,'0')}</span>${E(st.title)}</h3><dl>${rows}</dl></article>`;
+    }).join('');
+    const essay=d.essay||{},checks=arr(d.checks),srcRows=arr(d.sourceRows);
+    const prev=i?`<button type="button" class="fb-link" data-gz-page="${i-1}">‹ 上一组</button>`:'';
+    const last=i===samples.length-1;
+    return `<article class="gz-quick gz-day gz-sample" tabindex="-1">
+      <header><small><span>${it.y} 管综 · ${lz?'论证有效性分析':'论说文'} · 真题示例</span><span>${i+1} / ${samples.length}</span></small><h1>${E(d.title)}</h1><p class="gz-sample-sub">题目：${E(titleFor(it))}${d.words?` · 成文${E(d.words)}`:''}</p></header>
+      <details class="gz-mat"><summary>题库材料 · ${E(titleFor(it))}</summary><div class="gz-mat-body">${arr(it.material).map(p=>'<p>'+E(p)+'</p>').join('')}</div></details>
+      <section class="gz-sample-read"><h2>读题</h2>${readHtml}</section>
+      <section class="gz-sample-steps"><h2>一次只推进一个判断</h2><div class="gz-sp-steps">${steps}</div></section>
+      <section class="gz-sample-essay"><h2>考场成文<small>${E(d.words)}</small></h2><h3>${E(essay.title)}</h3><div class="gz-ink">${arr(essay.paragraphs).map(p=>'<p>'+E(p)+'</p>').join('')}</div></section>
+      ${checks.length?`<details class="gz-checks"><summary>逐条检查</summary><ul>${checks.map(([k,v])=>'<li>'+(k?'<b>'+E(k)+'</b>':'')+E(v)+'</li>').join('')}</ul></details>`:''}
+      ${srcRows.length?`<details class="gz-src"><summary>来源说明与边界</summary><dl>${srcRows.map(([k,v])=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>').join('')}</dl></details>`:''}
+      <p class="gz-catch">全部分析、讲解、例子与成文均为本站原创示例，不是教师原话，也不是官方评分标准；不预测分数。材料文本取自站内题库，未经试卷扫描件逐字校对。</p>
+      <div class="gz-next">${prev}<button type="button" data-gz-page="${last?0:i+1}" class="fb-go">${last?'回到第一组':'下一组 →'}</button></div>
+      <div class="gz-sample-links">${btn(null,'看原题、范文与草稿 ›','fb-link','wlesson:'+it.id)}<button type="button" class="fb-link" data-gz-legacy="1">旧版示例 · 一招一页 ›</button></div>
+    </article>`;
+  }
+
+  function legacyPage(part,index,base){
+    const pages=quickPairs[part],i=Number.isInteger(index)&&index>0&&index<pages.length?index:1,p=pages[i],lz=part==='lz';
+    const item=id=>window.WR.items.find(it=>it.id===id);
+    const a=item(p.base[0]),b=item(p.other[0]);
+    if(!a||!b)return '';
+    const quote=pair=>E(pair[1]).replace(/\[([^\]]+)\]/g,'<mark>$1</mark>');
+    const source=it=>E(it.y+' '+it.kind+' · '+titleFor(it));
+    const prev=i>1?'<button type="button" class="fb-link" data-gz-page="'+(base+i-2)+'">‹ 上一招</button>':'';
+    const end=i===pages.length-1;
+    return `<article class="gz-quick gz-day gz-legacy" tabindex="-1">
+      <header><small><span>${source(a)} · 旧版示例</span><span>${i} / ${pages.length-1}</span></small><h1>${E(p.title)}</h1></header>
+      <div class="gz-spread">
+        <section><h2>材料节选</h2><p>${quote(p.base)}</p></section>
+        <div class="gz-answer">
+          <h2>${lz?'论证缺口':'立意'}</h2><p>${E(p.think)}</p>
+          <h2>本站改写 · 未经教师核对</h2>
+          <div class="gz-ink"><p><strong>${E(p.lead)}</strong>${E(p.body)}</p>${p.turn?'<p>'+E(p.turn)+'</p>':''}</div>
+          <p class="gz-catch">${E(p.trap)}</p>
+        </div>
+      </div>
+      <section class="gz-transfer">
+        <h2>换题 · ${source(b)}</h2>
+        <p>${quote(p.other)}</p>
+        <p class="gz-day-move">${E(p.move)}</p><p>${E(p.reply)}</p>
+      </section>
+      <div class="gz-next">${prev}<button type="button" data-gz-page="0" class="fb-link">新稿示例 ›</button><button type="button" data-gz-page="${end?0:base+i}" class="fb-go">${end?'回到新稿示例':'下一招 →'}</button></div>
+      ${p.swaps?`<details><summary>${p.more}</summary>${p.swaps.map(([name,q,answer])=>`<details><summary><b>${name}</b><span>${q}</span></summary><p>${answer}</p></details>`).join('')}</details>`:''}
+      <details><summary>看原题、范文与草稿</summary>
+        ${[a,b].map(it=>btn(null,source(it)+' ›','fb-link','wlesson:'+it.id)).join('')}
+      </details>
+      <footer>旧版示例：方法参考张乃心课程目录《重点总结》（AI 生成），例句为本站改写。</footer>
+    </article>`;
+  }
+
+  // 分开保留两种作文的阅读位置，进真题再返回时不打断当前这一组。
   function quickPage(part,position){
+    const samples=sampleEntries(part);
+    if(samples.length){
+      const base=samples.length,oldCount=quickPairs[part].length,pos=Number.isInteger(position)?position:0;
+      if(pos>=base&&pos<base+oldCount-1)return legacyPage(part,pos-base+1,base);
+      return samplePage(part,pos,samples);
+    }
+    // 小样数据未载入时沿用旧版：材料首页 + 一招一页。
     const pages=quickPairs[part],i=Number.isInteger(position)&&pages[position]?position:0,p=pages[i],lz=part==='lz';
     const item=id=>window.WR.items.find(it=>it.id===id);
     const a=item(p.base[0]),b=item(p.other[0]);
@@ -284,16 +362,21 @@ window.FieldGuanzong = (() => {
   function bindQuick(root,part,remember){
     const page=root.querySelector('.gz-quick');
     if(!page)return;
+    const go=position=>{
+      remember(position);
+      page.outerHTML=quickPage(part,position);
+      bindQuick(root,part,remember);
+      const next=root.querySelector('.gz-quick');
+      if(!next)return;
+      next.focus({preventScroll:true});
+      next.scrollIntoView({block:'start'});
+    };
     page.querySelectorAll('[data-gz-page]').forEach(button=>{
-      button.onclick=()=>{
-        const position=Number(button.dataset.gzPage);
-        remember(position);
-        page.outerHTML=quickPage(part,position);
-        bindQuick(root,part,remember);
-        const next=root.querySelector('.gz-quick');
-        next.focus({preventScroll:true});
-        next.scrollIntoView({block:'start'});
-      };
+      button.onclick=()=>go(Number(button.dataset.gzPage));
+    });
+    const legacyBase=sampleEntries(part).length;
+    page.querySelectorAll('[data-gz-legacy]').forEach(button=>{
+      button.onclick=()=>{ if(legacyBase)go(legacyBase); };
     });
   }
 
